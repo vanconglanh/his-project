@@ -207,3 +207,15 @@ Nguồn Figma: file `rBtBhmMx50Xo0b2Rxj1kHo` "DiaB | HIS - Prints". Mọi phiế
 - Comment Figma của Minh Chi liệt kê 5 phiếu — đã phủ đủ 5 loại.
 
 **Deploy**: image staging `prodiab-his-backend:latest` + `prodiab-his-frontend:latest` từ HEAD `b0276fb`. Rollback backend `prev-20261027-1920`, trước đó `prev-20261027-1913` (full). Chỉ staging.
+
+## Deploy production 2026-11-09
+
+- Nguồn: `test/lark-full-stack` @ `15986d2` (build local từ `git archive HEAD`), server VNG `/srv/apps/pro/his` (pro-his-*).
+- Image mới: `prodiab-his-backend:prod-20261109-2220` (id 8837e406551b), `prodiab-his-frontend:prod-20261109-2220` (id b22c861ab7d5; build-arg `NEXT_PUBLIC_API_BASE_URL=https://his.diab.com.vn`, `NEXT_PUBLIC_TEST_LOGIN_PANEL=false`). PRO_HIS_TAG = `prod-20261109-2220`.
+- Tag rollback: `prev-20261109-2220` (backend id 14a7f873ae57, frontend id 9c6f1ce07617) = `prod-20261017-1605` cũ. Rollback: đặt lại PRO_HIS_TAG, `docker compose up -d --no-deps --force-recreate backend frontend`, `docker restart pro-his-nginx`.
+- Backup DB: `/home/stackops/backups/pro-his/prodiab_his_20261109_222034.sql.gz` (1.6MB, gzip -t OK). Backup env: `/srv/apps/pro/his/.env.bak.before-deploy-20261109-2220`, `backend.env.bak.before-deploy-20261109-2220`.
+- Migration đã áp (13): 9219 (cột đã tồn tại sẵn từ trước, chỉ ghi `_schema_migrations`), 9222 (áp SAU khi backend có cổng tắt), 9223, 9224, 9225, 9226, 9227, 9228, 9229, 9230, 9231, 9232, 9233. `_schema_migrations` 239 -> 252. Thứ tự thực tế: 9219, 9223-9233 (thuần cộng thêm, an toàn với backend cũ) -> deploy backend/frontend với `PatientNotifications__Enabled=false` -> 9222 -> `20261020_prod_notify_legacy_remediation.sql` (53 recall NULL, 0 lịch hẹn legacy còn thiếu reminder_sent_at).
+- Cờ: `PatientNotifications__Enabled=false` (thêm vào `backend.env`). Giữ false; bật lại khi go-live theo mục 7 của `docs/migration/prod-deploy-notify-fix-guide-20261020.md`. `Sso__Enabled=true` giữ nguyên, không đụng JWT/Sso/IdentityServer.
+- KHÔNG áp: dữ liệu/flag staging-only (`emr.skip_sign_before_close`, catalog SUNS tenant 2).
+- Verify: /login 200, /healthz 200, /api/v1/patients không token 401, fhir metadata 200, log backend sạch lỗi, cột/quyền/dịch vụ KBTH-KBCG đúng. Không chạy regression.js (tạo dữ liệu).
+- Ghi chú: Docker Desktop local sập khi build song song 2 image, build lại tuần tự thành công.
