@@ -317,3 +317,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration BM-110 (9233) - 2026-10-22
 
 - `9233_bm110_grn_po_nullable.sql`: `diab_his_pha_grn.purchase_order_id` cho phép NULL để tạo phiếu nhập kho không cần đơn đặt hàng (endpoint `POST /api/v1/pharmacy/grn`). Idempotent.
+
+## Migration nhóm mã có dấu (9234) - 2026-11-10
+
+- `9234_code_master_names_vi.sql`: đổi tên 27 nhóm mã (Quản trị > Danh mục mã) sang tiếng Việt có dấu; `DRUG_FORM.SYRUP` "Syrup" -> "Siro". Chỉ UPDATE khi tên còn là giá trị seed gốc. Idempotent.
