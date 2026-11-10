@@ -1,4 +1,4 @@
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
 using Dapper;
 using MediatR;
@@ -135,12 +135,13 @@ public class LinkDocosanAccountCommandHandler
         using var conn = _db.CreateConnection();
 
         var patient = await conn.QueryFirstOrDefaultAsync<dynamic>(
-            "SELECT id, full_name, phone, gender FROM diab_his_pat_patients WHERE id=@Id AND tenant_id=@TId AND deleted_at IS NULL",
+            "SELECT id, full_name, phone_enc AS phone, gender FROM diab_his_pat_patients WHERE id=@Id AND tenant_id=@TId AND deleted_at IS NULL",
             new { Id = cmd.PatientId.ToString(), TId = _tenant.TenantId });
         if (patient is null)
             return Result<LinkDocosanAccountResponse>.Failure("PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân");
 
-        string? phone = (string?)patient.phone;
+        // SDT luu ma hoa o phone_enc (cot phone plaintext da bo) -> giai ma truoc khi dung
+        string? phone = PiiCrypto.Unprotect((string?)patient.phone);
         if (string.IsNullOrWhiteSpace(phone))
             return Result<LinkDocosanAccountResponse>.Failure("TELEHEALTH_PATIENT_PHONE_MISSING", "Bệnh nhân chưa có số điện thoại để liên kết tài khoản Docosan");
 
@@ -289,7 +290,7 @@ public class CreateTelehealthAppointmentCommandHandler
         }
 
         var patient = await conn.QueryFirstOrDefaultAsync<dynamic>(
-            "SELECT full_name, phone FROM diab_his_pat_patients WHERE id=@Id AND tenant_id=@TId",
+            "SELECT full_name, phone_enc AS phone FROM diab_his_pat_patients WHERE id=@Id AND tenant_id=@TId",
             new { Id = cmd.PatientId.ToString(), TId = _tenant.TenantId });
 
         // 4) Goi Docosan tao lich (create-order-partner => mode=telemedicine)
@@ -299,7 +300,7 @@ public class CreateTelehealthAppointmentCommandHandler
             DocosanServiceId: (int)serviceMap.docosan_service_id,
             ScheduledStart: cmd.Request.ScheduledStart,
             Symptom: cmd.Request.Symptom,
-            PatientPhone: (string?)patient?.phone,
+            PatientPhone: PiiCrypto.Unprotect((string?)patient?.phone),
             PatientName: (string?)patient?.full_name);
 
         DocosanAppointmentDto apt;
