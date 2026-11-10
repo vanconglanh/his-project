@@ -143,7 +143,7 @@ public class GetBillingHandler : IRequestHandler<GetBillingQuery, Result<Billing
         var b = await _db.Billings
             .Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == query.Id && x.TenantId == _tenant.TenantId, ct);
-        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
 
         var patient = await GetPatientSummaryAsync(b.PatientId);
         return Result<BillingResponse>.Success(BillingMapper.ToDto(b, patient));
@@ -293,9 +293,9 @@ public class UpdateBillingHandler : IRequestHandler<UpdateBillingCommand, Result
     {
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == cmd.Id && x.TenantId == _tenant.TenantId, ct);
-        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
         if (b.Status != BillingStatus.Draft)
-            return Result<BillingResponse>.Failure("BILLING_ALREADY_FINALIZED", "Hoa don da finalized");
+            return Result<BillingResponse>.Failure("BILLING_ALREADY_FINALIZED", "Hoá đơn đã chốt");
 
         if (cmd.Request.Note != null) b.Note = cmd.Request.Note;
         if (cmd.Request.DiscountAmount.HasValue)
@@ -324,9 +324,9 @@ public class AddBillingItemHandler : IRequestHandler<AddBillingItemCommand, Resu
     {
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == cmd.BillingId && x.TenantId == _tenant.TenantId, ct);
-        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
         if (b.Status != BillingStatus.Draft)
-            return Result<BillingResponse>.Failure("BILLING_ALREADY_FINALIZED", "Hoa don da finalized");
+            return Result<BillingResponse>.Failure("BILLING_ALREADY_FINALIZED", "Hoá đơn đã chốt");
 
         var req = cmd.Request;
 
@@ -395,12 +395,12 @@ public class DeleteBillingItemHandler : IRequestHandler<DeleteBillingItemCommand
     public async Task<Result> Handle(DeleteBillingItemCommand cmd, CancellationToken ct)
     {
         var item = await _db.BillingItems.FirstOrDefaultAsync(i => i.Id == cmd.ItemId, ct);
-        if (item == null) return Result.Failure("ITEM_NOT_FOUND", "Khong tim thay item");
+        if (item == null) return Result.Failure("ITEM_NOT_FOUND", "Không tìm thấy mục");
 
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == item.BillingId && x.TenantId == _tenant.TenantId, ct);
         if (b == null || b.Status != BillingStatus.Draft)
-            return Result.Failure("BILLING_NOT_EDITABLE", "Khong the xoa item cua hoa don nay");
+            return Result.Failure("BILLING_NOT_EDITABLE", "Không thể xoá mục của hoá đơn này");
 
         _db.BillingItems.Remove(item);
         b.Items.Remove(item);
@@ -424,11 +424,11 @@ public class FinalizeBillingHandler : IRequestHandler<FinalizeBillingCommand, Re
     {
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == cmd.Id && x.TenantId == _tenant.TenantId, ct);
-        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
         if (b.Status == BillingStatus.Finalized)
-            return Result<BillingResponse>.Failure("BILLING_ALREADY_FINALIZED", "Hoa don da finalized");
+            return Result<BillingResponse>.Failure("BILLING_ALREADY_FINALIZED", "Hoá đơn đã chốt");
         if (b.Status == BillingStatus.Void)
-            return Result<BillingResponse>.Failure("BILLING_VOID", "Hoa don da huy");
+            return Result<BillingResponse>.Failure("BILLING_VOID", "Hoá đơn đã huỷ");
 
         b.Status = BillingStatus.Finalized;
         b.FinalizedAt = DateTime.UtcNow;
@@ -451,7 +451,7 @@ public class VoidBillingHandler : IRequestHandler<VoidBillingCommand, Result<Bil
     {
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == cmd.Id && x.TenantId == _tenant.TenantId, ct);
-        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
 
         b.Status = BillingStatus.Void;
         b.VoidReason = cmd.Request.Reason;
@@ -475,9 +475,9 @@ public class ApplyBhytHandler : IRequestHandler<ApplyBhytCommand, Result<Billing
     {
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == cmd.Id && x.TenantId == _tenant.TenantId, ct);
-        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
         if (b.Status == BillingStatus.Void)
-            return Result<BillingResponse>.Failure("BILLING_INVALID_BHYT", "Hoa don da huy");
+            return Result<BillingResponse>.Failure("BILLING_INVALID_BHYT", "Hoá đơn đã huỷ");
 
         var req = cmd.Request;
         var result = _calculator.Calculate(new BhytCoPayInput(
@@ -535,7 +535,7 @@ public class ExportBillingPdfHandler : IRequestHandler<ExportBillingPdfQuery, Re
     {
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == query.Id && x.TenantId == _tenant.TenantId, ct);
-        if (b == null) return Result<byte[]>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (b == null) return Result<byte[]>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
 
         // Dung chung template hoa don (letterhead tenant); hoa don chua chot in nhan "BAN NHAP"
         var (dto, letterhead) = await BillingPrintData.LoadAsync(_dapper, b, _tenant.TenantId);

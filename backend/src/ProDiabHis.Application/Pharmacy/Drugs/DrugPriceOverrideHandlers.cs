@@ -66,15 +66,15 @@ public class CreateDrugPriceOverrideValidator : AbstractValidator<CreateDrugPric
     {
         RuleFor(x => x.DrugId).NotEmpty();
         RuleFor(x => x.Scope).Must(s => s == PriceOverrideScope.Branch || s == PriceOverrideScope.Group)
-            .WithMessage("Pham vi (scope) phai la BRANCH hoac GROUP");
+            .WithMessage("Phạm vi (scope) phải là BRANCH hoặc GROUP");
         RuleFor(x => x.BranchId).NotNull().When(x => x.Scope == PriceOverrideScope.Branch)
-            .WithMessage("Phai chon chi nhanh khi pham vi la BRANCH");
+            .WithMessage("Phải chọn chi nhánh khi phạm vi là BRANCH");
         RuleFor(x => x.GroupId).NotNull().When(x => x.Scope == PriceOverrideScope.Group)
-            .WithMessage("Phai chon nhom chi nhanh khi pham vi la GROUP");
-        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Gia phai lon hon 0");
+            .WithMessage("Phải chọn nhóm chi nhánh khi phạm vi là GROUP");
+        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Giá phải lớn hơn 0");
         RuleFor(x => x.EffectiveTo).GreaterThanOrEqualTo(x => x.EffectiveFrom)
             .When(x => x.EffectiveTo.HasValue)
-            .WithMessage("Ngay ket thuc phai sau hoac bang ngay bat dau");
+            .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu");
     }
 }
 
@@ -82,10 +82,10 @@ public class UpdateDrugPriceOverrideValidator : AbstractValidator<UpdateDrugPric
 {
     public UpdateDrugPriceOverrideValidator()
     {
-        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Gia phai lon hon 0");
+        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Giá phải lớn hơn 0");
         RuleFor(x => x.EffectiveTo).GreaterThanOrEqualTo(x => x.EffectiveFrom)
             .When(x => x.EffectiveTo.HasValue)
-            .WithMessage("Ngay ket thuc phai sau hoac bang ngay bat dau");
+            .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu");
     }
 }
 
@@ -139,7 +139,7 @@ public class CreateDrugPriceOverrideHandler
     public async Task<Result<DrugPriceOverrideResponse>> Handle(CreateDrugPriceOverrideCommand cmd, CancellationToken ct)
     {
         if (!_permChecker.HasPermission("drug.price_override"))
-            return Result<DrugPriceOverrideResponse>.Failure("FORBIDDEN", "Ban khong co quyen thao tac gia override thuoc");
+            return Result<DrugPriceOverrideResponse>.Failure("FORBIDDEN", "Bạn không có quyền thao tác giá override thuốc");
 
         var req = cmd.Request;
         var tenantId = _tenant.TenantId;
@@ -151,14 +151,14 @@ public class CreateDrugPriceOverrideHandler
                 "SELECT COUNT(*) FROM diab_his_pha_drugs WHERE ID=@drugId AND tenant_id=@tenantId AND deleted_at IS NULL",
                 new { drugId = req.DrugId, tenantId });
             if (drugExists == 0)
-                return Result<DrugPriceOverrideResponse>.Failure("DRUG_NOT_FOUND", "Khong tim thay thuoc");
+                return Result<DrugPriceOverrideResponse>.Failure("DRUG_NOT_FOUND", "Không tìm thấy thuốc");
         }
 
         var conflict = await FindOverlapAsync(_db, tenantId, req.DrugId, req.Scope, req.BranchId, req.GroupId,
             req.EffectiveFrom, req.EffectiveTo, excludeId: null, ct);
         if (conflict != null)
             return Result<DrugPriceOverrideResponse>.Failure("PRICE_OVERLAP",
-                $"Da co gia override khac cho thuoc nay trong khoang thoi gian giao nhau (ma ban ghi xung dot: {conflict.Id})");
+                $"Đã có giá override khác cho thuốc này trong khoảng thời gian giao nhau (mã bản ghi xung đột: {conflict.Id})");
 
         var entity = new DrugBranchPrice
         {
@@ -214,12 +214,12 @@ public class UpdateDrugPriceOverrideHandler
     public async Task<Result<DrugPriceOverrideResponse>> Handle(UpdateDrugPriceOverrideCommand cmd, CancellationToken ct)
     {
         if (!_permChecker.HasPermission("drug.price_override"))
-            return Result<DrugPriceOverrideResponse>.Failure("FORBIDDEN", "Ban khong co quyen thao tac gia override thuoc");
+            return Result<DrugPriceOverrideResponse>.Failure("FORBIDDEN", "Bạn không có quyền thao tác giá override thuốc");
 
         var entity = await _db.DrugBranchPrices
             .FirstOrDefaultAsync(p => p.Id == cmd.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
         if (entity == null)
-            return Result<DrugPriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Khong tim thay gia override");
+            return Result<DrugPriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Không tìm thấy giá override");
 
         var req = cmd.Request;
         var conflict = await CreateDrugPriceOverrideHandler.FindOverlapAsync(
@@ -227,7 +227,7 @@ public class UpdateDrugPriceOverrideHandler
             req.EffectiveFrom, req.EffectiveTo, excludeId: entity.Id, ct);
         if (conflict != null)
             return Result<DrugPriceOverrideResponse>.Failure("PRICE_OVERLAP",
-                $"Da co gia override khac cho thuoc nay trong khoang thoi gian giao nhau (ma ban ghi xung dot: {conflict.Id})");
+                $"Đã có giá override khác cho thuốc này trong khoảng thời gian giao nhau (mã bản ghi xung đột: {conflict.Id})");
 
         entity.Price = req.Price;
         entity.IsActive = req.IsActive;
@@ -258,12 +258,12 @@ public class DeleteDrugPriceOverrideHandler : IRequestHandler<DeleteDrugPriceOve
     public async Task<Result> Handle(DeleteDrugPriceOverrideCommand cmd, CancellationToken ct)
     {
         if (!_permChecker.HasPermission("drug.price_override"))
-            return Result.Failure("FORBIDDEN", "Ban khong co quyen thao tac gia override thuoc");
+            return Result.Failure("FORBIDDEN", "Bạn không có quyền thao tác giá override thuốc");
 
         var entity = await _db.DrugBranchPrices
             .FirstOrDefaultAsync(p => p.Id == cmd.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
         if (entity == null)
-            return Result.Failure("PRICE_OVERRIDE_NOT_FOUND", "Khong tim thay gia override");
+            return Result.Failure("PRICE_OVERRIDE_NOT_FOUND", "Không tìm thấy giá override");
 
         entity.DeletedAt = DateTime.UtcNow;
         entity.UpdatedBy = _user.UserId;
@@ -287,7 +287,7 @@ public class GetDrugPriceOverrideHandler : IRequestHandler<GetDrugPriceOverrideQ
         var entity = await _db.DrugBranchPrices
             .FirstOrDefaultAsync(p => p.Id == query.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
         if (entity == null)
-            return Result<DrugPriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Khong tim thay gia override");
+            return Result<DrugPriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Không tìm thấy giá override");
         return Result<DrugPriceOverrideResponse>.Success(DrugPriceOverrideMapper.ToDto(entity));
     }
 }

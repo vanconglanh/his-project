@@ -28,7 +28,7 @@ public class CreateBhytExportHandler : IRequestHandler<CreateBhytExportCommand, 
         var req = cmd.Request;
 
         if (!System.Text.RegularExpressions.Regex.IsMatch(req.PeriodMonth, @"^\d{4}-\d{2}$"))
-            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_INVALID_PERIOD", "period_month phai theo dinh dang YYYY-MM");
+            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_INVALID_PERIOD", "period_month phải theo định dạng YYYY-MM");
 
         using var conn = (IDbConnection)_db.CreateConnection();
 
@@ -114,14 +114,14 @@ public class DeleteBhytExportHandler : IRequestHandler<DeleteBhytExportCommand, 
             new { id = cmd.Id, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         string status = (string)row.status;
         if (BhytExportStatus.IsLocked(status))
-            return Result.Failure("BHYT_PERIOD_LOCKED", "Ky export da SUBMITTED, khong the xoa");
+            return Result.Failure("BHYT_PERIOD_LOCKED", "Kỳ export đã SUBMITTED, không thể xoá");
 
         if (status != BhytExportStatus.Draft)
-            return Result.Failure("BHYT_PERIOD_LOCKED", "Chi co the xoa ky export o trang thai DRAFT");
+            return Result.Failure("BHYT_PERIOD_LOCKED", "Chỉ có thể xoá kỳ export ở trạng thái DRAFT");
 
         await conn.ExecuteAsync(
             "UPDATE diab_his_int_bhyt_exports SET deleted_at=NOW(), updated_at=NOW() WHERE id=@id",
@@ -158,11 +158,11 @@ public class GenerateBhytXmlHandler : IRequestHandler<GenerateBhytXmlCommand, Re
             new { id = cmd.ExportId, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         string status = (string)row.status;
         if (BhytExportStatus.IsLocked(status))
-            return Result<BhytExportResponse>.Failure("BHYT_PERIOD_LOCKED", "Ky export da bi khoa, khong the generate lai");
+            return Result<BhytExportResponse>.Failure("BHYT_PERIOD_LOCKED", "Kỳ export đã bị khoá, không thể generate lại");
 
         // BR-108: chi nhanh cua export (hoac chi nhanh hien tai neu export chua gan branch) phai co
         // ma CSKCB moi duoc phep xuat XML 4210 gui BHYT.
@@ -211,10 +211,10 @@ public class RegenerateBhytXmlHandler : IRequestHandler<RegenerateBhytXmlCommand
             new { id = cmd.ExportId, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         if (BhytExportStatus.IsLocked((string)row.status))
-            return Result<BhytExportResponse>.Failure("BHYT_PERIOD_LOCKED", "Ky export da SUBMITTED, khong the regenerate");
+            return Result<BhytExportResponse>.Failure("BHYT_PERIOD_LOCKED", "Kỳ export đã SUBMITTED, không thể regenerate");
 
         await conn.ExecuteAsync(
             "DELETE FROM diab_his_int_bhyt_export_items WHERE export_id=@id", new { id = cmd.ExportId });
@@ -250,7 +250,7 @@ public class ValidateBhytXmlHandler : IRequestHandler<ValidateBhytXmlCommand, Re
             new { id = cmd.ExportId, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result<BhytValidationResultResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<BhytValidationResultResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         var vr = await _validator.ValidateAsync(cmd.ExportId, ct);
 
@@ -295,12 +295,12 @@ public class SignBhytXmlHandler : IRequestHandler<SignBhytXmlCommand, Result<Bhy
             new { id = cmd.ExportId, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         var sr = await _signer.SignAsync(cmd.ExportId, cmd.Request?.CertThumbprint, cmd.Request?.Pin, ct);
 
         if (!sr.Success)
-            return Result<BhytExportResponse>.Failure("BHYT_SIGN_FAILED", sr.ErrorMessage ?? "Ky so that bai");
+            return Result<BhytExportResponse>.Failure("BHYT_SIGN_FAILED", sr.ErrorMessage ?? "Ký số thất bại");
 
         await conn.ExecuteAsync(
             "UPDATE diab_his_int_bhyt_exports SET status='SIGNED', signed_at=NOW(), xml_file_path=@fp, updated_at=NOW() WHERE id=@id",
@@ -338,15 +338,15 @@ public class SubmitBhytExportHandler : IRequestHandler<SubmitBhytExportCommand, 
             new { id = cmd.ExportId, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         if ((string)row.status != BhytExportStatus.Signed)
-            return Result<BhytExportResponse>.Failure("BHYT_SUBMIT_FAILED", "Chi co the submit ky export o trang thai SIGNED");
+            return Result<BhytExportResponse>.Failure("BHYT_SUBMIT_FAILED", "Chỉ có thể submit kỳ export ở trạng thái SIGNED");
 
         var result = await _client.SubmitAsync(cmd.ExportId, _tenant.TenantId, ct);
 
         if (!result.Success)
-            return Result<BhytExportResponse>.Failure("BHYT_SUBMIT_FAILED", result.ErrorMessage ?? "Submit that bai");
+            return Result<BhytExportResponse>.Failure("BHYT_SUBMIT_FAILED", result.ErrorMessage ?? "Submit thất bại");
 
         await conn.ExecuteAsync(
             @"UPDATE diab_his_int_bhyt_exports

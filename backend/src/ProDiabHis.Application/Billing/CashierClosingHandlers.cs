@@ -64,7 +64,7 @@ public class OpenShiftHandler : IRequestHandler<OpenShiftCommand, Result<Cashier
     public async Task<Result<CashierClosingResponse>> Handle(OpenShiftCommand cmd, CancellationToken ct)
     {
         if (!_user.UserId.HasValue)
-            return Result<CashierClosingResponse>.Failure("AUTH_REQUIRED", "Can dang nhap");
+            return Result<CashierClosingResponse>.Failure("AUTH_REQUIRED", "Cần đăng nhập");
 
         var userId = _user.UserId.Value;
         var tenantId = _tenant.TenantId;
@@ -134,9 +134,9 @@ public class CloseShiftHandler : IRequestHandler<CloseShiftCommand, Result<Cashi
                 : null;
         }
 
-        if (shift == null) return Result<CashierClosingResponse>.Failure("SHIFT_NOT_FOUND", "Khong tim thay ca thu ngan");
+        if (shift == null) return Result<CashierClosingResponse>.Failure("SHIFT_NOT_FOUND", "Không tìm thấy ca thu ngân");
         if (shift.Status == "CLOSED")
-            return Result<CashierClosingResponse>.Failure("CASHIER_SHIFT_ALREADY_CLOSED", "Ca da dong");
+            return Result<CashierClosingResponse>.Failure("CASHIER_SHIFT_ALREADY_CLOSED", "Ca đã đóng");
 
         // Calculate summary from payments
         shift = await _shiftSvc.CalculateShiftSummaryAsync(shift, ct);
@@ -345,7 +345,7 @@ public class ExportShiftPdfHandler : IRequestHandler<ExportShiftPdfQuery, Result
         var tenantId = _tenant.TenantId;
         var shift = await _db.CashierShifts
             .FirstOrDefaultAsync(s => s.Id == query.Id && s.TenantId == tenantId, ct);
-        if (shift == null) return Result<byte[]>.Failure("SHIFT_NOT_FOUND", "Khong tim thay ca thu ngan");
+        if (shift == null) return Result<byte[]>.Failure("SHIFT_NOT_FOUND", "Không tìm thấy ca thu ngân");
 
         string? cashierName = null;
         Reports.LetterheadDto? lh;
@@ -483,7 +483,7 @@ public class GetCurrentShiftHandler : IRequestHandler<GetCurrentShiftQuery, Resu
     public async Task<Result<CurrentShiftResponse>> Handle(GetCurrentShiftQuery request, CancellationToken ct)
     {
         if (!_user.UserId.HasValue)
-            return Result<CurrentShiftResponse>.Failure("AUTH_REQUIRED", "Can dang nhap");
+            return Result<CurrentShiftResponse>.Failure("AUTH_REQUIRED", "Cần đăng nhập");
 
         var userId = _user.UserId.Value;
         var tenantId = _tenant.TenantId;

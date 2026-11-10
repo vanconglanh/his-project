@@ -29,7 +29,7 @@ public class PiiProtector : IPiiProtector
         {
             var key = Convert.FromBase64String(raw);
             if (key.Length < 32)
-                throw new InvalidOperationException("Encryption:BlindIndexKey phai toi thieu 32 bytes (256 bit)");
+                throw new InvalidOperationException("Encryption:BlindIndexKey phải tối thiểu 32 bytes (256 bit)");
             _blindIndexKey = key;
         }
     }

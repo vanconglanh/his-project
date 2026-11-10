@@ -81,7 +81,7 @@ public class GetBhytExportHandler : IRequestHandler<GetBhytExportQuery, Result<B
             new { id = q.Id, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<BhytExportResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         return Result<BhytExportResponse>.Success(CreateBhytExportHandler.MapToResponse(row));
     }
@@ -113,7 +113,7 @@ public class DownloadBhytTableXmlHandler : IRequestHandler<DownloadBhytTableXmlQ
             new { id = q.ExportId, t = _tenant.TenantId, branchId, ignoreBranch });
 
         if (export == null)
-            return Result<byte[]>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<byte[]>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         var items = await conn.QueryAsync<dynamic>(
             "SELECT row_data_json FROM diab_his_int_bhyt_export_items WHERE export_id=@eid AND table_no=@tn ORDER BY record_index",
@@ -259,7 +259,7 @@ public class GetBhytExportItemHandler : IRequestHandler<GetBhytExportItemQuery, 
             new { eid = q.ExportId, tn = q.TableNo, t = _tenant.TenantId, rid = q.RowId.ToString(), branchId, ignoreBranch });
 
         if (row == null)
-            return Result<BhytExportItemResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay dong du lieu");
+            return Result<BhytExportItemResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy dòng dữ liệu");
 
         return Result<BhytExportItemResponse>.Success(ListBhytExportItemsHandler.MapItem(row));
     }

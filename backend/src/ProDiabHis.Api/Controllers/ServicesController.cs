@@ -70,7 +70,7 @@ public class ServicesController : ControllerBase
     public async Task<IActionResult> Import(IFormFile file, CancellationToken ct)
     {
         if (file == null || file.Length == 0)
-            return BadRequest(new { error = new { code = "FILE_REQUIRED", message = "File Excel la bat buoc" } });
+            return BadRequest(new { error = new { code = "FILE_REQUIRED", message = "File Excel là bắt buộc" } });
         using var stream = file.OpenReadStream();
         var result = await _mediator.Send(new ImportServicesFromExcelCommand(stream), ct);
         if (!result.IsSuccess) return Problem(result.ErrorMessage, statusCode: 400);

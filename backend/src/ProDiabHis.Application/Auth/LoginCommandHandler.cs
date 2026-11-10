@@ -101,13 +101,13 @@ public class LoginCommandHandler : IRequestHandler<LoginCommand, Result<LoginRes
         if (user is null)
         {
             _logger.LogWarning("Login failed: user not found for email {Email}", request.Email);
-            return Result<LoginResponse>.Failure("AUTH_INVALID_CREDENTIALS", "Email hoac mat khau khong dung");
+            return Result<LoginResponse>.Failure("AUTH_INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng");
         }
 
         if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
         {
             _logger.LogWarning("Login failed: wrong password for user {UserId}", user.Id);
-            return Result<LoginResponse>.Failure("AUTH_INVALID_CREDENTIALS", "Email hoac mat khau khong dung");
+            return Result<LoginResponse>.Failure("AUTH_INVALID_CREDENTIALS", "Email hoặc mật khẩu không đúng");
         }
 
         var roleCodes = user.UserRoles

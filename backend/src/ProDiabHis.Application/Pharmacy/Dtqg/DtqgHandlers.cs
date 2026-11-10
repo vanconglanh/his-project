@@ -42,15 +42,15 @@ public class SubmitDtqgHandler : IRequestHandler<SubmitDtqgCommand, Result<DtqgS
             new { id = cmd.PrescriptionId.ToString(), tenantId });
 
         if (pres == null)
-            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         string presStatus = pres.status;
         if (presStatus != "SIGNED")
-            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Chi co the gui DTQG don thuoc da ky so.");
+            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Chỉ có thể gửi ĐTQG đơn thuốc đã ký số.");
 
         string? existingCode = pres.dtqg_code;
         if (!string.IsNullOrEmpty(existingCode))
-            return Result<DtqgSubmissionResponse>.Failure("DTQG_PRESCRIPTION_ALREADY_SUBMITTED", "Don thuoc da duoc gui DTQG.");
+            return Result<DtqgSubmissionResponse>.Failure("DTQG_PRESCRIPTION_ALREADY_SUBMITTED", "Đơn thuốc đã được gửi ĐTQG.");
 
         // Get credentials
         var creds = await conn.QueryFirstOrDefaultAsync<dynamic>(
@@ -58,7 +58,7 @@ public class SubmitDtqgHandler : IRequestHandler<SubmitDtqgCommand, Result<DtqgS
             new { tenantId });
 
         if (creds == null)
-            return Result<DtqgSubmissionResponse>.Failure("DTQG_CSKCB_NOT_REGISTERED", "Phong kham chua dang ky tich hop DTQG.");
+            return Result<DtqgSubmissionResponse>.Failure("DTQG_CSKCB_NOT_REGISTERED", "Phòng khám chưa đăng ký tích hợp ĐTQG.");
 
         // Create submission record
         var submissionId = Guid.NewGuid().ToString();
@@ -146,7 +146,7 @@ public class GetDtqgStatusHandler : IRequestHandler<GetDtqgStatusQuery, Result<D
             new { id = q.PrescriptionId.ToString(), tenantId, branchId, ignoreBranch });
 
         if (string.IsNullOrEmpty(presId))
-            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         var row = await conn.QueryFirstOrDefaultAsync<dynamic>(
             $@"SELECT id, tenant_id, prescription_id, ma_don_thuoc, qr_payload,
@@ -157,7 +157,7 @@ public class GetDtqgStatusHandler : IRequestHandler<GetDtqgStatusQuery, Result<D
             new { presId, tenantId, branchId, ignoreBranch });
 
         if (row == null)
-            return Result<DtqgSubmissionResponse>.Failure("DTQG_SUBMIT_FAILED", "Chua co thong tin gui DTQG cho don thuoc nay.");
+            return Result<DtqgSubmissionResponse>.Failure("DTQG_SUBMIT_FAILED", "Chưa có thông tin gửi ĐTQG cho đơn thuốc này.");
 
         return Result<DtqgSubmissionResponse>.Success(SubmitDtqgHandler.MapSubmission(row));
     }
@@ -190,11 +190,11 @@ public class RetryDtqgHandler : IRequestHandler<RetryDtqgCommand, Result<DtqgSub
             new { presId = cmd.PrescriptionId.ToString(), tenantId });
 
         if (sub == null)
-            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay thong tin gui DTQG.");
+            return Result<DtqgSubmissionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy thông tin gửi ĐTQG.");
 
         int retryCount = (int)sub.retry_count;
         if (retryCount >= 5)
-            return Result<DtqgSubmissionResponse>.Failure("DTQG_RETRY_EXCEEDED", "Da vuot qua so lan thu lai cho phep (max 5).");
+            return Result<DtqgSubmissionResponse>.Failure("DTQG_RETRY_EXCEEDED", "Đã vượt quá số lần thử lại cho phép (max 5).");
 
         await conn.ExecuteAsync(
             "UPDATE diab_his_int_dtqg_submissions SET status = 'PENDING', retry_count = retry_count + 1, last_retry_at = NOW(), updated_at = NOW() WHERE id = @id",
@@ -298,7 +298,7 @@ public class CancelOnPortalHandler : IRequestHandler<CancelOnPortalCommand, Resu
             new { id = cmd.SubmissionId.ToString(), tenantId });
 
         if (sub == null)
-            return Result<DtqgSubmissionResponse>.Failure("DTQG_SUBMIT_FAILED", "Khong tim thay ban ghi gui DTQG.");
+            return Result<DtqgSubmissionResponse>.Failure("DTQG_SUBMIT_FAILED", "Không tìm thấy bản ghi gửi ĐTQG.");
 
         if (!string.IsNullOrEmpty((string?)sub.ma_don_thuoc))
             await _dtqgClient.CancelAsync((string)sub.ma_don_thuoc, cmd.Reason, ct);
@@ -438,7 +438,7 @@ public class TestDtqgCredentialsHandler : IRequestHandler<TestDtqgCredentialsCom
             new { ok = pingResult.Ok ? 1 : 0, tenantId });
 
         if (!pingResult.Ok)
-            return Result<DtqgTestResult>.Failure("DTQG_TOKEN_EXPIRED", "Token DTQG het han hoac khong hop le.");
+            return Result<DtqgTestResult>.Failure("DTQG_TOKEN_EXPIRED", "Token ĐTQG hết hạn hoặc không hợp lệ.");
 
         return Result<DtqgTestResult>.Success(new DtqgTestResult(pingResult.Ok, pingResult.LatencyMs, pingResult.PortalResponse));
     }

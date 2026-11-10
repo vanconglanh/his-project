@@ -108,7 +108,7 @@ public class GetDrugHandler : IRequestHandler<GetDrugQuery, Result<DrugMasterRes
             new { id = q.Id, tenantId });
 
         if (row == null)
-            return Result<DrugMasterResponse>.Failure("DRUG_NOT_FOUND", "Khong tim thay thuoc.");
+            return Result<DrugMasterResponse>.Failure("DRUG_NOT_FOUND", "Không tìm thấy thuốc.");
 
         return Result<DrugMasterResponse>.Success(new DrugMasterResponse(
             row.Id?.ToString() ?? "", row.TenantId, row.Code ?? "", row.NameVi ?? "", row.NameEn, row.GenericName,
@@ -137,7 +137,7 @@ public class CreateDrugHandler : IRequestHandler<CreateDrugCommand, Result<DrugM
             "SELECT COUNT(*) FROM diab_his_pha_drugs WHERE tenant_id = @tenantId AND code = @code AND deleted_at IS NULL",
             new { tenantId, code = r.Code });
         if (exists > 0)
-            return Result<DrugMasterResponse>.Failure("DRUG_CODE_EXISTS", "Ma thuoc da ton tai.");
+            return Result<DrugMasterResponse>.Failure("DRUG_CODE_EXISTS", "Mã thuốc đã tồn tại.");
 
         var newId = Guid.NewGuid().ToString();
         await conn.ExecuteAsync(
@@ -174,7 +174,7 @@ public class UpdateDrugHandler : IRequestHandler<UpdateDrugCommand, Result<DrugM
             "SELECT COUNT(*) FROM diab_his_pha_drugs WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id, tenantId });
         if (exists == 0)
-            return Result<DrugMasterResponse>.Failure("DRUG_NOT_FOUND", "Khong tim thay thuoc.");
+            return Result<DrugMasterResponse>.Failure("DRUG_NOT_FOUND", "Không tìm thấy thuốc.");
 
         await conn.ExecuteAsync(
             @"UPDATE diab_his_pha_drugs SET name=@nameVi, name_vi=@nameVi, name_en=@nameEn, generic_name=@genericName,
@@ -210,7 +210,7 @@ public class DeleteDrugHandler : IRequestHandler<DeleteDrugCommand, Result<bool>
             new { id = cmd.Id, tenantId });
 
         return rows == 0
-            ? Result<bool>.Failure("DRUG_NOT_FOUND", "Khong tim thay thuoc.")
+            ? Result<bool>.Failure("DRUG_NOT_FOUND", "Không tìm thấy thuốc.")
             : Result<bool>.Success(true);
     }
 }

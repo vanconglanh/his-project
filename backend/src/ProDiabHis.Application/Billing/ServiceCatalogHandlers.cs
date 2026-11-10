@@ -172,7 +172,7 @@ public class GetServiceHandler : IRequestHandler<GetServiceQuery, Result<Service
               WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = query.Id.ToString(), tenantId = _tenant.TenantId });
 
-        if (row == null) return Result<ServiceResponse>.Failure("SERVICE_NOT_FOUND", "Khong tim thay dich vu");
+        if (row == null) return Result<ServiceResponse>.Failure("SERVICE_NOT_FOUND", "Không tìm thấy dịch vụ");
         return Result<ServiceResponse>.Success(ListServicesHandler.MapService(row));
     }
 }
@@ -235,7 +235,7 @@ public class CreateServiceHandler : IRequestHandler<CreateServiceCommand, Result
     {
         var exists = await _db.BillingServices
             .AnyAsync(s => s.TenantId == _tenant.TenantId && s.Code == cmd.Request.Code && s.DeletedAt == null, ct);
-        if (exists) return Result<ServiceResponse>.Failure("SERVICE_CODE_EXISTS", "Ma dich vu da ton tai");
+        if (exists) return Result<ServiceResponse>.Failure("SERVICE_CODE_EXISTS", "Mã dịch vụ đã tồn tại");
 
         var svc = new BillingService
         {
@@ -276,7 +276,7 @@ public class UpdateServiceHandler : IRequestHandler<UpdateServiceCommand, Result
     {
         var svc = await _db.BillingServices
             .FirstOrDefaultAsync(s => s.Id == cmd.Id && s.TenantId == _tenant.TenantId && s.DeletedAt == null, ct);
-        if (svc == null) return Result<ServiceResponse>.Failure("SERVICE_NOT_FOUND", "Khong tim thay dich vu");
+        if (svc == null) return Result<ServiceResponse>.Failure("SERVICE_NOT_FOUND", "Không tìm thấy dịch vụ");
 
         svc.Code = cmd.Request.Code;
         svc.Name = cmd.Request.Name;
@@ -307,7 +307,7 @@ public class DeleteServiceHandler : IRequestHandler<DeleteServiceCommand, Result
     {
         var svc = await _db.BillingServices
             .FirstOrDefaultAsync(s => s.Id == cmd.Id && s.TenantId == _tenant.TenantId && s.DeletedAt == null, ct);
-        if (svc == null) return Result.Failure("SERVICE_NOT_FOUND", "Khong tim thay dich vu");
+        if (svc == null) return Result.Failure("SERVICE_NOT_FOUND", "Không tìm thấy dịch vụ");
         svc.DeletedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         return Result.Success();
@@ -408,7 +408,7 @@ public class GetServicePackageHandler : IRequestHandler<GetServicePackageQuery, 
               WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = query.Id.ToString(), tenantId = _tenant.TenantId });
 
-        if (pkg == null) return Result<ServicePackageResponse>.Failure("PACKAGE_NOT_FOUND", "Khong tim thay goi kham");
+        if (pkg == null) return Result<ServicePackageResponse>.Failure("PACKAGE_NOT_FOUND", "Không tìm thấy gói khám");
 
         var items = await conn.QueryAsync<dynamic>(
             @"SELECT i.service_id, s.name as service_name, s.price as unit_price, i.quantity
@@ -506,7 +506,7 @@ public class UpdateServicePackageHandler : IRequestHandler<UpdateServicePackageC
         var pkg = await _db.ServicePackages
             .Include(p => p.Items)
             .FirstOrDefaultAsync(p => p.Id == cmd.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
-        if (pkg == null) return Result<ServicePackageResponse>.Failure("PACKAGE_NOT_FOUND", "Khong tim thay goi kham");
+        if (pkg == null) return Result<ServicePackageResponse>.Failure("PACKAGE_NOT_FOUND", "Không tìm thấy gói khám");
 
         pkg.Code = cmd.Request.Code;
         pkg.Name = cmd.Request.Name;
@@ -538,7 +538,7 @@ public class DeleteServicePackageHandler : IRequestHandler<DeleteServicePackageC
     {
         var pkg = await _db.ServicePackages
             .FirstOrDefaultAsync(p => p.Id == cmd.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
-        if (pkg == null) return Result.Failure("PACKAGE_NOT_FOUND", "Khong tim thay goi kham");
+        if (pkg == null) return Result.Failure("PACKAGE_NOT_FOUND", "Không tìm thấy gói khám");
         pkg.DeletedAt = DateTime.UtcNow;
         await _db.SaveChangesAsync(ct);
         return Result.Success();

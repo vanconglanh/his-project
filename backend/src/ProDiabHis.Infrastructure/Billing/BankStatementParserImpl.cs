@@ -37,14 +37,14 @@ public class BankStatementParserImpl : IBankStatementParser
         catch (Exception ex)
         {
             _logger.LogError(ex, "Invalid bank statement Excel file");
-            throw new InvalidOperationException("BANK_STATEMENT_INVALID_FORMAT:Dinh dang file Excel khong hop le.");
+            throw new InvalidOperationException("BANK_STATEMENT_INVALID_FORMAT:Định dạng file Excel không hợp lệ.");
         }
 
         var sheet = workbook.Worksheets.FirstOrDefault();
         if (sheet == null)
         {
             workbook.Dispose();
-            throw new InvalidOperationException("BANK_STATEMENT_INVALID_FORMAT:File Excel khong co sheet nao.");
+            throw new InvalidOperationException("BANK_STATEMENT_INVALID_FORMAT:File Excel không có sheet nào.");
         }
 
         var result = new List<BankStatementRawLine>();
@@ -98,7 +98,7 @@ public class BankStatementParserImpl : IBankStatementParser
 
         string? header = await reader.ReadLineAsync();
         if (header == null)
-            throw new InvalidOperationException("BANK_STATEMENT_INVALID_FORMAT:File CSV rong.");
+            throw new InvalidOperationException("BANK_STATEMENT_INVALID_FORMAT:File CSV rỗng.");
 
         int lineNo = 1;
         while (!reader.EndOfStream)

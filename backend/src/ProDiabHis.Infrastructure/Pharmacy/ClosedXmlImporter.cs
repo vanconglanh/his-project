@@ -44,12 +44,12 @@ public class ClosedXmlImporter : IExcelImporter
         catch (Exception ex)
         {
             _logger.LogError(ex, "Invalid Excel file");
-            throw new InvalidOperationException("DRUG_IMPORT_INVALID_FORMAT:Dinh dang file Excel khong hop le.");
+            throw new InvalidOperationException("DRUG_IMPORT_INVALID_FORMAT:Định dạng file Excel không hợp lệ.");
         }
 
         var sheet = workbook.Worksheets.FirstOrDefault();
         if (sheet == null)
-            throw new InvalidOperationException("DRUG_IMPORT_INVALID_FORMAT:File Excel khong co sheet nao.");
+            throw new InvalidOperationException("DRUG_IMPORT_INVALID_FORMAT:File Excel không có sheet nào.");
 
         int totalRows = 0, inserted = 0, updated = 0, failed = 0;
         var errors = new List<DrugImportError>();

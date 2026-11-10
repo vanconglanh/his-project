@@ -42,7 +42,7 @@ public class ImportReconcileFileHandler : IRequestHandler<ImportReconcileFileCom
             new { id = cmd.ExportId, t = _tenant.TenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         if (export == null)
-            return Result<ReconcileUploadResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<ReconcileUploadResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         string filePath;
         long fileSize = cmd.FileSize;
@@ -59,7 +59,7 @@ public class ImportReconcileFileHandler : IRequestHandler<ImportReconcileFileCom
         }
         else
         {
-            return Result<ReconcileUploadResponse>.Failure("BHYT_RECONCILE_FILE_INVALID", "Phai cung cap file hoac xml_file_path");
+            return Result<ReconcileUploadResponse>.Failure("BHYT_RECONCILE_FILE_INVALID", "Phải cung cấp file hoặc xml_file_path");
         }
 
         var uploadId = Guid.NewGuid().ToString();
@@ -120,7 +120,7 @@ public class DisputeReconcileItemHandler : IRequestHandler<DisputeReconcileItemC
             new { id = cmd.ItemId.ToString(), t = _tenant.TenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         if (row == null)
-            return Result<ReconcileItemResponse>.Failure("BHYT_RECONCILE_ITEM_NOT_FOUND", "Khong tim thay item doi soat");
+            return Result<ReconcileItemResponse>.Failure("BHYT_RECONCILE_ITEM_NOT_FOUND", "Không tìm thấy mục đối soát");
 
         await conn.ExecuteAsync(
             @"UPDATE diab_his_int_bhyt_reconcile_items
@@ -180,7 +180,7 @@ public class AcceptReconcileItemHandler : IRequestHandler<AcceptReconcileItemCom
             new { id = cmd.ItemId.ToString(), t = _tenant.TenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         if (row == null)
-            return Result<ReconcileItemResponse>.Failure("BHYT_RECONCILE_ITEM_NOT_FOUND", "Khong tim thay item doi soat");
+            return Result<ReconcileItemResponse>.Failure("BHYT_RECONCILE_ITEM_NOT_FOUND", "Không tìm thấy mục đối soát");
 
         await conn.ExecuteAsync(
             @"UPDATE diab_his_int_bhyt_reconcile_items

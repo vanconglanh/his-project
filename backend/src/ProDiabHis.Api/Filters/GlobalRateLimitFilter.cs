@@ -50,7 +50,7 @@ public class GlobalRateLimitFilter : IAsyncAuthorizationFilter
                     error = new
                     {
                         code = "RATE_LIMIT_EXCEEDED",
-                        message = "Ban da vuot qua gioi han 100 yeu cau/phut. Vui long thu lai sau."
+                        message = "Bạn đã vượt quá giới hạn 100 yêu cầu/phút. Vui lòng thử lại sau."
                     }
                 })
                 {
@@ -74,7 +74,7 @@ public class GlobalRateLimitFilter : IAsyncAuthorizationFilter
                     error = new
                     {
                         code = "TENANT_RATE_LIMIT_EXCEEDED",
-                        message = "Phong kham da vuot qua gioi han 1000 yeu cau/phut."
+                        message = "Phòng khám đã vượt quá giới hạn 1000 yêu cầu/phút."
                     }
                 })
                 {

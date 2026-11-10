@@ -50,7 +50,7 @@ public class FefoStrategyTests
     public void FefoStrategy_exception_message_contains_error_code()
     {
         // When FEFO strategy throws insufficient stock, message has PHARMACY_STOCK_INSUFFICIENT prefix
-        var exMsg = "PHARMACY_STOCK_INSUFFICIENT:Ton kho khong du (con thieu 5)";
+        var exMsg = "PHARMACY_STOCK_INSUFFICIENT:Tồn kho không đủ (còn thiếu 5)";
         exMsg.Should().StartWith("PHARMACY_STOCK_INSUFFICIENT:");
     }
 

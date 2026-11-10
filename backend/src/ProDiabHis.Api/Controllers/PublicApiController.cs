@@ -55,7 +55,7 @@ public class PublicApiController : ControllerBase
         }
         catch (SlotTakenException)
         {
-            return Conflict(new { error = new { code = "APPOINTMENT_SLOT_TAKEN", message = "Khung gio da duoc dat" } });
+            return Conflict(new { error = new { code = "APPOINTMENT_SLOT_TAKEN", message = "Khung giờ đã được đặt" } });
         }
     }
 
@@ -65,7 +65,7 @@ public class PublicApiController : ControllerBase
     {
         var result = await _mediator.Send(new GetPublicAppointmentQuery(id, GetTenantId()), cancellationToken);
         if (result == null)
-            return NotFound(new { error = new { code = "APPOINTMENT_NOT_FOUND", message = "Khong tim thay lich hen" } });
+            return NotFound(new { error = new { code = "APPOINTMENT_NOT_FOUND", message = "Không tìm thấy lịch hẹn" } });
         return Ok(new { data = result });
     }
 
@@ -98,7 +98,7 @@ public class PublicApiController : ControllerBase
         }
         catch (PatientNotFoundException)
         {
-            return NotFound(new { error = new { code = "PORTAL_PHONE_NOT_REGISTERED", message = "Ma benh nhan khong ton tai" } });
+            return NotFound(new { error = new { code = "PORTAL_PHONE_NOT_REGISTERED", message = "Mã bệnh nhân không tồn tại" } });
         }
     }
 
@@ -116,15 +116,15 @@ public class PublicApiController : ControllerBase
         }
         catch (OtpInvalidException)
         {
-            return BadRequest(new { error = new { code = "PORTAL_OTP_INVALID", message = "Ma OTP khong dung" } });
+            return BadRequest(new { error = new { code = "PORTAL_OTP_INVALID", message = "Mã OTP không đúng" } });
         }
         catch (OtpExpiredException)
         {
-            return StatusCode(410, new { error = new { code = "PORTAL_OTP_EXPIRED", message = "OTP da het han" } });
+            return StatusCode(410, new { error = new { code = "PORTAL_OTP_EXPIRED", message = "OTP đã hết hạn" } });
         }
         catch (OtpTooManyAttemptsException)
         {
-            return StatusCode(429, new { error = new { code = "PORTAL_OTP_TOO_MANY_ATTEMPTS", message = "Qua nhieu lan thu" } });
+            return StatusCode(429, new { error = new { code = "PORTAL_OTP_TOO_MANY_ATTEMPTS", message = "Quá nhiều lần thử" } });
         }
     }
 

@@ -51,7 +51,7 @@ public class CheckInCommandHandler : IRequestHandler<CheckInCommand, Result<Rece
         using var conn = _db.CreateConnection();
 
         if (_branch.BranchId <= 0)
-            return Result<ReceptionTicketResponse>.Failure("BRANCH_REQUIRED", "Vui long chon chi nhanh truoc khi tiep don");
+            return Result<ReceptionTicketResponse>.Failure("BRANCH_REQUIRED", "Vui lòng chọn chi nhánh trước khi tiếp đón");
         var branchId = _branch.BranchId;
         var ignoreBranch = _branch.IgnoreBranchFilter;
 

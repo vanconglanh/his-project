@@ -168,10 +168,10 @@ public class PrintBillingHandler : IRequestHandler<PrintBillingCommand, Result<P
             .FirstOrDefaultAsync(b => b.Id == cmd.BillingId && b.TenantId == tenantId, ct);
 
         if (billing == null)
-            return Result<PrintBillingResult>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don.");
+            return Result<PrintBillingResult>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn.");
 
         if (billing.Status == BillingStatus.Draft)
-            return Result<PrintBillingResult>.Failure("BILLING_NOT_FINALIZED", "Hoa don chua chot, khong the in ban chinh thuc.");
+            return Result<PrintBillingResult>.Failure("BILLING_NOT_FINALIZED", "Hoá đơn chưa chốt, không thể in bản chính thức.");
 
         var (dto, letterhead) = await BillingPrintData.LoadAsync(_dapper, billing, tenantId);
 
@@ -241,10 +241,10 @@ public class PrintReceiptHandler : IRequestHandler<PrintReceiptCommand, Result<P
             .FirstOrDefaultAsync(p => p.Id == cmd.PaymentId && p.TenantId == tenantId, ct);
 
         if (payment == null)
-            return Result<PrintReceiptResult>.Failure("PAYMENT_NOT_FOUND", "Khong tim thay giao dich.");
+            return Result<PrintReceiptResult>.Failure("PAYMENT_NOT_FOUND", "Không tìm thấy giao dịch.");
 
         if (payment.Status == PaymentStatus.Void)
-            return Result<PrintReceiptResult>.Failure("PAYMENT_VOIDED", "Giao dich da huy, khong the in bien lai.");
+            return Result<PrintReceiptResult>.Failure("PAYMENT_VOIDED", "Giao dịch đã huỷ, không thể in biên lai.");
 
         // Generate so bien lai
         var receiptNo = $"BL-{payment.PaidAt?.ToString("yyMMdd") ?? DateTime.UtcNow.ToString("yyMMdd")}-{payment.Id.ToString("N")[..6].ToUpper()}";
@@ -406,7 +406,7 @@ public class PrintProvisionalReceiptHandler : IRequestHandler<PrintProvisionalRe
                 "SELECT bill_no, patient_payable FROM diab_his_bil_billing WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
                 new { id = billingIdStr, tenantId });
             if (billing == null)
-                return Result<PrintReceiptResult>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don.");
+                return Result<PrintReceiptResult>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn.");
             billNo = (string?)billing.bill_no;
             payable = (decimal)billing.patient_payable;
 
@@ -524,7 +524,7 @@ public class PrintCostStatementHandler : IRequestHandler<PrintCostStatementComma
                   FROM diab_his_bil_billing WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
                 new { id = idStr, tenantId });
             if (b == null)
-                return Result<PrintReceiptResult>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don.");
+                return Result<PrintReceiptResult>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn.");
             billNo = (string?)b.bill_no;
             discount = (decimal)b.discount_amount;
             paid = (decimal)b.paid_amount;

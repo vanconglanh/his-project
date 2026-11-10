@@ -32,10 +32,10 @@ public class EncryptionKeyStoreImpl : IEncryptionKeyStore
         _logger = logger;
 
         var masterKey = configuration["Encryption:MasterKey"]
-            ?? throw new InvalidOperationException("Encryption:MasterKey chua duoc cau hinh");
+            ?? throw new InvalidOperationException("Encryption:MasterKey chưa được cấu hình");
         _masterKey = Convert.FromBase64String(masterKey);
         if (_masterKey.Length != 32)
-            throw new InvalidOperationException("Encryption:MasterKey phai la 32 bytes (256 bit)");
+            throw new InvalidOperationException("Encryption:MasterKey phải là 32 bytes (256 bit)");
     }
 
     public async Task<byte[]> GetActiveKeyMaterialAsync(int? tenantId, KeyPurpose purpose, CancellationToken ct = default)
@@ -63,7 +63,7 @@ public class EncryptionKeyStoreImpl : IEncryptionKeyStore
             new { tenantId, purpose = purpose.ToString() });
 
         if (row == null)
-            throw new InvalidOperationException($"Khong tim thay active encryption key cho purpose={purpose} tenant={tenantId}");
+            throw new InvalidOperationException($"Không tìm thấy active encryption key cho purpose={purpose} tenant={tenantId}");
 
         byte[] encryptedMaterial = (byte[])row.key_material_encrypted;
         var rawKey = DecryptKeyMaterial(encryptedMaterial);
@@ -135,7 +135,7 @@ public class EncryptionKeyStoreImpl : IEncryptionKeyStore
     {
         // Format: nonce[12] + tag[16] + ciphertext
         if (encryptedMaterial.Length < NonceSizeBytes + TagSizeBytes)
-            throw new CryptographicException("Key material format khong hop le");
+            throw new CryptographicException("Key material format không hợp lệ");
 
         var nonce = encryptedMaterial[..NonceSizeBytes];
         var tag = encryptedMaterial[NonceSizeBytes..(NonceSizeBytes + TagSizeBytes)];

@@ -75,7 +75,7 @@ public class NotificationsController : ControllerBase
             string.IsNullOrWhiteSpace(request.P256dhKey) ||
             string.IsNullOrWhiteSpace(request.AuthKey))
         {
-            return BadRequest(new { error = new { code = "WEB_PUSH_INVALID_SUBSCRIPTION", message = "Subscription khong hop le" } });
+            return BadRequest(new { error = new { code = "WEB_PUSH_INVALID_SUBSCRIPTION", message = "Subscription không hợp lệ" } });
         }
 
         await _mediator.Send(new WebPushSubscribeCommand(UserId, TenantId, request), cancellationToken);
@@ -112,7 +112,7 @@ public class NotificationsController : ControllerBase
     {
         var key = await _mediator.Send(new GetVapidPublicKeyQuery(tenant_id), cancellationToken);
         if (key == null)
-            return NotFound(new { error = new { code = "VAPID_KEY_NOT_CONFIGURED", message = "Tenant chua cau hinh VAPID key" } });
+            return NotFound(new { error = new { code = "VAPID_KEY_NOT_CONFIGURED", message = "Tenant chưa cấu hình VAPID key" } });
         return Ok(new { public_key = key });
     }
 

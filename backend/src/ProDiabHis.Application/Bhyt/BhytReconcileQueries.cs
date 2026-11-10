@@ -31,7 +31,7 @@ public class ListReconcileItemsHandler : IRequestHandler<ListReconcileItemsQuery
             $"SELECT COUNT(*) FROM diab_his_int_bhyt_exports WHERE id=@eid AND tenant_id=@t AND deleted_at IS NULL AND {BranchSql.Condition("")}",
             new { eid = q.ExportId, t = _tenant.TenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
         if (exportOwned == 0)
-            return Result<PagedResult<ReconcileItemResponse>>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<PagedResult<ReconcileItemResponse>>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         var where = new StringBuilder("WHERE export_id=@eid AND tenant_id=@t");
         var p = new DynamicParameters();
@@ -83,7 +83,7 @@ public class GetReconcileSummaryHandler : IRequestHandler<GetReconcileSummaryQue
             new { id = q.ExportId, t = _tenant.TenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         if (export == null)
-            return Result<ReconcileSummaryResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Khong tim thay ky export BHYT");
+            return Result<ReconcileSummaryResponse>.Failure("BHYT_EXPORT_NOT_FOUND", "Không tìm thấy kỳ export BHYT");
 
         var agg = await conn.QueryFirstAsync<dynamic>(
             @"SELECT

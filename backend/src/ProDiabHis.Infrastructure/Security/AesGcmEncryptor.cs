@@ -15,11 +15,11 @@ public class AesGcmEncryptor : IEncryptionService
     public AesGcmEncryptor(IConfiguration configuration)
     {
         var masterKey = configuration["Encryption:MasterKey"]
-            ?? throw new InvalidOperationException("Encryption:MasterKey chua duoc cau hinh");
+            ?? throw new InvalidOperationException("Encryption:MasterKey chưa được cấu hình");
 
         _key = Convert.FromBase64String(masterKey);
         if (_key.Length != 32)
-            throw new InvalidOperationException("Encryption:MasterKey phai la 32 bytes (256 bit)");
+            throw new InvalidOperationException("Encryption:MasterKey phải là 32 bytes (256 bit)");
     }
 
     /// <summary>Ma hoa plaintext. Dinh dang tra ve: base64(nonce[12] + tag[16] + ciphertext)</summary>
@@ -46,7 +46,7 @@ public class AesGcmEncryptor : IEncryptionService
     {
         var data = Convert.FromBase64String(encryptedBase64);
         if (data.Length < NonceSizeBytes + TagSizeBytes)
-            throw new CryptographicException("Du lieu ma hoa khong hop le");
+            throw new CryptographicException("Dữ liệu mã hoá không hợp lệ");
 
         var nonce = data[..NonceSizeBytes];
         var tag = data[NonceSizeBytes..(NonceSizeBytes + TagSizeBytes)];

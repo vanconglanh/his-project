@@ -338,7 +338,7 @@ public class ReturnDispenseHandler : IRequestHandler<ReturnDispenseCommand, Resu
             new { id = cmd.DispenseRecordId, tenantId });
 
         if (record == null)
-            return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND", "Khong tim thay phieu phat.");
+            return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND", "Không tìm thấy phiếu phát.");
 
         foreach (var retItem in cmd.Request.Items)
         {
@@ -445,7 +445,7 @@ public class GetDispenseReceiptPdfHandler : IRequestHandler<GetDispenseReceiptPd
             new { id = q.DispenseRecordId, tenantId, branchId, ignoreBranch });
 
         if (record == null)
-            return Result<byte[]>.Failure("PHARMACY_BATCH_NOT_FOUND", "Khong tim thay phieu phat.");
+            return Result<byte[]>.Failure("PHARMACY_BATCH_NOT_FOUND", "Không tìm thấy phiếu phát.");
 
         var itemRows = await conn.QueryAsync<dynamic>(
             @"SELECT di.batch_no, di.expiry_date, di.quantity,

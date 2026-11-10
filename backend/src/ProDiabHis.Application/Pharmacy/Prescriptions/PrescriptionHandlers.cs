@@ -273,7 +273,7 @@ public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Resu
             new { id = q.Id.ToString(), tenantId });
 
         if (pres == null)
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         // BUG FIX: man chi tiet /prescriptions/[id] truoc day luon hien "Thong tin benh nhan"
         // rong (Ho ten/Gioi tinh/Ngay sinh/Bac si ke deu trong) vi handler nay chua tung query
@@ -612,13 +612,13 @@ public class UpdatePrescriptionHandler : IRequestHandler<UpdatePrescriptionComma
             new { id = cmd.Id.ToString(), tenantId });
 
         if (status == null)
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
         // BM-32: don da ky la bat bien (immutable) - phan biet ro voi cac trang thai
         // DRAFT-khac (VD: da huy) bang ma loi rieng PRESCRIPTION_ALREADY_SIGNED.
         if (status == "SIGNED" || status == "DISPENSED")
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_ALREADY_SIGNED", "Don thuoc da duoc ky, khong the chinh sua.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_ALREADY_SIGNED", "Đơn thuốc đã được ký, không thể chỉnh sửa.");
         if (status != "DRAFT")
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Chi co the cap nhat don thuoc o trang thai DRAFT.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Chỉ có thể cập nhật đơn thuốc ở trạng thái DRAFT.");
 
         // BM-32: optimistic locking - client phai gui dung row_version dang co, neu khong
         // (0 dong bi anh huong do WHERE ... AND row_version=@expected khong khop) coi nhu
@@ -630,7 +630,7 @@ public class UpdatePrescriptionHandler : IRequestHandler<UpdatePrescriptionComma
             new { note = cmd.Request.Note, id = cmd.Id.ToString(), tenantId, expectedVersion = cmd.Request.RowVersion });
 
         if (affected == 0)
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_CONFLICT", "Don thuoc da bi thay doi o noi khac, vui long tai lai truoc khi luu.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_CONFLICT", "Đơn thuốc đã bị thay đổi ở nơi khác, vui lòng tải lại trước khi lưu.");
 
         var pres = await conn.QueryFirstAsync<PrescriptionRow>(
             @"SELECT id as Id, tenant_id as TenantId, encounter_id as EncounterId,
@@ -677,9 +677,9 @@ public class DeletePrescriptionHandler : IRequestHandler<DeletePrescriptionComma
             new { id = cmd.Id.ToString(), tenantId });
 
         if (status == null)
-            return Result<bool>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<bool>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
         if (status != "DRAFT")
-            return Result<bool>.Failure("PRESCRIPTION_INVALID_STATE", "Chi co the xoa don thuoc o trang thai DRAFT.");
+            return Result<bool>.Failure("PRESCRIPTION_INVALID_STATE", "Chỉ có thể xoá đơn thuốc ở trạng thái DRAFT.");
 
         await conn.ExecuteAsync(
             "UPDATE diab_his_pha_prescriptions SET deleted_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
@@ -710,9 +710,9 @@ public class AddPrescriptionItemsHandler : IRequestHandler<AddPrescriptionItemsC
             new { id = cmd.PrescriptionId.ToString(), tenantId });
 
         if (status == null)
-            return Result<IReadOnlyList<PrescriptionItemResponse>>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<IReadOnlyList<PrescriptionItemResponse>>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
         if (status != "DRAFT")
-            return Result<IReadOnlyList<PrescriptionItemResponse>>.Failure("PRESCRIPTION_INVALID_STATE", "Chi co the them thuoc vao don DRAFT.");
+            return Result<IReadOnlyList<PrescriptionItemResponse>>.Failure("PRESCRIPTION_INVALID_STATE", "Chỉ có thể thêm thuốc vào đơn DRAFT.");
 
         // presciption_id la CHAR(36) UUID (khong phai INT) - dung truc tiep GUID da xac thuc o tren
         var presId = cmd.PrescriptionId.ToString();
@@ -776,9 +776,9 @@ public class RemovePrescriptionItemHandler : IRequestHandler<RemovePrescriptionI
             new { id = cmd.PrescriptionId.ToString(), tenantId });
 
         if (status == null)
-            return Result<bool>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<bool>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
         if (status != "DRAFT")
-            return Result<bool>.Failure("PRESCRIPTION_INVALID_STATE", "Chi co the xoa thuoc trong don DRAFT.");
+            return Result<bool>.Failure("PRESCRIPTION_INVALID_STATE", "Chỉ có thể xoá thuốc trong đơn DRAFT.");
 
         await conn.ExecuteAsync(
             "UPDATE diab_his_pha_prescription_items SET deleted_at = NOW() WHERE id = @itemId AND tenant_id = @tenantId",
@@ -828,9 +828,9 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
             new { id = cmd.Id.ToString(), tenantId });
 
         if (pres == null)
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
         if (pres.Status != "DRAFT")
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_ALREADY_SIGNED", "Don thuoc da duoc ky, khong the ky lai.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_ALREADY_SIGNED", "Đơn thuốc đã được ký, không thể ký lại.");
 
         // BM-32: validate toan bo don o SERVER truoc khi ky - KHONG tin validation phia FE.
         // >=1 dong thuoc; moi dong phai co so ngay dung > 0, tong so luong > 0, va it nhat
@@ -846,24 +846,24 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
             new { presId = presIdForValidation, tenantId })).ToList();
 
         if (validationItems.Count == 0)
-            return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Don thuoc phai co it nhat 1 loai thuoc truoc khi ky.");
+            return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Đơn thuốc phải có ít nhất 1 loại thuốc trước khi ký.");
 
         foreach (var vi in validationItems)
         {
             if (vi.DurationDays <= 0)
-                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "So ngay dung phai lon hon 0.");
+                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Số ngày dùng phải lớn hơn 0.");
             if (vi.Quantity <= 0)
-                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Tong so luong cap phat phai lon hon 0.");
+                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Tổng số lượng cấp phát phải lớn hơn 0.");
             var hasDoseSlot = (vi.MorningDose ?? 0) > 0 || (vi.NoonDose ?? 0) > 0
                 || (vi.AfternoonDose ?? 0) > 0 || (vi.EveningDose ?? 0) > 0;
             if (!hasDoseSlot && string.IsNullOrWhiteSpace(vi.Dosage))
-                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Moi loai thuoc phai co lieu dung o it nhat 1 buoi trong ngay.");
+                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Mỗi loại thuốc phải có liều dùng ở ít nhất 1 buổi trong ngày.");
         }
 
         // Verify signature
         var verifyResult = await _signer.VerifyAsync(cmd.Request.SignatureData, cmd.Request.CertificateThumbprint, ct);
         if (!verifyResult.IsValid)
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_SIGNATURE_FAILED", $"Chu ky so khong hop le: {verifyResult.ErrorReason}");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_SIGNATURE_FAILED", $"Chữ ký số không hợp lệ: {verifyResult.ErrorReason}");
 
         // CDSS check - chan luong ky neu co canh bao interruptive chua duoc override
         var presIdStr = pres.Id?.ToString() ?? cmd.Id.ToString();
@@ -917,7 +917,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
             if (signedRows == 0)
             {
                 tx.Rollback();
-                return Result<PrescriptionResponse>.Failure("PRESCRIPTION_ALREADY_SIGNED", "Don thuoc da duoc ky, khong the ky lai.");
+                return Result<PrescriptionResponse>.Failure("PRESCRIPTION_ALREADY_SIGNED", "Đơn thuốc đã được ký, không thể ký lại.");
             }
 
             tx.Commit();
@@ -981,13 +981,13 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
             new { id = cmd.Id.ToString(), tenantId });
 
         if (pres == null)
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         if (pres.Status == "DISPENSED" || pres.Status == "PARTIAL_DISPENSED")
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Khong the huy don thuoc da phat.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Không thể huỷ đơn thuốc đã phát.");
 
         if (pres.Status == "CANCELLED")
-            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Don thuoc da bi huy.");
+            return Result<PrescriptionResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Đơn thuốc đã bị huỷ.");
 
         await conn.ExecuteAsync(
             "UPDATE diab_his_pha_prescriptions SET status = 'CANCELLED', note = CONCAT(IFNULL(note,''), ' [HUY:', @reason, ']'), updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
@@ -1043,7 +1043,7 @@ public class CheckDdiHandler : IRequestHandler<CheckDdiQuery, Result<DdiCheckRes
             new { id = presIdStr, tenantId });
 
         if (pres is null)
-            return Result<DdiCheckResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<DdiCheckResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         var drugItems = (await conn.QueryAsync<(string DrugId, string? GenericName, string? AtcCode)>(
             @"SELECT pi.drug_id AS DrugId, d.generic_name AS GenericName, d.atc_code AS AtcCode
@@ -1102,7 +1102,7 @@ public class GetPrescriptionQrHandler : IRequestHandler<GetPrescriptionQrQuery, 
             new { id = q.Id.ToString(), tenantId });
 
         if (dtqgCode == null)
-            return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc hoac chua co ma DTQG.");
+            return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc hoặc chưa có mã ĐTQG.");
 
         var png = _qrGen.GenerateQrPng(dtqgCode, $"https://donthuocquocgia.vn/verify/{dtqgCode}");
         return Result<byte[]>.Success(png);
@@ -1142,7 +1142,7 @@ public class GetPrescriptionPdfHandler : IRequestHandler<GetPrescriptionPdfQuery
             new { presId, tenantId });
 
         if (pres == null)
-            return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         // Ten chan doan (neu co) tu bang diagnoses khop ma ICD-10 chinh cua don thuoc (qua encounter)
         string? diagnosisName = null;
@@ -1247,7 +1247,7 @@ public class GetPortalPrescriptionPdfHandler : IRequestHandler<GetPortalPrescrip
             new { presId, tenantId, patientId });
 
         if (pres == null)
-            return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Khong tim thay don thuoc.");
+            return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         string? diagnosisName = null;
         if (!string.IsNullOrWhiteSpace(pres.DiagnosisCode))

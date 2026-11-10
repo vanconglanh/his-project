@@ -321,3 +321,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration nhóm mã có dấu (9234) - 2026-11-10
 
 - `9234_code_master_names_vi.sql`: đổi tên 27 nhóm mã (Quản trị > Danh mục mã) sang tiếng Việt có dấu; `DRUG_FORM.SYRUP` "Syrup" -> "Siro". Chỉ UPDATE khi tên còn là giá trị seed gốc. Idempotent.
+
+## Migration seed text co dau (9235) - 2026-11-10
+
+- `9235_seed_text_vi_dau.sql`: viet hoa CO DAU cho chuoi seed hien thi UI: `diab_his_sec_permissions.description` (78 quyen), `diab_his_sec_roles.description` (le_tan), `diab_his_sys_settings.description` (4), `diab_his_sys_feature_flags.description` (6). Chi UPDATE khi gia tri con la seed goc khong dau. KHONG dung du lieu benh nhan/luot kham. Idempotent. Da ap staging 2026-11-10 (78->0).

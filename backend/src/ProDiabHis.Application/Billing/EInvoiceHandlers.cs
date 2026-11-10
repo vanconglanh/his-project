@@ -47,15 +47,15 @@ public class IssueEInvoiceHandler : IRequestHandler<IssueEInvoiceCommand, Result
         var already = await _db.EInvoices
             .AnyAsync(e => e.BillingId == req.BillingId
                 && e.Status == "ISSUED" && e.TenantId == _tenant.TenantId, ct);
-        if (already) return Result<EInvoiceResponse>.Failure("EINVOICE_ALREADY_ISSUED", "Da phat hanh hoa don dien tu");
+        if (already) return Result<EInvoiceResponse>.Failure("EINVOICE_ALREADY_ISSUED", "Đã phát hành hoá đơn điện tử");
 
         var billing = await _db.Billings.Include(b => b.Items)
             .FirstOrDefaultAsync(b => b.Id == req.BillingId && b.TenantId == _tenant.TenantId, ct);
-        if (billing == null) return Result<EInvoiceResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+        if (billing == null) return Result<EInvoiceResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
 
         var provider = _providers.FirstOrDefault(p =>
             p.ProviderName.Equals(req.Provider, StringComparison.OrdinalIgnoreCase));
-        if (provider == null) return Result<EInvoiceResponse>.Failure("PROVIDER_NOT_FOUND", "Provider khong tim thay");
+        if (provider == null) return Result<EInvoiceResponse>.Failure("PROVIDER_NOT_FOUND", "Không tìm thấy provider");
 
         var issueReq = new EInvoiceIssueRequest(
             billing.Id, billing.PatientPayable, billing.VatTotal,
@@ -109,7 +109,7 @@ public class GetEInvoiceHandler : IRequestHandler<GetEInvoiceQuery, Result<EInvo
     {
         var e = await _db.EInvoices.FirstOrDefaultAsync(
             x => x.Id == query.Id && x.TenantId == _tenant.TenantId, ct);
-        if (e == null) return Result<EInvoiceResponse>.Failure("EINVOICE_NOT_FOUND", "Khong tim thay HDDT");
+        if (e == null) return Result<EInvoiceResponse>.Failure("EINVOICE_NOT_FOUND", "Không tìm thấy hoá đơn điện tử");
         return Result<EInvoiceResponse>.Success(EInvoiceMapper.ToDto(e));
     }
 }
@@ -178,7 +178,7 @@ public class CancelEInvoiceHandler : IRequestHandler<CancelEInvoiceCommand, Resu
     {
         var e = await _db.EInvoices
             .FirstOrDefaultAsync(x => x.Id == cmd.Id && x.TenantId == _tenant.TenantId, ct);
-        if (e == null) return Result.Failure("EINVOICE_NOT_FOUND", "Khong tim thay HDDT");
+        if (e == null) return Result.Failure("EINVOICE_NOT_FOUND", "Không tìm thấy hoá đơn điện tử");
 
         var provider = _providers.FirstOrDefault(p =>
             p.ProviderName.Equals(e.Provider, StringComparison.OrdinalIgnoreCase));
@@ -208,12 +208,12 @@ public class DownloadEInvoiceXmlHandler : IRequestHandler<DownloadEInvoiceXmlQue
     {
         var e = await _db.EInvoices
             .FirstOrDefaultAsync(x => x.Id == query.Id && x.TenantId == _tenant.TenantId, ct);
-        if (e == null) return Result<byte[]>.Failure("EINVOICE_NOT_FOUND", "Khong tim thay HDDT");
+        if (e == null) return Result<byte[]>.Failure("EINVOICE_NOT_FOUND", "Không tìm thấy hoá đơn điện tử");
 
         var provider = _providers.FirstOrDefault(p =>
             p.ProviderName.Equals(e.Provider, StringComparison.OrdinalIgnoreCase));
         if (provider == null || e.InvoiceNo == null)
-            return Result<byte[]>.Failure("PROVIDER_ERROR", "Provider khong ho tro XML download");
+            return Result<byte[]>.Failure("PROVIDER_ERROR", "Provider không hỗ trợ tải XML");
 
         var xml = await provider.GetXmlAsync(e.InvoiceNo, ct);
         return Result<byte[]>.Success(System.Text.Encoding.UTF8.GetBytes(xml));

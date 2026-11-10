@@ -63,15 +63,15 @@ public class CreateServicePriceOverrideValidator : AbstractValidator<CreateServi
     {
         RuleFor(x => x.ServiceId).NotEmpty();
         RuleFor(x => x.Scope).Must(s => s == PriceOverrideScope.Branch || s == PriceOverrideScope.Group)
-            .WithMessage("Pham vi (scope) phai la BRANCH hoac GROUP");
+            .WithMessage("Phạm vi (scope) phải là BRANCH hoặc GROUP");
         RuleFor(x => x.BranchId).NotNull().When(x => x.Scope == PriceOverrideScope.Branch)
-            .WithMessage("Phai chon chi nhanh khi pham vi la BRANCH");
+            .WithMessage("Phải chọn chi nhánh khi phạm vi là BRANCH");
         RuleFor(x => x.GroupId).NotNull().When(x => x.Scope == PriceOverrideScope.Group)
-            .WithMessage("Phai chon nhom chi nhanh khi pham vi la GROUP");
-        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Gia phai lon hon 0");
+            .WithMessage("Phải chọn nhóm chi nhánh khi phạm vi là GROUP");
+        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Giá phải lớn hơn 0");
         RuleFor(x => x.EffectiveTo).GreaterThanOrEqualTo(x => x.EffectiveFrom)
             .When(x => x.EffectiveTo.HasValue)
-            .WithMessage("Ngay ket thuc phai sau hoac bang ngay bat dau");
+            .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu");
     }
 }
 
@@ -79,10 +79,10 @@ public class UpdateServicePriceOverrideValidator : AbstractValidator<UpdateServi
 {
     public UpdateServicePriceOverrideValidator()
     {
-        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Gia phai lon hon 0");
+        RuleFor(x => x.Price).GreaterThan(0).WithMessage("Giá phải lớn hơn 0");
         RuleFor(x => x.EffectiveTo).GreaterThanOrEqualTo(x => x.EffectiveFrom)
             .When(x => x.EffectiveTo.HasValue)
-            .WithMessage("Ngay ket thuc phai sau hoac bang ngay bat dau");
+            .WithMessage("Ngày kết thúc phải sau hoặc bằng ngày bắt đầu");
     }
 }
 
@@ -136,7 +136,7 @@ public class CreateServicePriceOverrideHandler
     public async Task<Result<ServicePriceOverrideResponse>> Handle(CreateServicePriceOverrideCommand cmd, CancellationToken ct)
     {
         if (!_permChecker.HasPermission("service.price_override"))
-            return Result<ServicePriceOverrideResponse>.Failure("FORBIDDEN", "Ban khong co quyen thao tac gia override dich vu");
+            return Result<ServicePriceOverrideResponse>.Failure("FORBIDDEN", "Bạn không có quyền thao tác giá override dịch vụ");
 
         var req = cmd.Request;
         var tenantId = _tenant.TenantId;
@@ -144,14 +144,14 @@ public class CreateServicePriceOverrideHandler
         var serviceExists = await _db.BillingServices
             .AnyAsync(s => s.Id == req.ServiceId && s.TenantId == tenantId && s.DeletedAt == null, ct);
         if (!serviceExists)
-            return Result<ServicePriceOverrideResponse>.Failure("SERVICE_NOT_FOUND", "Khong tim thay dich vu");
+            return Result<ServicePriceOverrideResponse>.Failure("SERVICE_NOT_FOUND", "Không tìm thấy dịch vụ");
 
         // BR-72: khong cho phep 2 override cung scope + cung service co khoang hieu luc GIAO NHAU
         var conflict = await FindOverlapAsync(_db, tenantId, req.ServiceId, req.Scope, req.BranchId, req.GroupId,
             req.EffectiveFrom, req.EffectiveTo, excludeId: null, ct);
         if (conflict != null)
             return Result<ServicePriceOverrideResponse>.Failure("PRICE_OVERLAP",
-                $"Da co gia override khac cho dich vu nay trong khoang thoi gian giao nhau (ma ban ghi xung dot: {conflict.Id})");
+                $"Đã có giá override khác cho dịch vụ này trong khoảng thời gian giao nhau (mã bản ghi xung đột: {conflict.Id})");
 
         var entity = new ServiceBranchPrice
         {
@@ -207,12 +207,12 @@ public class UpdateServicePriceOverrideHandler
     public async Task<Result<ServicePriceOverrideResponse>> Handle(UpdateServicePriceOverrideCommand cmd, CancellationToken ct)
     {
         if (!_permChecker.HasPermission("service.price_override"))
-            return Result<ServicePriceOverrideResponse>.Failure("FORBIDDEN", "Ban khong co quyen thao tac gia override dich vu");
+            return Result<ServicePriceOverrideResponse>.Failure("FORBIDDEN", "Bạn không có quyền thao tác giá override dịch vụ");
 
         var entity = await _db.ServiceBranchPrices
             .FirstOrDefaultAsync(p => p.Id == cmd.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
         if (entity == null)
-            return Result<ServicePriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Khong tim thay gia override");
+            return Result<ServicePriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Không tìm thấy giá override");
 
         var req = cmd.Request;
         var conflict = await CreateServicePriceOverrideHandler.FindOverlapAsync(
@@ -220,7 +220,7 @@ public class UpdateServicePriceOverrideHandler
             req.EffectiveFrom, req.EffectiveTo, excludeId: entity.Id, ct);
         if (conflict != null)
             return Result<ServicePriceOverrideResponse>.Failure("PRICE_OVERLAP",
-                $"Da co gia override khac cho dich vu nay trong khoang thoi gian giao nhau (ma ban ghi xung dot: {conflict.Id})");
+                $"Đã có giá override khác cho dịch vụ này trong khoảng thời gian giao nhau (mã bản ghi xung đột: {conflict.Id})");
 
         entity.Price = req.Price;
         entity.IsActive = req.IsActive;
@@ -251,12 +251,12 @@ public class DeleteServicePriceOverrideHandler : IRequestHandler<DeleteServicePr
     public async Task<Result> Handle(DeleteServicePriceOverrideCommand cmd, CancellationToken ct)
     {
         if (!_permChecker.HasPermission("service.price_override"))
-            return Result.Failure("FORBIDDEN", "Ban khong co quyen thao tac gia override dich vu");
+            return Result.Failure("FORBIDDEN", "Bạn không có quyền thao tác giá override dịch vụ");
 
         var entity = await _db.ServiceBranchPrices
             .FirstOrDefaultAsync(p => p.Id == cmd.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
         if (entity == null)
-            return Result.Failure("PRICE_OVERRIDE_NOT_FOUND", "Khong tim thay gia override");
+            return Result.Failure("PRICE_OVERRIDE_NOT_FOUND", "Không tìm thấy giá override");
 
         entity.DeletedAt = DateTime.UtcNow;
         entity.UpdatedBy = _user.UserId;
@@ -280,7 +280,7 @@ public class GetServicePriceOverrideHandler : IRequestHandler<GetServicePriceOve
         var entity = await _db.ServiceBranchPrices
             .FirstOrDefaultAsync(p => p.Id == query.Id && p.TenantId == _tenant.TenantId && p.DeletedAt == null, ct);
         if (entity == null)
-            return Result<ServicePriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Khong tim thay gia override");
+            return Result<ServicePriceOverrideResponse>.Failure("PRICE_OVERRIDE_NOT_FOUND", "Không tìm thấy giá override");
         return Result<ServicePriceOverrideResponse>.Success(ServicePriceOverrideMapper.ToDto(entity));
     }
 }

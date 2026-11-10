@@ -121,7 +121,7 @@ public class UpdateWarehouseHandler : IRequestHandler<UpdateWarehouseCommand, Re
             new { code = r.Code, name = r.Name, type = r.Type, address = r.Address, mgr = r.ManagerUserId, id = cmd.Id, tenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         if (rows == 0)
-            return Result<WarehouseResponse>.Failure("PHARMACY_WAREHOUSE_NOT_FOUND", "Khong tim thay kho.");
+            return Result<WarehouseResponse>.Failure("PHARMACY_WAREHOUSE_NOT_FOUND", "Không tìm thấy kho.");
 
         return await new GetWarehouseHandler(_db, _currentUser, _branch).Handle(new GetWarehouseQuery(cmd.Id), ct);
     }
@@ -145,7 +145,7 @@ public class DeleteWarehouseHandler : IRequestHandler<DeleteWarehouseCommand, Re
             new { id = cmd.Id, tenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         return rows == 0
-            ? Result<bool>.Failure("PHARMACY_WAREHOUSE_NOT_FOUND", "Khong tim thay kho.")
+            ? Result<bool>.Failure("PHARMACY_WAREHOUSE_NOT_FOUND", "Không tìm thấy kho.")
             : Result<bool>.Success(true);
     }
 }
@@ -262,7 +262,7 @@ public class CreateGrnHandler : IRequestHandler<CreateGrnCommand, Result<GrnResp
                 new { id = cmd.PurchaseOrderId, tenantId });
 
             if (po == null)
-                return Result<GrnResponse>.Failure("PHARMACY_WAREHOUSE_NOT_FOUND", "Khong tim thay phieu dat hang.");
+                return Result<GrnResponse>.Failure("PHARMACY_WAREHOUSE_NOT_FOUND", "Không tìm thấy phiếu đặt hàng.");
             warehouseId = (int)po.warehouse_id;
         }
         else

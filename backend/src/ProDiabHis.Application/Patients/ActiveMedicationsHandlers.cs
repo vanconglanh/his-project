@@ -42,7 +42,7 @@ public class GetActiveMedicationsQueryHandler
             "SELECT COUNT(*) FROM diab_his_pat_patients WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = q.PatientId.ToString(), tenantId });
         if (patientExists == 0)
-            return Result<IReadOnlyList<ActiveMedicationResponse>>.Failure("PATIENT_NOT_FOUND", "Khong tim thay benh nhan.");
+            return Result<IReadOnlyList<ActiveMedicationResponse>>.Failure("PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân.");
 
         // "Con hieu luc" = signed_at + duration_days >= hom nay (hoac khong co duration_days
         // thi coi la con hieu luc, vi khong the tinh duoc ngay het han).

@@ -289,11 +289,11 @@ public class PatientPortalController : ControllerBase
         }
         catch (AppointmentCancelTooLateException)
         {
-            return BadRequest(new { error = new { code = "APPOINTMENT_CANCEL_TOO_LATE", message = "Khong the huy trong vong 2 gio truoc hen" } });
+            return BadRequest(new { error = new { code = "APPOINTMENT_CANCEL_TOO_LATE", message = "Không thể huỷ trong vòng 2 giờ trước hẹn" } });
         }
         catch (AppointmentNotFoundException)
         {
-            return NotFound(new { error = new { code = "APPOINTMENT_NOT_FOUND", message = "Khong tim thay lich hen" } });
+            return NotFound(new { error = new { code = "APPOINTMENT_NOT_FOUND", message = "Không tìm thấy lịch hẹn" } });
         }
     }
 

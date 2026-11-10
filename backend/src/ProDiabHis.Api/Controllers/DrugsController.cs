@@ -41,7 +41,7 @@ public class DrugsController : ControllerBase
     public async Task<IActionResult> Import(IFormFile file, [FromForm] string mode = "UPSERT", CancellationToken ct = default)
     {
         if (file == null || file.Length == 0)
-            return BadRequest(new { error = new { code = "DRUG_IMPORT_INVALID_FORMAT", message = "Vui long upload file Excel." } });
+            return BadRequest(new { error = new { code = "DRUG_IMPORT_INVALID_FORMAT", message = "Vui lòng upload file Excel." } });
 
         using var stream = file.OpenReadStream();
         var result = await _mediator.Send(new ImportDrugsCommand(stream, mode.ToUpper()), ct);
@@ -58,7 +58,7 @@ public class DrugsController : ControllerBase
     public async Task<IActionResult> Search([FromQuery] string q, [FromQuery] int limit = 20, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(q))
-            return BadRequest(new { error = new { code = "VALIDATION", message = "q la bat buoc." } });
+            return BadRequest(new { error = new { code = "VALIDATION", message = "q là bắt buộc." } });
 
         var result = await _mediator.Send(new SearchDrugsQuery(q, limit), ct);
         return Ok(new { data = result.Value });

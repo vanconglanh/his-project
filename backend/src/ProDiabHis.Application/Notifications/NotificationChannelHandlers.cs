@@ -65,7 +65,7 @@ public class ListNotificationChannelsHandler : IRequestHandler<ListNotificationC
     public async Task<Result<List<NotificationChannelResponse>>> Handle(ListNotificationChannelsQuery q, CancellationToken ct)
     {
         if (_currentUser.TenantId is null)
-            return Result<List<NotificationChannelResponse>>.Failure("TENANT_REQUIRED", "Khong xac dinh duoc tenant.");
+            return Result<List<NotificationChannelResponse>>.Failure("TENANT_REQUIRED", "Không xác định được tenant.");
         var tenantId = _currentUser.TenantId.Value;
 
         using var conn = (IDbConnection)_db.CreateConnection();
@@ -127,7 +127,7 @@ public class GetNotificationChannelHandler : IRequestHandler<GetNotificationChan
     public async Task<Result<NotificationChannelResponse>> Handle(GetNotificationChannelQuery q, CancellationToken ct)
     {
         if (_currentUser.TenantId is null)
-            return Result<NotificationChannelResponse>.Failure("TENANT_REQUIRED", "Khong xac dinh duoc tenant.");
+            return Result<NotificationChannelResponse>.Failure("TENANT_REQUIRED", "Không xác định được tenant.");
 
         using var conn = (IDbConnection)_db.CreateConnection();
         var row = await conn.QueryFirstOrDefaultAsync<ListNotificationChannelsHandler.ChannelRow>(
@@ -138,7 +138,7 @@ public class GetNotificationChannelHandler : IRequestHandler<GetNotificationChan
             new { id = q.Id, tenantId = _currentUser.TenantId.Value });
 
         if (row is null)
-            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Khong tim thay kenh thong bao.");
+            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Không tìm thấy kênh thông báo.");
 
         return Result<NotificationChannelResponse>.Success(
             ListNotificationChannelsHandler.MapRow(row, _encryption));
@@ -158,13 +158,13 @@ public class CreateNotificationChannelHandler : IRequestHandler<CreateNotificati
     public async Task<Result<NotificationChannelResponse>> Handle(CreateNotificationChannelCommand cmd, CancellationToken ct)
     {
         if (_currentUser.TenantId is null)
-            return Result<NotificationChannelResponse>.Failure("TENANT_REQUIRED", "Khong xac dinh duoc tenant.");
+            return Result<NotificationChannelResponse>.Failure("TENANT_REQUIRED", "Không xác định được tenant.");
         var tenantId = _currentUser.TenantId.Value;
 
         if (!NotificationChannelMapper.TryParseChannel(cmd.Request.Channel, out _))
-            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_INVALID", "Loai kenh khong hop le (SMS hoac ZALO_ZNS).");
+            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_INVALID", "Loại kênh không hợp lệ (SMS hoặc ZALO_ZNS).");
         if (string.IsNullOrWhiteSpace(cmd.Request.Provider))
-            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_PROVIDER_REQUIRED", "Vui long chon nha cung cap.");
+            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_PROVIDER_REQUIRED", "Vui lòng chọn nhà cung cấp.");
 
         var channelDb = cmd.Request.Channel.Trim().ToUpperInvariant() == "SMS" ? "SMS" : "ZALO_ZNS";
         var branchId = _branch.BranchId > 0 ? _branch.BranchId : (int?)null;
@@ -178,7 +178,7 @@ public class CreateNotificationChannelHandler : IRequestHandler<CreateNotificati
                  AND ((@branchId IS NULL AND branch_id IS NULL) OR branch_id = @branchId)",
             new { tenantId, channel = channelDb, branchId });
         if (dup != null)
-            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_DUPLICATE", "Da ton tai cau hinh cho kenh nay o chi nhanh hien tai. Vui long sua cau hinh dang co.");
+            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_DUPLICATE", "Đã tồn tại cấu hình cho kênh này ở chi nhánh hiện tại. Vui lòng sửa cấu hình đang có.");
 
         var id = Guid.NewGuid().ToString();
         var configJson = JsonSerializer.Serialize(cmd.Request.Config ?? new());
@@ -212,7 +212,7 @@ public class UpdateNotificationChannelHandler : IRequestHandler<UpdateNotificati
     public async Task<Result<NotificationChannelResponse>> Handle(UpdateNotificationChannelCommand cmd, CancellationToken ct)
     {
         if (_currentUser.TenantId is null)
-            return Result<NotificationChannelResponse>.Failure("TENANT_REQUIRED", "Khong xac dinh duoc tenant.");
+            return Result<NotificationChannelResponse>.Failure("TENANT_REQUIRED", "Không xác định được tenant.");
         var tenantId = _currentUser.TenantId.Value;
 
         using var conn = (IDbConnection)_db.CreateConnection();
@@ -223,7 +223,7 @@ public class UpdateNotificationChannelHandler : IRequestHandler<UpdateNotificati
                WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id, tenantId });
         if (existing is null)
-            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Khong tim thay kenh thong bao.");
+            return Result<NotificationChannelResponse>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Không tìm thấy kênh thông báo.");
 
         // Merge config: giu nguyen gia tri cu cho nhung key nhay cam bi bo trong/masked
         // (UI khong gui lai secret cu -> khong ghi de bang chuoi rong).
@@ -272,7 +272,7 @@ public class DeleteNotificationChannelHandler : IRequestHandler<DeleteNotificati
     public async Task<Result<bool>> Handle(DeleteNotificationChannelCommand cmd, CancellationToken ct)
     {
         if (_currentUser.TenantId is null)
-            return Result<bool>.Failure("TENANT_REQUIRED", "Khong xac dinh duoc tenant.");
+            return Result<bool>.Failure("TENANT_REQUIRED", "Không xác định được tenant.");
 
         using var conn = (IDbConnection)_db.CreateConnection();
         var affected = await conn.ExecuteAsync(
@@ -282,7 +282,7 @@ public class DeleteNotificationChannelHandler : IRequestHandler<DeleteNotificati
             new { id = cmd.Id, tenantId = _currentUser.TenantId.Value });
 
         if (affected == 0)
-            return Result<bool>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Khong tim thay kenh thong bao.");
+            return Result<bool>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Không tìm thấy kênh thông báo.");
         return Result<bool>.Success(true);
     }
 }
@@ -299,7 +299,7 @@ public class TestNotificationChannelHandler : IRequestHandler<TestNotificationCh
     public async Task<Result<NotificationChannelTestResult>> Handle(TestNotificationChannelCommand cmd, CancellationToken ct)
     {
         if (_currentUser.TenantId is null)
-            return Result<NotificationChannelTestResult>.Failure("TENANT_REQUIRED", "Khong xac dinh duoc tenant.");
+            return Result<NotificationChannelTestResult>.Failure("TENANT_REQUIRED", "Không xác định được tenant.");
         var tenantId = _currentUser.TenantId.Value;
 
         using var conn = (IDbConnection)_db.CreateConnection();
@@ -307,7 +307,7 @@ public class TestNotificationChannelHandler : IRequestHandler<TestNotificationCh
             "SELECT channel FROM diab_his_int_notification_channels WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id, tenantId });
         if (raw is null)
-            return Result<NotificationChannelTestResult>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Khong tim thay kenh thong bao.");
+            return Result<NotificationChannelTestResult>.Failure("NOTIFICATION_CHANNEL_NOT_FOUND", "Không tìm thấy kênh thông báo.");
 
         NotificationChannelMapper.TryParseChannel(raw, out var channel);
         var testResult = await _sender.TestConnectionAsync(channel, ct);

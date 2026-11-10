@@ -109,7 +109,7 @@ public class PaymentsController : ControllerBase
     {
         var result = await _mediator.Send(new GetQrStatusQuery(qrId), ct);
         if (!result.IsSuccess) return NotFound(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
-        if (result.Value!.Status == "EXPIRED") return StatusCode(410, new { error = new { code = "PAYMENT_QR_EXPIRED", message = "QR da het han" } });
+        if (result.Value!.Status == "EXPIRED") return StatusCode(410, new { error = new { code = "PAYMENT_QR_EXPIRED", message = "QR đã hết hạn" } });
         return Ok(new { data = result.Value });
     }
 

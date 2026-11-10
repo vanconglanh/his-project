@@ -79,7 +79,7 @@ public class GetSubscriptionHandler : IRequestHandler<GetSubscriptionQuery, Resu
         var exists = await conn.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM diab_his_pkg_subscriptions WHERE id=@id AND tenant_id=@tenantId",
             new { id = q.Id.ToString(), tenantId = _tenant.TenantId });
-        if (exists == 0) return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_NOT_FOUND", "Khong tim thay goi dinh muc da mua");
+        if (exists == 0) return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_NOT_FOUND", "Không tìm thấy gói định mức đã mua");
         return Result<SubscriptionResponse>.Success(await SubscriptionMapper.LoadAsync(conn, q.Id.ToString(), _tenant.TenantId));
     }
 }
@@ -126,19 +126,19 @@ public class CreateSubscriptionHandler : IRequestHandler<CreateSubscriptionComma
         var pkg = await conn.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT * FROM diab_his_pkg_service_packages WHERE id=@id AND tenant_id=@tenantId AND deleted_at IS NULL",
             new { id = req.PackageId.ToString(), tenantId });
-        if (pkg == null) return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_FOUND", "Khong tim thay goi dinh muc");
-        if (!Convert.ToBoolean(pkg.is_active)) return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_SELLABLE", "Goi hien khong con ban");
+        if (pkg == null) return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_FOUND", "Không tìm thấy gói định mức");
+        if (!Convert.ToBoolean(pkg.is_active)) return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_SELLABLE", "Gói hiện không còn bán");
 
         var today = DateOnly.FromDateTime(DateTime.UtcNow);
         if (pkg.valid_from != null && today < DateOnly.FromDateTime((DateTime)pkg.valid_from))
-            return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_SELLABLE", "Chua den thoi gian mo ban goi");
+            return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_SELLABLE", "Chưa đến thời gian mở bán gói");
         if (pkg.valid_to != null && today > DateOnly.FromDateTime((DateTime)pkg.valid_to))
-            return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_SELLABLE", "Goi da het thoi gian ban");
+            return Result<SubscriptionResponse>.Failure("PACKAGE_NOT_SELLABLE", "Gói đã hết thời gian bán");
 
         var patientExists = await conn.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM diab_his_pat_patients WHERE id=@id AND tenant_id=@tenantId AND deleted_at IS NULL",
             new { id = req.PatientId.ToString(), tenantId });
-        if (patientExists == 0) return Result<SubscriptionResponse>.Failure("PATIENT_NOT_FOUND", "Khong tim thay benh nhan");
+        if (patientExists == 0) return Result<SubscriptionResponse>.Failure("PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân");
 
         var systemMinPercent = await _settings.GetDecimalAsync("pkg.min_deposit_percent", DefaultMinDepositPercent, ct);
         var minPercent = (decimal?)pkg.min_deposit_percent ?? systemMinPercent;
@@ -148,7 +148,7 @@ public class CreateSubscriptionHandler : IRequestHandler<CreateSubscriptionComma
                 $"So tien coc toi thieu la {requiredMin:N0} ({minPercent}% gia tri goi)",
                 new { required_min = requiredMin, provided = req.InitialPayment.Amount, min_percent = minPercent });
         if (req.InitialPayment.Amount > req.TotalPrice)
-            return Result<SubscriptionResponse>.Failure("PACKAGE_PAYMENT_EXCEEDS_TOTAL", "So tien thu vuot gia tri goi");
+            return Result<SubscriptionResponse>.Failure("PACKAGE_PAYMENT_EXCEEDS_TOTAL", "Số tiền thu vượt giá trị gói");
 
         var defs = (await conn.QueryAsync<dynamic>(
             "SELECT * FROM diab_his_pkg_entitlement_definitions WHERE package_id=@pkgId AND deleted_at IS NULL",
@@ -294,11 +294,11 @@ public class AddSubscriptionPaymentHandler : IRequestHandler<AddSubscriptionPaym
 
         var sub = await conn.QueryFirstOrDefaultAsync<dynamic>(
             "SELECT * FROM diab_his_pkg_subscriptions WHERE id=@subId AND tenant_id=@tenantId AND deleted_at IS NULL", new { subId, tenantId });
-        if (sub == null) return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_NOT_FOUND", "Khong tim thay goi dinh muc da mua");
+        if (sub == null) return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_NOT_FOUND", "Không tìm thấy gói định mức đã mua");
 
         var amountDue = (decimal)sub.amount_due;
         if (cmd.Request.Amount > amountDue)
-            return Result<SubscriptionResponse>.Failure("PACKAGE_PAYMENT_EXCEEDS_DUE", "So tien thu vuot cong no con lai");
+            return Result<SubscriptionResponse>.Failure("PACKAGE_PAYMENT_EXCEEDS_DUE", "Số tiền thu vượt công nợ còn lại");
 
         using var tx = conn.BeginTransaction();
         try
@@ -383,10 +383,10 @@ public class CancelSubscriptionHandler : IRequestHandler<CancelSubscriptionComma
 
         var sub = await conn.QueryFirstOrDefaultAsync<dynamic>(
             "SELECT * FROM diab_his_pkg_subscriptions WHERE id=@subId AND tenant_id=@tenantId AND deleted_at IS NULL", new { subId, tenantId });
-        if (sub == null) return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_NOT_FOUND", "Khong tim thay goi dinh muc da mua");
+        if (sub == null) return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_NOT_FOUND", "Không tìm thấy gói định mức đã mua");
         var status = (string)sub.status;
         if (status is "cancelled" or "expired")
-            return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_ALREADY_CLOSED", "Goi da o trang thai cuoi, khong the huy");
+            return Result<SubscriptionResponse>.Failure("PACKAGE_SUBSCRIPTION_ALREADY_CLOSED", "Gói đã ở trạng thái cuối, không thể huỷ");
 
         var balances = (await conn.QueryAsync<dynamic>(
             "SELECT item_type, item_ref_id, total_quantity, remaining_quantity FROM diab_his_pkg_entitlement_balances WHERE subscription_id=@subId",

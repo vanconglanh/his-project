@@ -39,7 +39,7 @@ public class CorsHardeningMiddleware
                 context.Response.StatusCode = StatusCodes.Status403Forbidden;
                 await context.Response.WriteAsJsonAsync(new
                 {
-                    error = new { code = "CORS_BLOCKED", message = "Origin khong duoc phep truy cap API nay" }
+                    error = new { code = "CORS_BLOCKED", message = "Origin không được phép truy cập API này" }
                 });
                 return;
             }

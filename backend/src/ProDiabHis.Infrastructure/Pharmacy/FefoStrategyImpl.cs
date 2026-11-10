@@ -67,7 +67,7 @@ public class FefoStrategyImpl : IFefoStrategy
         {
             _logger.LogWarning("FEFO insufficient stock: drug={DrugId} wh={Wh} needed={Needed} shortfall={Short}",
                 drugId, warehouseId, quantityNeeded, remaining);
-            throw new InvalidOperationException($"PHARMACY_STOCK_INSUFFICIENT:Ton kho khong du (con thieu {remaining})");
+            throw new InvalidOperationException($"PHARMACY_STOCK_INSUFFICIENT:Tồn kho không đủ (còn thiếu {remaining})");
         }
 
         return picks;

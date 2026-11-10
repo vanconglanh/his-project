@@ -210,7 +210,7 @@ public class GetPackageHandler : IRequestHandler<GetPackageQuery, Result<Package
         var exists = await conn.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM diab_his_pkg_service_packages WHERE id=@id AND tenant_id=@tenantId AND deleted_at IS NULL",
             new { id = q.Id.ToString(), tenantId = _tenant.TenantId });
-        if (exists == 0) return Result<PackageResponse>.Failure("PACKAGE_NOT_FOUND", "Khong tim thay goi dinh muc");
+        if (exists == 0) return Result<PackageResponse>.Failure("PACKAGE_NOT_FOUND", "Không tìm thấy gói định mức");
         return Result<PackageResponse>.Success(await PackageMapper.LoadAsync(conn, q.Id.ToString(), _tenant.TenantId));
     }
 }
@@ -235,11 +235,11 @@ public class CreatePackageHandler : IRequestHandler<CreatePackageCommand, Result
         var dup = await conn.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM diab_his_pkg_service_packages WHERE tenant_id=@tenantId AND code=@code AND deleted_at IS NULL",
             new { tenantId, code = req.Code });
-        if (dup > 0) return Result<PackageResponse>.Failure("PACKAGE_CODE_DUPLICATE", "Ma goi da ton tai");
+        if (dup > 0) return Result<PackageResponse>.Failure("PACKAGE_CODE_DUPLICATE", "Mã gói đã tồn tại");
 
         var typeSet = req.Entitlements.Select(e => (e.ItemType, e.ItemRefId)).ToList();
         if (typeSet.Count != typeSet.Distinct().Count())
-            return Result<PackageResponse>.Failure("PACKAGE_ENTITLEMENT_DUPLICATE_ITEM", "Co dong dinh muc trung item");
+            return Result<PackageResponse>.Failure("PACKAGE_ENTITLEMENT_DUPLICATE_ITEM", "Có dòng định mức trùng mục");
 
         using var tx = conn.BeginTransaction();
         try
@@ -267,7 +267,7 @@ public class CreatePackageHandler : IRequestHandler<CreatePackageCommand, Result
                 if (resolved == null)
                 {
                     tx.Rollback();
-                    return Result<PackageResponse>.Failure("PACKAGE_ITEM_NOT_FOUND", $"Khong tim thay hang muc {refId}");
+                    return Result<PackageResponse>.Failure("PACKAGE_ITEM_NOT_FOUND", $"Không tìm thấy hạng mục {refId}");
                 }
                 await conn.ExecuteAsync(
                     @"INSERT INTO diab_his_pkg_entitlement_definitions
@@ -314,7 +314,7 @@ public class UpdatePackageHandler : IRequestHandler<UpdatePackageCommand, Result
         var exists = await conn.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM diab_his_pkg_service_packages WHERE id=@id AND tenant_id=@tenantId AND deleted_at IS NULL",
             new { id, tenantId });
-        if (exists == 0) return Result<PackageResponse>.Failure("PACKAGE_NOT_FOUND", "Khong tim thay goi dinh muc");
+        if (exists == 0) return Result<PackageResponse>.Failure("PACKAGE_NOT_FOUND", "Không tìm thấy gói định mức");
 
         // BR-1201-3: da co subscription thi khong duoc sua duration_days / entitlements
         var hasSubscription = await conn.ExecuteScalarAsync<int>(
@@ -326,7 +326,7 @@ public class UpdatePackageHandler : IRequestHandler<UpdatePackageCommand, Result
             var entitlementsChanged = current.Entitlements.Count != cmd.Request.Entitlements.Count ||
                 current.DurationDays != cmd.Request.DurationDays;
             if (entitlementsChanged)
-                return Result<PackageResponse>.Failure("PACKAGE_IN_USE", "Goi da co nguoi mua - khong the sua thoi han/dinh muc, chi duoc vo hieu hoa");
+                return Result<PackageResponse>.Failure("PACKAGE_IN_USE", "Gói đã có người mua - không thể sửa thời hạn/định mức, chỉ được vô hiệu hoá");
         }
 
         using var tx = conn.BeginTransaction();
@@ -355,7 +355,7 @@ public class UpdatePackageHandler : IRequestHandler<UpdatePackageCommand, Result
                 {
                     var refId = e.ItemRefId.ToString();
                     var resolved = await PackageMapper.ResolveItemAsync(conn, e.ItemType, refId, tx);
-                    if (resolved == null) { tx.Rollback(); return Result<PackageResponse>.Failure("PACKAGE_ITEM_NOT_FOUND", $"Khong tim thay hang muc {refId}"); }
+                    if (resolved == null) { tx.Rollback(); return Result<PackageResponse>.Failure("PACKAGE_ITEM_NOT_FOUND", $"Không tìm thấy hạng mục {refId}"); }
                     await conn.ExecuteAsync(
                         @"INSERT INTO diab_his_pkg_entitlement_definitions
                           (id, tenant_id, package_id, item_type, item_ref_id, item_code, item_name, unit, quantity, sort_order, created_at, updated_at, created_by)
@@ -386,11 +386,11 @@ public class DeletePackageHandler : IRequestHandler<DeletePackageCommand, Result
         var activeSub = await conn.ExecuteScalarAsync<int>(
             @"SELECT COUNT(*) FROM diab_his_pkg_subscriptions
               WHERE package_id=@id AND status IN ('pending_payment','active','suspended') AND deleted_at IS NULL", new { id });
-        if (activeSub > 0) return Result.Failure("PACKAGE_IN_USE", "Goi con subscription dang hoat dong - khong the xoa");
+        if (activeSub > 0) return Result.Failure("PACKAGE_IN_USE", "Gói còn subscription đang hoạt động - không thể xoá");
 
         var affected = await conn.ExecuteAsync(
             "UPDATE diab_his_pkg_service_packages SET deleted_at=UTC_TIMESTAMP(), is_active=0 WHERE id=@id AND tenant_id=@tenantId",
             new { id, tenantId });
-        return affected > 0 ? Result.Success() : Result.Failure("PACKAGE_NOT_FOUND", "Khong tim thay goi dinh muc");
+        return affected > 0 ? Result.Success() : Result.Failure("PACKAGE_NOT_FOUND", "Không tìm thấy gói định mức");
     }
 }

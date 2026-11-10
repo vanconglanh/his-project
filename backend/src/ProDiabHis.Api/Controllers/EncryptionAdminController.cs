@@ -71,7 +71,7 @@ public class EncryptionAdminController : ControllerBase
                 error = new
                 {
                     code = "INVALID_PURPOSE",
-                    message = $"Purpose '{request.Purpose}' khong hop le. Cac gia tri cho phep: PII, BHYT, OAUTH_TOKEN, VAPID, OTHER"
+                    message = $"Purpose '{request.Purpose}' không hợp lệ. Các giá trị cho phép: PII, BHYT, OAUTH_TOKEN, VAPID, OTHER"
                 }
             });
         }
@@ -107,7 +107,7 @@ public class EncryptionAdminController : ControllerBase
             {
                 return BadRequest(new
                 {
-                    error = new { code = "INVALID_PURPOSE", message = $"Purpose '{purpose}' khong hop le" }
+                    error = new { code = "INVALID_PURPOSE", message = $"Purpose '{purpose}' không hợp lệ" }
                 });
             }
             parsedPurpose = p;

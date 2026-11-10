@@ -159,7 +159,7 @@ public class CreateAppointmentCommandHandler : IRequestHandler<CreateAppointment
         // branch_id luon lay tu IBranchProvider (khong trust client). Neu user co cross_view
         // va khong chon branch cu the (BranchId=0) thi khong doan - tra ve BRANCH_REQUIRED.
         if (_branch.BranchId <= 0)
-            return Result<AppointmentResponse>.Failure("BRANCH_REQUIRED", "Vui long chon chi nhanh truoc khi tao lich hen");
+            return Result<AppointmentResponse>.Failure("BRANCH_REQUIRED", "Vui lòng chọn chi nhánh trước khi tạo lịch hẹn");
         var branchId = _branch.BranchId;
 
         if (!string.IsNullOrWhiteSpace(req.PatientRef))

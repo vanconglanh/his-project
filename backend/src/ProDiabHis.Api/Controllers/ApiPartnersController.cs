@@ -35,7 +35,7 @@ public class ApiPartnersController : ControllerBase
     {
         var result = await _mediator.Send(new GetApiPartnerQuery(id, TenantId), cancellationToken);
         if (result == null)
-            return NotFound(new { error = new { code = "PARTNER_NOT_FOUND", message = "Khong tim thay doi tac" } });
+            return NotFound(new { error = new { code = "PARTNER_NOT_FOUND", message = "Không tìm thấy đối tác" } });
         return Ok(new { data = result });
     }
 
@@ -58,7 +58,7 @@ public class ApiPartnersController : ControllerBase
     {
         var result = await _mediator.Send(new UpdateApiPartnerCommand(id, TenantId, request), cancellationToken);
         if (result == null)
-            return NotFound(new { error = new { code = "PARTNER_NOT_FOUND", message = "Khong tim thay doi tac" } });
+            return NotFound(new { error = new { code = "PARTNER_NOT_FOUND", message = "Không tìm thấy đối tác" } });
         return Ok(new { data = result });
     }
 
@@ -81,7 +81,7 @@ public class ApiPartnersController : ControllerBase
         }
         catch (Exception ex) when (ex.Message == "PARTNER_NOT_FOUND")
         {
-            return NotFound(new { error = new { code = "PARTNER_NOT_FOUND", message = "Khong tim thay doi tac" } });
+            return NotFound(new { error = new { code = "PARTNER_NOT_FOUND", message = "Không tìm thấy đối tác" } });
         }
     }
 

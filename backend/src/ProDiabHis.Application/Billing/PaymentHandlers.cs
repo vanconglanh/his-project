@@ -97,9 +97,9 @@ public class CreatePaymentHandler : IRequestHandler<CreatePaymentCommand, Result
         var billing = await _db.Billings.IgnoreQueryFilters()
             .FirstOrDefaultAsync(b => b.Id == req.BillingId && b.TenantId == _tenant.TenantId && b.DeletedAt == null, ct);
         if (billing == null)
-            return Result<PaymentResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+            return Result<PaymentResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
         if (billing.Status == BillingStatus.Void)
-            return Result<PaymentResponse>.Failure("PAYMENT_AMOUNT_INVALID", "Hoa don da huy");
+            return Result<PaymentResponse>.Failure("PAYMENT_AMOUNT_INVALID", "Hoá đơn đã huỷ");
 
         // BUG-04: chan so tien VUOT so con phai thu (vd 999.999.999d) -> tranh hoa don PaidAmount
         // vuot xa, balance am. Hoan tien di theo duong RefundPayment (co quyen payment.refund rieng),
@@ -230,7 +230,7 @@ public class GetPaymentHandler : IRequestHandler<GetPaymentQuery, Result<Payment
     {
         var p = await _db.Payments
             .FirstOrDefaultAsync(x => x.Id == query.Id && x.TenantId == _tenant.TenantId, ct);
-        if (p == null) return Result<PaymentResponse>.Failure("PAYMENT_NOT_FOUND", "Khong tim thay thanh toan");
+        if (p == null) return Result<PaymentResponse>.Failure("PAYMENT_NOT_FOUND", "Không tìm thấy thanh toán");
         return Result<PaymentResponse>.Success(PaymentMapper.ToDto(p));
     }
 }
@@ -295,7 +295,7 @@ public class RefundPaymentHandler : IRequestHandler<RefundPaymentCommand, Result
     {
         var original = await _db.Payments
             .FirstOrDefaultAsync(p => p.Id == cmd.PaymentId && p.TenantId == _tenant.TenantId, ct);
-        if (original == null) return Result<PaymentResponse>.Failure("PAYMENT_NOT_FOUND", "Khong tim thay thanh toan");
+        if (original == null) return Result<PaymentResponse>.Failure("PAYMENT_NOT_FOUND", "Không tìm thấy thanh toán");
 
         var refund = new Payment
         {
@@ -342,7 +342,7 @@ public class VoidPaymentHandler : IRequestHandler<VoidPaymentCommand, Result<Pay
     {
         var p = await _db.Payments
             .FirstOrDefaultAsync(x => x.Id == cmd.PaymentId && x.TenantId == _tenant.TenantId, ct);
-        if (p == null) return Result<PaymentResponse>.Failure("PAYMENT_NOT_FOUND", "Khong tim thay thanh toan");
+        if (p == null) return Result<PaymentResponse>.Failure("PAYMENT_NOT_FOUND", "Không tìm thấy thanh toán");
 
         p.Status = PaymentStatus.Void;
         p.Note = cmd.Request.Reason ?? p.Note;
@@ -386,7 +386,7 @@ public class GenerateQrHandler : IRequestHandler<GenerateQrCommand, Result<QrCod
         var req = cmd.Request;
         var gateway = _gateways.FirstOrDefault(g => g.Provider.Equals(req.Provider, StringComparison.OrdinalIgnoreCase));
         if (gateway == null)
-            return Result<QrCodeResponseDto>.Failure("QR_PROVIDER_NOT_SUPPORTED", "Provider khong duoc ho tro");
+            return Result<QrCodeResponseDto>.Failure("QR_PROVIDER_NOT_SUPPORTED", "Provider không được hỗ trợ");
 
         var txnRef = $"PD{DateTime.Now:yyyyMMddHHmmss}{Guid.NewGuid().ToString("N")[..6].ToUpper()}";
         var qrResult = await gateway.GenerateQrAsync(new QrGenerateRequest(
@@ -423,7 +423,7 @@ public class GetQrStatusHandler : IRequestHandler<GetQrStatusQuery, Result<QrCod
     public async Task<Result<QrCodeResponseDto>> Handle(GetQrStatusQuery query, CancellationToken ct)
     {
         var qr = await _db.QrCodes.FirstOrDefaultAsync(q => q.Id == query.QrId && q.TenantId == _tenant.TenantId, ct);
-        if (qr == null) return Result<QrCodeResponseDto>.Failure("QR_NOT_FOUND", "Khong tim thay QR");
+        if (qr == null) return Result<QrCodeResponseDto>.Failure("QR_NOT_FOUND", "Không tìm thấy QR");
         if (qr.Status == "PENDING" && qr.ExpiresAt < DateTime.UtcNow)
         {
             qr.Status = "EXPIRED";
@@ -447,7 +447,7 @@ public class ProcessQrWebhookHandler : IRequestHandler<ProcessQrWebhookCommand, 
     {
         var gateway = _gateways.FirstOrDefault(g =>
             g.Provider.Equals(cmd.Provider, StringComparison.OrdinalIgnoreCase));
-        if (gateway == null) return Result.Failure("PROVIDER_NOT_FOUND", "Provider khong tim thay");
+        if (gateway == null) return Result.Failure("PROVIDER_NOT_FOUND", "Không tìm thấy provider");
 
         // Parse provider_txn_id from payload (simplified)
         string? providerTxnId = null;
@@ -460,7 +460,7 @@ public class ProcessQrWebhookHandler : IRequestHandler<ProcessQrWebhookCommand, 
             txnRef = doc.RootElement.TryGetProperty("orderInfo", out var oi) ? oi.GetString() :
                 doc.RootElement.TryGetProperty("vnp_TxnRef", out var vr) ? vr.GetString() : null;
         }
-        catch { return Result.Failure("WEBHOOK_PARSE_ERROR", "Khong parse duoc payload"); }
+        catch { return Result.Failure("WEBHOOK_PARSE_ERROR", "Không phân tích được payload"); }
 
         // Idempotency check
         var existing = await _db.Payments
@@ -530,13 +530,13 @@ public class GenerateDynamicBillingQrHandler : IRequestHandler<GenerateDynamicBi
         var billing = await _db.Billings
             .FirstOrDefaultAsync(b => b.Id == cmd.BillingId && b.TenantId == _tenant.TenantId, ct);
         if (billing == null)
-            return Result<DynamicBillingQrResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+            return Result<DynamicBillingQrResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
         if (billing.Status == BillingStatus.Void)
-            return Result<DynamicBillingQrResponse>.Failure("BILLING_VOID", "Hoa don da huy");
+            return Result<DynamicBillingQrResponse>.Failure("BILLING_VOID", "Hoá đơn đã huỷ");
 
         var amount = billing.Balance > 0 ? billing.Balance : billing.PatientPayable - billing.PaidAmount;
         if (amount <= 0)
-            return Result<DynamicBillingQrResponse>.Failure("BILLING_NO_AMOUNT_DUE", "Hoa don khong con so tien phai thu");
+            return Result<DynamicBillingQrResponse>.Failure("BILLING_NO_AMOUNT_DUE", "Hoá đơn không còn số tiền phải thu");
 
         var bankBin = await _settings.GetRawAsync("bil.qr_bank_bin", ct);
         var accountNo = await _settings.GetRawAsync("bil.qr_bank_account_no", ct);
@@ -577,12 +577,12 @@ public class CardChargeHandler : IRequestHandler<CardChargeCommand, Result<Payme
         var gateway = _gateways.FirstOrDefault(g =>
             g.Provider.Equals(req.Provider, StringComparison.OrdinalIgnoreCase));
         if (gateway == null)
-            return Result<PaymentResponse>.Failure("GATEWAY_NOT_FOUND", "Gateway khong tim thay");
+            return Result<PaymentResponse>.Failure("GATEWAY_NOT_FOUND", "Không tìm thấy gateway");
 
         var billing = await _db.Billings
             .FirstOrDefaultAsync(b => b.Id == req.BillingId && b.TenantId == _tenant.TenantId, ct);
         if (billing == null)
-            return Result<PaymentResponse>.Failure("BILLING_NOT_FOUND", "Khong tim thay hoa don");
+            return Result<PaymentResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
 
         var chargeResult = await gateway.ChargeCardAsync(
             new CardChargeRequest(req.BillingId, req.Amount, req.CardToken, req.Provider, req.ThreeDsNonce), ct);

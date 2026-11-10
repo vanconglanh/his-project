@@ -37,7 +37,7 @@ public class RefreshTokenCommandHandler : IRequestHandler<RefreshTokenCommand, R
         if (existing is null || existing.IsRevoked || existing.ExpiresAt < DateTime.UtcNow)
         {
             _logger.LogWarning("Refresh token invalid or expired");
-            return Result<LoginResponse>.Failure("AUTH_INVALID_REFRESH_TOKEN", "Refresh token khong hop le hoac da het han");
+            return Result<LoginResponse>.Failure("AUTH_INVALID_REFRESH_TOKEN", "Refresh token không hợp lệ hoặc đã hết hạn");
         }
 
         var user = existing.User!;

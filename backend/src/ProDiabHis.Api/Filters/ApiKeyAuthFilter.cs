@@ -41,7 +41,7 @@ public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
 
         if (!request.Headers.TryGetValue("X-Api-Key", out var rawKey) || string.IsNullOrWhiteSpace(rawKey))
         {
-            context.Result = ErrorResult("API_KEY_INVALID", "API key khong hop le", StatusCodes.Status401Unauthorized);
+            context.Result = ErrorResult("API_KEY_INVALID", "API key không hợp lệ", StatusCodes.Status401Unauthorized);
             return;
         }
 
@@ -50,7 +50,7 @@ public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
 
         if (partner == null)
         {
-            context.Result = ErrorResult("API_KEY_INVALID", "API key khong hop le", StatusCodes.Status401Unauthorized);
+            context.Result = ErrorResult("API_KEY_INVALID", "API key không hợp lệ", StatusCodes.Status401Unauthorized);
             await LogRequest(null, 0, context, 401, "API_KEY_INVALID", sw);
             return;
         }
@@ -58,7 +58,7 @@ public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
         // Status check
         if (partner.Status != "ACTIVE")
         {
-            context.Result = ErrorResult("API_KEY_INVALID", "API key da bi vo hieu hoa", StatusCodes.Status401Unauthorized);
+            context.Result = ErrorResult("API_KEY_INVALID", "API key đã bị vô hiệu hoá", StatusCodes.Status401Unauthorized);
             await LogRequest(partner, partner.TenantId, context, 401, "API_KEY_DISABLED", sw);
             return;
         }
@@ -66,7 +66,7 @@ public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
         // Expiry check
         if (partner.ExpiresAt.HasValue && partner.ExpiresAt.Value < DateTime.UtcNow)
         {
-            context.Result = ErrorResult("API_KEY_EXPIRED", "API key da het han", StatusCodes.Status401Unauthorized);
+            context.Result = ErrorResult("API_KEY_EXPIRED", "API key đã hết hạn", StatusCodes.Status401Unauthorized);
             await LogRequest(partner, partner.TenantId, context, 401, "API_KEY_EXPIRED", sw);
             return;
         }
@@ -77,7 +77,7 @@ public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
             var clientIp = GetClientIp(context.HttpContext);
             if (!partner.IpWhitelist.Contains(clientIp))
             {
-                context.Result = ErrorResult("API_KEY_INVALID", "IP khong trong whitelist", StatusCodes.Status403Forbidden);
+                context.Result = ErrorResult("API_KEY_INVALID", "IP không nằm trong whitelist", StatusCodes.Status403Forbidden);
                 await LogRequest(partner, partner.TenantId, context, 403, "IP_NOT_WHITELISTED", sw);
                 return;
             }
@@ -88,7 +88,7 @@ public class ApiKeyAuthFilter : IAsyncAuthorizationFilter
         {
             if (!partner.Scopes.Contains(apiKeyAttr.Scope))
             {
-                context.Result = ErrorResult("API_SCOPE_DENIED", "API key khong co quyen cho endpoint nay", StatusCodes.Status403Forbidden);
+                context.Result = ErrorResult("API_SCOPE_DENIED", "API key không có quyền cho endpoint này", StatusCodes.Status403Forbidden);
                 await LogRequest(partner, partner.TenantId, context, 403, "API_SCOPE_DENIED", sw);
                 return;
             }
