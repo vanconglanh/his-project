@@ -74,12 +74,14 @@ export function useTopDoctors(period: ResolvedPeriod, enabled = true) {
   });
 }
 
-export function useTopDrugs(period: ResolvedPeriod) {
+// Top thuoc theo doanh thu = du lieu tai chinh -> enabled theo report.read (BM-104).
+export function useTopDrugs(period: ResolvedPeriod, enabled = true) {
   return useQuery({
     queryKey: ["dashboard", "top-drugs", period.key],
     queryFn: () => getTopDrugs("30d", 10, params(period)),
     refetchInterval: FIVE_MINUTES,
     retry: false,
+    enabled,
   });
 }
 

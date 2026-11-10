@@ -152,7 +152,7 @@ export function DashboardOverview() {
   const { data: revenueTrend, isLoading: revLoading, isError: revError } = useRevenueTrend(period, canViewRevenue);
   const { data: encountersTrend, isLoading: encLoading, isError: encError } = useEncountersTrend(period);
   const { data: topDoctors, isLoading: docLoading, isError: docError } = useTopDoctors(period, canViewRevenue);
-  const { data: topDrugs, isLoading: drugLoading, isError: drugError } = useTopDrugs(period);
+  const { data: topDrugs, isLoading: drugLoading, isError: drugError } = useTopDrugs(period, canViewRevenue);
   const { data: hba1c, isLoading: hba1cLoading, isError: hba1cError } = useHba1cDistribution();
   const { data: alerts } = useDashboardAlerts();
   const { data: recentActivity } = useRecentActivity(12);
@@ -328,9 +328,11 @@ export function DashboardOverview() {
           </ChartCard>
         )}
 
-        <ChartCard title={t("chart.topDrugs")} loading={drugLoading} error={drugError}>
-          <HorizontalBarChart data={topDrugs?.series ?? []} valueLabel="Doanh thu" color="#8b5cf6" />
-        </ChartCard>
+        {canViewRevenue && (
+          <ChartCard title={t("chart.topDrugs")} loading={drugLoading} error={drugError}>
+            <HorizontalBarChart data={topDrugs?.series ?? []} valueLabel="Doanh thu" color="#8b5cf6" />
+          </ChartCard>
+        )}
 
         {canViewRevenue && (
           <ChartCard title="Doanh thu theo nhóm" loading={kpiLoading}>

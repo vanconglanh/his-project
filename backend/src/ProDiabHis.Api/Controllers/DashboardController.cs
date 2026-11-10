@@ -109,9 +109,9 @@ public class DashboardController : ControllerBase
         return Ok(new { data = new { series } });
     }
 
-    /// <summary>Top thuoc theo so luong ke don</summary>
+    /// <summary>Top thuoc theo doanh thu — du lieu tai chinh, chi role co report.read (BM-104).</summary>
     [HttpGet("charts/top-drugs")]
-    [RequirePermission("dashboard.read")]
+    [RequirePermission("report.read")]
     public async Task<IActionResult> GetTopDrugs(
         [FromQuery] string range = "30d",
         [FromQuery] int top = 5,
