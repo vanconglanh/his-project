@@ -105,7 +105,7 @@ function StatTile({
   tone?: "default" | "warning" | "danger" | "success";
 }) {
   return (
-    <Card>
+    <Card className="flex-1 min-w-[160px]">
       <CardHeader className="flex flex-row items-center justify-between pb-1">
         <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
         <Icon
@@ -156,7 +156,7 @@ export function DashboardOverview() {
   const { data: hba1c, isLoading: hba1cLoading, isError: hba1cError } = useHba1cDistribution();
   const { data: alerts } = useDashboardAlerts();
   const { data: recentActivity } = useRecentActivity(12);
-  const { data: cohort } = useDiabetesCohort();
+  const { data: cohort, isLoading: cohortLoading, isError: cohortError } = useDiabetesCohort();
 
   const handleRefresh = useCallback(async () => {
     await qc.invalidateQueries({ queryKey: ["dashboard"] });
@@ -233,10 +233,11 @@ export function DashboardOverview() {
         <AlertBanner alerts={visibleAlerts} onDismiss={(id) => setDismissed((prev) => new Set([...prev, id]))} />
       )}
 
-      {/* KPI chính — so sánh kỳ trước */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      {/* KPI chính — so sánh kỳ trước. flex-wrap + flex-1 để card tự dồn lấp đầy khi ẩn card tài chính. */}
+      <div className="flex flex-wrap gap-4">
         {canViewRevenue && (
           <KpiCard
+            className="flex-1 min-w-[200px]"
             title="Doanh thu kỳ"
             value={kpi?.revenue ? vnd(kpi.revenue.current) : "—"}
             icon={TrendingUp}
@@ -246,6 +247,7 @@ export function DashboardOverview() {
           />
         )}
         <KpiCard
+          className="flex-1 min-w-[200px]"
           title="Lượt khám kỳ"
           value={kpi ? num(kpi.encounters.current) : "—"}
           icon={Stethoscope}
@@ -254,6 +256,7 @@ export function DashboardOverview() {
           loading={kpiLoading}
         />
         <KpiCard
+          className="flex-1 min-w-[200px]"
           title="Bệnh nhân mới"
           value={kpi ? num(kpi.new_patients.current) : "—"}
           icon={UserPlus}
@@ -262,6 +265,7 @@ export function DashboardOverview() {
           loading={kpiLoading}
         />
         <KpiCard
+          className="flex-1 min-w-[200px]"
           title="Bệnh nhân tái khám"
           value={kpi ? num(kpi.returning_patients) : "—"}
           icon={Repeat}
@@ -269,8 +273,8 @@ export function DashboardOverview() {
         />
       </div>
 
-      {/* Chỉ số phụ */}
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+      {/* Chỉ số phụ — flex-wrap + flex-1 min-w để lấp đầy lưới, không để ô trống khi ẩn card */}
+      <div className="flex flex-wrap gap-3">
         <StatTile
           title="Đang chờ / đang khám"
           value={kpi ? `${num(kpi.waiting_now)} / ${num(kpi.in_progress_now)}` : "—"}
@@ -287,7 +291,14 @@ export function DashboardOverview() {
         <StatTile
           title="Lịch hẹn hôm nay"
           value={kpi ? num(kpi.appointments_today) : "—"}
-          sub={kpi ? `Đến khám ${kpi.attendance_rate}%` : undefined}
+          // Không có lịch hẹn -> không chia 0, hiển thị "—".
+          sub={
+            kpi
+              ? kpi.appointments_today > 0
+                ? `Đến khám ${kpi.attendance_rate}%`
+                : "Chưa có lịch hẹn"
+              : undefined
+          }
           icon={CalendarClock}
         />
         <StatTile
@@ -298,8 +309,15 @@ export function DashboardOverview() {
         />
         <StatTile
           title="HbA1c đạt mục tiêu (<7%)"
-          value={kpi ? `${kpi.hba1c_controlled_pct}%` : "—"}
-          sub={kpi ? `${kpi.hba1c_controlled}/${kpi.hba1c_total} BN có HbA1c` : undefined}
+          // Không có BN nào có HbA1c -> "—" thay vì 0%.
+          value={kpi ? (kpi.hba1c_total > 0 ? `${kpi.hba1c_controlled_pct}%` : "—") : "—"}
+          sub={
+            kpi
+              ? kpi.hba1c_total > 0
+                ? `${kpi.hba1c_controlled}/${kpi.hba1c_total} BN có HbA1c`
+                : "Chưa có kết quả HbA1c"
+              : undefined
+          }
           icon={ShieldCheck}
           tone="success"
         />
@@ -310,8 +328,8 @@ export function DashboardOverview() {
         />
       </div>
 
-      {/* Charts 2x2 */}
-      <div className="grid gap-4 lg:grid-cols-2">
+      {/* Charts — flex-wrap + flex-1 min-w: khi ẩn card tài chính, card còn lại tự dồn/giãn full width. */}
+      <div className="flex flex-wrap gap-4 [&>*]:flex-1 [&>*]:min-w-[320px]">
         {canViewRevenue && (
           <ChartCard title={t("chart.revenueTrend")} loading={revLoading} error={revError}>
             <RevenueTrendChart data={revenueTrend?.series ?? []} />
@@ -344,17 +362,14 @@ export function DashboardOverview() {
       {/* Diabetes Section */}
       <div>
         <h3 className="text-base font-semibold mb-3">{t("diabetes.sectionTitle")}</h3>
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="flex flex-wrap gap-4 [&>*]:flex-1 [&>*]:min-w-[320px]">
           <ChartCard title={t("diabetes.hba1cDistribution")} loading={hba1cLoading} error={hba1cError}>
             <Hba1cDistributionChart data={hba1c?.series ?? []} />
           </ChartCard>
 
-          <ChartCard title={t("diabetes.complicationsRate")}>
-            {complicationData.length > 0 ? (
-              <ComplicationsRateChart data={complicationData} />
-            ) : (
-              <Skeleton className="h-48 w-full" />
-            )}
+          {/* Loading/403: ChartCard hiển thị skeleton khi đang tải, "Chưa có dữ liệu" khi lỗi/không quyền (không skeleton vĩnh viễn). */}
+          <ChartCard title={t("diabetes.complicationsRate")} loading={cohortLoading} error={cohortError}>
+            <ComplicationsRateChart data={complicationData} />
           </ChartCard>
         </div>
 

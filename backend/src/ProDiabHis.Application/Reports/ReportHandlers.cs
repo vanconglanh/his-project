@@ -285,15 +285,16 @@ public class GetReportPdfHandler : IRequestHandler<GetReportPdfQuery, (byte[] By
                     @"SELECT b.bill_no, b.patient_id,
                              COALESCE(i.name, 'Dịch vụ khám') AS item_name,
                              (SELECT COUNT(*) FROM diab_his_bil_billing_items ic WHERE ic.billing_id = b.id) AS item_count,
-                             b.patient_payable
+                             b.paid_amount
                       FROM diab_his_bil_billing b
                       LEFT JOIN diab_his_bil_billing_items i ON i.billing_id = b.id
                           AND i.id = (SELECT MIN(ii.id) FROM diab_his_bil_billing_items ii WHERE ii.billing_id = b.id)
                       WHERE b.tenant_id = @tenantId
                         AND b.deleted_at IS NULL
-                        AND b.status = 'FINALIZED'
-                        AND b.created_at >= @from AND b.created_at <= @to
-                      ORDER BY b.created_at
+                        AND b.status IN ('PAID','PARTIAL_PAID','FINALIZED')
+                        AND COALESCE(b.finalized_at, b.created_at) >= @from
+                        AND COALESCE(b.finalized_at, b.created_at) <= @to
+                      ORDER BY COALESCE(b.finalized_at, b.created_at)
                       LIMIT 500",
                     new { tenantId, from = fromDt, to = toDt });
 

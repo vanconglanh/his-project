@@ -55,14 +55,16 @@ public class ReportingServiceImpl : IReportingService
         }
 
         using var conn = _db.CreateConnection();
+        // Dashboard/Reports fix 2026-11-10: theo ngay thanh toan (finalized_at) + tap status
+        // day du + paid_amount (truoc loc 'FINALIZED' + created_at -> rong/sai voi hoa don da thu / LEG).
         var sql = @"
             SELECT
-                DATE_FORMAT(i.created_at, '%Y-%m-%d') AS label,
-                COALESCE(SUM(i.patient_payable), 0)    AS value
+                DATE_FORMAT(COALESCE(i.finalized_at, i.created_at), '%Y-%m-%d') AS label,
+                COALESCE(SUM(i.paid_amount), 0)    AS value
             FROM diab_his_bil_billing i
             WHERE i.tenant_id = @tenantId
-              AND i.created_at BETWEEN @from AND @to
-              AND i.status = 'FINALIZED'
+              AND COALESCE(i.finalized_at, i.created_at) BETWEEN @from AND @to
+              AND i.status IN ('PAID','PARTIAL_PAID','FINALIZED')
               AND i.deleted_at IS NULL
             GROUP BY label
             ORDER BY label";
@@ -716,9 +718,9 @@ public class ReportingServiceImpl : IReportingService
             JOIN diab_his_bil_billing b ON b.id = bi.billing_id
             WHERE b.tenant_id = @tenantId
               AND b.deleted_at IS NULL
-              AND b.status = 'FINALIZED'
+              AND b.status IN ('PAID','PARTIAL_PAID','FINALIZED')
               AND bi.item_type <> 'DRUG'
-              AND b.created_at BETWEEN @from AND @to
+              AND COALESCE(b.finalized_at, b.created_at) BETWEEN @from AND @to
             GROUP BY COALESCE(bi.code, bi.name), bi.code, bi.name, bi.item_type
             ORDER BY TotalRevenue DESC
             LIMIT @top";
@@ -731,9 +733,9 @@ public class ReportingServiceImpl : IReportingService
               JOIN diab_his_bil_billing b ON b.id = bi.billing_id
               WHERE b.tenant_id = @tenantId
                 AND b.deleted_at IS NULL
-                AND b.status = 'FINALIZED'
+                AND b.status IN ('PAID','PARTIAL_PAID','FINALIZED')
                 AND bi.item_type <> 'DRUG'
-                AND b.created_at BETWEEN @from AND @to",
+                AND COALESCE(b.finalized_at, b.created_at) BETWEEN @from AND @to",
             new { tenantId, from = fromDt, to = toDt }) ?? 0m;
 
         return rows.Select(r =>
