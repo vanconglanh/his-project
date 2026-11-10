@@ -42,3 +42,26 @@ Kết luận: **trống/0 do lỗi query/map → đã sửa; trống/0 do dữ l
 - **BHYT chờ = 0**: chưa phát sinh hồ sơ export BHYT.
 - **Lịch hẹn đến khám 0%**: lịch hẹn chưa dùng trạng thái check-in (`CHECKED_IN/COMPLETED`).
 - **Banner cảnh báo**: `GetAlertsAsync` còn là stub.
+
+## Kiểm theo vai (staging, panel test login) — load đủ, không skeleton mãi, không ô trắng 403, lưới tự dồn
+
+Quy ước: ✔ hiện đúng · ✖ ẩn theo quyền (đúng). Ảnh: `role-1-admin` … `role-7-ktv`.
+Widget tài chính gate theo `report.read`: Doanh thu kỳ, Công nợ, Xu hướng DT, Top bác sĩ, Top thuốc, Doanh thu theo nhóm.
+
+| Widget | Admin | Bác sĩ | Lễ tân | Dược sĩ | Kế toán | KTV |
+|--------|:---:|:---:|:---:|:---:|:---:|:---:|
+| report.read | ✔ | ✔ | ✔ | ✖ | ✔ | ✖ |
+| Doanh thu kỳ | ✔ | ✔ | ✔ | ✖ | ✔ | ✖ |
+| Lượt khám kỳ / BN mới / BN tái khám | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Đang chờ/đang khám | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Công nợ còn phải thu | ✔ | ✔ | ✔ | ✖ | ✔ | ✖ |
+| Lịch hẹn hôm nay (0 → "Chưa có lịch hẹn") | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Quá hạn tái khám / HbA1c / BHYT chờ | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Xu hướng doanh thu | ✔ | ✔ | ✔ | ✖ | ✔ | ✖ |
+| Lượt khám 30 ngày (chart) | ✔ | ✔ | ✔ | ✔ (full width) | ✔ | ✔ (full width) |
+| Top bác sĩ / Top thuốc / Doanh thu theo nhóm | ✔ | ✔ | ✔ | ✖ | ✔ | ✖ |
+| Phân bố HbA1c | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Tỉ lệ biến chứng (staging rỗng → "Chưa có dữ liệu", KHÔNG skeleton) | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+| Hoạt động gần đây | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
+
+Kết quả: cả 6 vai dashboard **load đủ, không skeleton vĩnh viễn, không ô trắng do 403, lưới tự dồn lấp đầy** (card ẩn → card còn lại giãn; chart đứng một mình → full width). Vai **Điều dưỡng KHÔNG có trong panel test login** (panel chỉ seed: Quản trị viên, Bác sĩ, Bác sĩ 2, Lễ tân, Dược sĩ, Kế toán, Kỹ thuật viên) → chưa chụp được; cần tài khoản điều dưỡng thật hoặc bổ sung nút test để kiểm.
