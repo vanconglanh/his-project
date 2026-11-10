@@ -30,6 +30,18 @@ public interface IReportingService
         int tenantId, int days,
         CancellationToken ct = default);
 
+    Task<IReadOnlyList<ChartDataPoint>> GetRevenueTrendRangeAsync(
+        int tenantId, DateOnly from, DateOnly to,
+        CancellationToken ct = default);
+
+    Task<IReadOnlyList<ChartDataPoint>> GetEncountersTrendRangeAsync(
+        int tenantId, DateOnly from, DateOnly to,
+        CancellationToken ct = default);
+
+    Task<DashboardKpiSummaryResponse> GetDashboardKpiSummaryAsync(
+        int tenantId, DateOnly from, DateOnly to,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<ChartDataPoint>> GetEncountersTrendAsync(
         int tenantId, int days,
         CancellationToken ct = default);

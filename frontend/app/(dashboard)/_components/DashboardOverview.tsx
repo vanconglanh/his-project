@@ -1,13 +1,20 @@
 "use client";
-// fix: khop field flat DashboardOverviewResponse + ChartResponse.series (2026-09-01)
-import { useState, useCallback, useEffect } from "react";
+// Rework 2026-11-10: bộ lọc kỳ + KPI so sánh kỳ trước + bổ sung chỉ số BI (doanh thu theo nhóm,
+// công nợ, lịch hẹn, tái khám, lâm sàng ĐTĐ, BHYT). Mọi query backend lọc theo tenant.
+import { useState, useCallback, useEffect, useMemo } from "react";
 import { useTranslations } from "next-intl";
 import {
   TrendingUp,
   Stethoscope,
   Users,
-  ClipboardList,
+  UserPlus,
   RefreshCw,
+  Repeat,
+  CalendarClock,
+  Wallet,
+  AlertTriangle,
+  ShieldCheck,
+  ClipboardList,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { format } from "date-fns";
@@ -16,6 +23,13 @@ import { vi } from "date-fns/locale";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { KpiCard } from "@/components/domain/KpiCard";
 import { AlertBanner } from "@/components/domain/AlertBanner";
 import { RevenueTrendChart } from "@/components/domain/charts/RevenueTrendChart";
@@ -25,7 +39,7 @@ import { Hba1cDistributionChart } from "@/components/domain/charts/Hba1cDistribu
 import { ComplicationsRateChart } from "@/components/domain/charts/ComplicationsRateChart";
 import { RecentActivityTimeline } from "@/components/domain/RecentActivityTimeline";
 import {
-  useDashboardOverview,
+  useKpiSummary,
   useRevenueTrend,
   useEncountersTrend,
   useTopDoctors,
@@ -35,6 +49,7 @@ import {
 } from "@/lib/hooks/use-dashboard";
 import { useDiabetesCohort } from "@/lib/hooks/use-reports";
 import { usePermissions } from "@/lib/hooks/use-permissions";
+import { PERIOD_OPTIONS, resolvePeriod, type PeriodPreset } from "@/lib/dashboard-period";
 import { cn } from "@/lib/utils";
 
 function ChartCard({
@@ -58,7 +73,7 @@ function ChartCard({
       <CardContent className="flex-1 pt-0">
         {error ? (
           <div className="flex h-48 items-center justify-center rounded-md border border-dashed">
-            <p className="text-sm text-muted-foreground">Chưa có dữ liệu (BE chưa sẵn sàng)</p>
+            <p className="text-sm text-muted-foreground">Chưa có dữ liệu</p>
           </div>
         ) : loading ? (
           <Skeleton className="h-48 w-full" />
@@ -70,35 +85,80 @@ function ChartCard({
   );
 }
 
+const vnd = (v: number) =>
+  new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(v);
+const num = (v: number) => new Intl.NumberFormat("vi-VN").format(v);
+
+/** Ô chỉ số phụ nhỏ gọn (không có so sánh). */
+function StatTile({
+  title,
+  value,
+  sub,
+  icon: Icon,
+  tone,
+}: {
+  title: string;
+  value: string;
+  sub?: string;
+  icon: React.ElementType;
+  tone?: "default" | "warning" | "danger" | "success";
+}) {
+  return (
+    <Card>
+      <CardHeader className="flex flex-row items-center justify-between pb-1">
+        <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
+        <Icon
+          className={cn(
+            "h-4 w-4 shrink-0 text-muted-foreground",
+            tone === "warning" && "text-amber-500",
+            tone === "danger" && "text-red-500",
+            tone === "success" && "text-emerald-600"
+          )}
+        />
+      </CardHeader>
+      <CardContent>
+        <div className="text-xl font-bold tabular-nums">{value}</div>
+        {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
+      </CardContent>
+    </Card>
+  );
+}
+
 export function DashboardOverview() {
   const t = useTranslations("Dashboard");
   const qc = useQueryClient();
   const [lastRefresh, setLastRefresh] = useState<Date | null>(null);
   const [dismissed, setDismissed] = useState<Set<string>>(new Set());
 
-  // Chỉ set lastRefresh ở client để tránh hydration mismatch
+  // Bộ lọc kỳ
+  const [preset, setPreset] = useState<PeriodPreset>("30d");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const period = useMemo(
+    () => resolvePeriod(preset, { from: customFrom, to: customTo }),
+    [preset, customFrom, customTo]
+  );
+
   useEffect(() => {
     setLastRefresh(new Date());
   }, []);
 
-  // BM-56: chi role co quyen xem bao cao doanh thu (report.read, nhu trang /reports) moi thay
-  // cac widget doanh thu tren Tong quan. Vai tro khac (vd ky_thuat_vien) khong goi API va khong
-  // thay card doanh thu (Doanh thu hom nay, Xu huong doanh thu, Top bac si theo doanh thu).
+  // BM-56/BM-104: chỉ role có report.read mới thấy số liệu tài chính.
   const { has } = usePermissions();
   const canViewRevenue = has("report.read");
 
-  const { data: overview, isLoading: overviewLoading, isError: overviewError } = useDashboardOverview();
-  const { data: revenueTrend, isLoading: revLoading, isError: revError } = useRevenueTrend("30d", canViewRevenue);
-  const { data: encountersTrend, isLoading: encLoading, isError: encError } = useEncountersTrend("30d");
-  const { data: topDoctors, isLoading: docLoading, isError: docError } = useTopDoctors("30d", canViewRevenue);
-  const { data: topDrugs, isLoading: drugLoading, isError: drugError } = useTopDrugs("30d");
+  const { data: kpi, isLoading: kpiLoading } = useKpiSummary(period);
+  const { data: revenueTrend, isLoading: revLoading, isError: revError } = useRevenueTrend(period, canViewRevenue);
+  const { data: encountersTrend, isLoading: encLoading, isError: encError } = useEncountersTrend(period);
+  const { data: topDoctors, isLoading: docLoading, isError: docError } = useTopDoctors(period, canViewRevenue);
+  const { data: topDrugs, isLoading: drugLoading, isError: drugError } = useTopDrugs(period);
   const { data: hba1c, isLoading: hba1cLoading, isError: hba1cError } = useHba1cDistribution();
   const { data: alerts } = useDashboardAlerts();
   const { data: cohort } = useDiabetesCohort();
 
   const handleRefresh = useCallback(async () => {
     await qc.invalidateQueries({ queryKey: ["dashboard"] });
-    setLastRefresh(new Date()); // client-only, không gây hydration issue
+    setLastRefresh(new Date());
   }, [qc]);
 
   const visibleAlerts = (alerts ?? []).filter((a) => !dismissed.has(a.id));
@@ -113,85 +173,138 @@ export function DashboardOverview() {
       ]
     : [];
 
-  const formatRevenue = (v: number) =>
-    new Intl.NumberFormat("vi-VN", { style: "currency", currency: "VND", maximumFractionDigits: 0 }).format(v);
+  const revenueGroupSeries =
+    kpi?.revenue_by_group?.map((g) => ({ label: g.group, value: g.amount })) ?? [];
 
   return (
     <div className="space-y-6">
-      {/* Header */}
+      {/* Header + bộ lọc kỳ */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="text-xl font-bold tracking-tight">{t("title")}</h2>
           <p className="text-sm text-muted-foreground" suppressHydrationWarning>
             {t("subtitle")}
-            {lastRefresh && (
-              <> &middot; {format(lastRefresh, "HH:mm:ss", { locale: vi })}</>
-            )}
+            {lastRefresh && <> &middot; {format(lastRefresh, "HH:mm:ss", { locale: vi })}</>}
           </p>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleRefresh}
-          className="gap-2 shrink-0"
-          aria-label="Làm mới dữ liệu"
-        >
-          <RefreshCw className="h-4 w-4" />
-          Làm mới
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {preset === "custom" && (
+            <>
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="h-9 rounded-md border bg-background px-2 text-sm"
+                aria-label="Từ ngày"
+              />
+              <span className="text-muted-foreground text-sm">—</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="h-9 rounded-md border bg-background px-2 text-sm"
+                aria-label="Đến ngày"
+              />
+            </>
+          )}
+          <Select value={preset} onValueChange={(v) => setPreset(v as PeriodPreset)}>
+            <SelectTrigger className="h-9 w-[130px]" aria-label="Chọn kỳ">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {PERIOD_OPTIONS.map((o) => (
+                <SelectItem key={o.value} value={o.value}>
+                  {o.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button variant="outline" size="sm" onClick={handleRefresh} className="gap-2 shrink-0" aria-label="Làm mới dữ liệu">
+            <RefreshCw className="h-4 w-4" />
+            Làm mới
+          </Button>
+        </div>
       </div>
 
       {/* Alerts */}
       {visibleAlerts.length > 0 && (
-        <AlertBanner
-          alerts={visibleAlerts}
-          onDismiss={(id) => setDismissed((prev) => new Set([...prev, id]))}
-        />
+        <AlertBanner alerts={visibleAlerts} onDismiss={(id) => setDismissed((prev) => new Set([...prev, id]))} />
       )}
 
-      {/* KPI Cards — field names khớp DashboardOverviewResponse (flat, snake_case) */}
+      {/* KPI chính — so sánh kỳ trước */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {canViewRevenue && (
           <KpiCard
-            title={t("kpi.revenue")}
-            value={
-              overviewLoading ? "—"
-              : overviewError || overview === undefined ? "—"
-              : formatRevenue(overview.today_revenue ?? 0)
-            }
+            title="Doanh thu kỳ"
+            value={kpi?.revenue ? vnd(kpi.revenue.current) : "—"}
             icon={TrendingUp}
-            loading={overviewLoading}
+            delta={kpi?.revenue?.change_pct ?? undefined}
+            deltaLabel="so kỳ trước"
+            loading={kpiLoading}
           />
         )}
         <KpiCard
-          title={t("kpi.encounters")}
-          value={
-            overviewLoading ? "—"
-            : overviewError || overview === undefined ? "—"
-            : (overview.today_encounters ?? "—")
-          }
+          title="Lượt khám kỳ"
+          value={kpi ? num(kpi.encounters.current) : "—"}
           icon={Stethoscope}
-          loading={overviewLoading}
+          delta={kpi?.encounters.change_pct ?? undefined}
+          deltaLabel="so kỳ trước"
+          loading={kpiLoading}
         />
         <KpiCard
-          title={t("kpi.waitingPatients")}
-          value={
-            overviewLoading ? "—"
-            : overviewError || overview === undefined ? "—"
-            : (overview.waiting_patients ?? "—")
-          }
+          title="Bệnh nhân mới"
+          value={kpi ? num(kpi.new_patients.current) : "—"}
+          icon={UserPlus}
+          delta={kpi?.new_patients.change_pct ?? undefined}
+          deltaLabel="so kỳ trước"
+          loading={kpiLoading}
+        />
+        <KpiCard
+          title="Bệnh nhân tái khám"
+          value={kpi ? num(kpi.returning_patients) : "—"}
+          icon={Repeat}
+          loading={kpiLoading}
+        />
+      </div>
+
+      {/* Chỉ số phụ */}
+      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4 xl:grid-cols-6">
+        <StatTile
+          title="Đang chờ / đang khám"
+          value={kpi ? `${num(kpi.waiting_now)} / ${num(kpi.in_progress_now)}` : "—"}
           icon={Users}
-          loading={overviewLoading}
         />
-        <KpiCard
-          title={t("kpi.bhytPending")}
-          value={
-            overviewLoading ? "—"
-            : overviewError || overview === undefined ? "—"
-            : (overview.bhyt_pending_count ?? "—")
-          }
+        {canViewRevenue && (
+          <StatTile
+            title="Công nợ còn phải thu"
+            value={kpi?.outstanding_debt != null ? vnd(kpi.outstanding_debt) : "—"}
+            icon={Wallet}
+            tone={kpi?.outstanding_debt ? "warning" : "default"}
+          />
+        )}
+        <StatTile
+          title="Lịch hẹn hôm nay"
+          value={kpi ? num(kpi.appointments_today) : "—"}
+          sub={kpi ? `Đến khám ${kpi.attendance_rate}%` : undefined}
+          icon={CalendarClock}
+        />
+        <StatTile
+          title="Quá hạn tái khám"
+          value={kpi ? num(kpi.recall_overdue) : "—"}
+          icon={AlertTriangle}
+          tone={kpi?.recall_overdue ? "danger" : "default"}
+        />
+        <StatTile
+          title="HbA1c đạt mục tiêu (<7%)"
+          value={kpi ? `${kpi.hba1c_controlled_pct}%` : "—"}
+          sub={kpi ? `${kpi.hba1c_controlled}/${kpi.hba1c_total} BN` : undefined}
+          icon={ShieldCheck}
+          tone="success"
+        />
+        <StatTile
+          title="BHYT chờ xử lý"
+          value={kpi ? num(kpi.bhyt_pending) : "—"}
           icon={ClipboardList}
-          loading={overviewLoading}
         />
       </div>
 
@@ -209,21 +322,19 @@ export function DashboardOverview() {
 
         {canViewRevenue && (
           <ChartCard title={t("chart.topDoctors")} loading={docLoading} error={docError}>
-            <HorizontalBarChart
-              data={topDoctors?.series ?? []}
-              valueLabel="Doanh thu"
-              color="var(--primary)"
-            />
+            <HorizontalBarChart data={topDoctors?.series ?? []} valueLabel="Doanh thu" color="var(--primary)" />
           </ChartCard>
         )}
 
         <ChartCard title={t("chart.topDrugs")} loading={drugLoading} error={drugError}>
-          <HorizontalBarChart
-            data={topDrugs?.series ?? []}
-            valueLabel="Doanh thu"
-            color="#8b5cf6"
-          />
+          <HorizontalBarChart data={topDrugs?.series ?? []} valueLabel="Doanh thu" color="#8b5cf6" />
         </ChartCard>
+
+        {canViewRevenue && (
+          <ChartCard title="Doanh thu theo nhóm" loading={kpiLoading}>
+            <HorizontalBarChart data={revenueGroupSeries} valueLabel="Doanh thu" color="#0ea5e9" />
+          </ChartCard>
+        )}
       </div>
 
       {/* Diabetes Section */}

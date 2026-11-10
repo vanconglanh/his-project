@@ -77,13 +77,17 @@ public class ReportingServiceImpl : IReportingService
                 e.doctor_id                                    AS DoctorId,
                 u.full_name                                    AS DoctorName,
                 COUNT(e.id)                                    AS TotalEncounters,
-                COALESCE(SUM(i.patient_payable), 0)            AS TotalRevenue,
-                COALESCE(AVG(i.patient_payable), 0)            AS AvgRevenuePerEncounter,
+                COALESCE(SUM(i.paid_amount), 0)               AS TotalRevenue,
+                COALESCE(AVG(i.paid_amount), 0)               AS AvgRevenuePerEncounter,
                 COUNT(DISTINCT p.id)                           AS PrescriptionCount
             FROM diab_his_enc_encounters e
             JOIN diab_his_sec_users u ON u.id = e.doctor_id
+            -- BM-104/dashboard fix: hoa don sau khi thu tien co status PAID/PARTIAL_PAID (khong phai
+            -- FINALIZED). Dung paid_amount (tien thuc thu) + tap status day du -> tranh doanh thu = 0.
             LEFT JOIN diab_his_bil_billing i
-                   ON i.encounter_id = e.id AND i.status = 'FINALIZED' AND i.deleted_at IS NULL
+                   ON i.encounter_id = e.id
+                  AND i.status IN ('PAID','PARTIAL_PAID','FINALIZED')
+                  AND i.deleted_at IS NULL
             LEFT JOIN diab_his_pha_prescriptions p ON p.encounter_id = e.id AND p.deleted_at IS NULL
             WHERE e.tenant_id = @tenantId
               AND e.deleted_at IS NULL
@@ -120,7 +124,8 @@ public class ReportingServiceImpl : IReportingService
         var sql = @"
             SELECT
                 di.drug_id                           AS DrugId,
-                COALESCE(d.name_vi, d.name_en)       AS DrugName,
+                -- Fix: thuoc import tu SUNS co name_vi/name_en = NULL, ten that nam o cot `name`.
+                COALESCE(NULLIF(TRIM(d.name_vi),''), NULLIF(TRIM(d.name_en),''), d.name, d.generic_name) AS DrugName,
                 d.generic_name                       AS ActiveIngredient,
                 SUM(di.quantity)                     AS QuantityDispensed,
                 SUM(di.quantity * COALESCE(d.sell_price, 0)) AS TotalRevenue,
@@ -131,8 +136,8 @@ public class ReportingServiceImpl : IReportingService
             WHERE p.tenant_id = @tenantId
               AND DATE(p.created_at) BETWEEN @from AND @to
               AND di.deleted_at IS NULL AND p.deleted_at IS NULL
-            GROUP BY di.drug_id, d.name_vi, d.name_en, d.generic_name
-            ORDER BY QuantityDispensed DESC
+            GROUP BY di.drug_id, d.name_vi, d.name_en, d.name, d.generic_name
+            ORDER BY TotalRevenue DESC
             LIMIT @top";
 
         var rows = await conn.QueryAsync<dynamic>(sql, new
@@ -315,8 +320,11 @@ public class ReportingServiceImpl : IReportingService
                 (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id = @tid AND DATE(started_at) = @today AND status != 'CANCELLED' AND deleted_at IS NULL) AS today_enc,
                 (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id = @tid AND status = 'WAITING' AND deleted_at IS NULL) AS waiting,
                 -- BM-53: sau khi thu tien status chuyen sang PAID/PARTIAL_PAID, khong phai FINALIZED
-                -- Dung paid_amount (so tien da thu thuc te) thay vi patient_payable
-                (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing WHERE tenant_id = @tid AND DATE(created_at) = @today AND status IN ('PAID','PARTIAL_PAID') AND deleted_at IS NULL) AS today_rev,
+                -- Dung paid_amount (so tien da thu thuc te) thay vi patient_payable.
+                -- Dashboard fix 2026-11-10: hoa don LEG import tu SUNS co created_at = thoi diem sync
+                -- (hom nay) nhung finalized_at = ngay kham/thanh toan that -> dung ngay thanh toan
+                -- (COALESCE finalized_at, created_at) de khong gom doanh thu lich su vao hom nay.
+                (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing WHERE tenant_id = @tid AND DATE(COALESCE(finalized_at, created_at)) = @today AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL) AS today_rev,
                 (SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @tid AND quantity <= 0) AS low_stock,
                 (SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @tid AND exp_date BETWEEN @today AND DATE_ADD(@today, INTERVAL 30 DAY)) AS near_expiry,
                 (SELECT COUNT(*) FROM diab_his_int_bhyt_exports WHERE tenant_id = @tid AND status = 'SUBMITTED') AS bhyt_pending,
@@ -344,29 +352,231 @@ public class ReportingServiceImpl : IReportingService
         using var conn = _db.CreateConnection();
         var from = DateTime.Today.AddDays(-days);
 
+        return await RevenueTrendCoreAsync(conn, tenantId, from, DateTime.Today.AddDays(1).AddTicks(-1));
+    }
+
+    public async Task<IReadOnlyList<ChartDataPoint>> GetRevenueTrendRangeAsync(
+        int tenantId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        using var conn = _db.CreateConnection();
+        return await RevenueTrendCoreAsync(conn, tenantId,
+            from.ToDateTime(TimeOnly.MinValue), to.ToDateTime(TimeOnly.MaxValue));
+    }
+
+    // Dashboard fix 2026-11-10: gom theo NGAY THANH TOAN (finalized_at, fallback created_at)
+    // + status PAID/PARTIAL_PAID/FINALIZED + paid_amount. Truoc day loc status='FINALIZED'
+    // (khong con hoa don nao o trang thai nay sau khi thu tien) -> bieu do luon rong.
+    private static async Task<IReadOnlyList<ChartDataPoint>> RevenueTrendCoreAsync(
+        System.Data.IDbConnection conn, int tenantId, DateTime from, DateTime to)
+    {
         var sql = @"
-            SELECT DATE_FORMAT(created_at,'%Y-%m-%d') AS label, COALESCE(SUM(patient_payable),0) AS value
+            SELECT DATE_FORMAT(COALESCE(finalized_at, created_at),'%Y-%m-%d') AS label, COALESCE(SUM(paid_amount),0) AS value
             FROM diab_his_bil_billing
-            WHERE tenant_id = @tid AND created_at >= @from AND status = 'FINALIZED' AND deleted_at IS NULL
+            WHERE tenant_id = @tid AND COALESCE(finalized_at, created_at) BETWEEN @from AND @to
+              AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL
             GROUP BY label ORDER BY label";
 
-        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from });
+        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from, to });
         return rows.Select(r => new ChartDataPoint((string)r.label, (decimal)r.value)).ToList();
+    }
+
+    public async Task<DashboardKpiSummaryResponse> GetDashboardKpiSummaryAsync(
+        int tenantId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        using var conn = _db.CreateConnection();
+
+        var fromDt = from.ToDateTime(TimeOnly.MinValue);
+        var toDt = to.ToDateTime(TimeOnly.MaxValue);
+        // Ky truoc: cung do dai, ket thuc ngay truoc @from.
+        var lenDays = to.DayNumber - from.DayNumber + 1;
+        var prevTo = from.AddDays(-1);
+        var prevFrom = prevTo.AddDays(-(lenDays - 1));
+        var prevFromDt = prevFrom.ToDateTime(TimeOnly.MinValue);
+        var prevToDt = prevTo.ToDateTime(TimeOnly.MaxValue);
+
+        var p = new
+        {
+            tid = tenantId,
+            from = fromDt, to = toDt,
+            pfrom = prevFromDt, pto = prevToDt,
+            fromDate = from.ToString("yyyy-MM-dd"),
+        };
+
+        // ---- Doanh thu ky hien tai / ky truoc (theo ngay thanh toan finalized_at) ----
+        const string revSql = @"
+            SELECT
+              (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing
+                 WHERE tenant_id=@tid AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL
+                   AND COALESCE(finalized_at, created_at) BETWEEN @from AND @to) AS cur,
+              (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing
+                 WHERE tenant_id=@tid AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL
+                   AND COALESCE(finalized_at, created_at) BETWEEN @pfrom AND @pto) AS prev";
+        var rev = await conn.QueryFirstAsync<(decimal Cur, decimal Prev)>(revSql, p);
+
+        // ---- Luot kham ky hien tai / ky truoc (status != CANCELLED, theo started_at/created_at) ----
+        const string encSql = @"
+            SELECT
+              (SELECT COUNT(*) FROM diab_his_enc_encounters
+                 WHERE tenant_id=@tid AND status <> 'CANCELLED' AND deleted_at IS NULL
+                   AND COALESCE(started_at, created_at) BETWEEN @from AND @to) AS cur,
+              (SELECT COUNT(*) FROM diab_his_enc_encounters
+                 WHERE tenant_id=@tid AND status <> 'CANCELLED' AND deleted_at IS NULL
+                   AND COALESCE(started_at, created_at) BETWEEN @pfrom AND @pto) AS prev";
+        var enc = await conn.QueryFirstAsync<(long Cur, long Prev)>(encSql, p);
+
+        // ---- Benh nhan moi ky hien tai / ky truoc (theo created_at) ----
+        const string newPatSql = @"
+            SELECT
+              (SELECT COUNT(*) FROM diab_his_pat_patients
+                 WHERE tenant_id=@tid AND deleted_at IS NULL AND created_at BETWEEN @from AND @to) AS cur,
+              (SELECT COUNT(*) FROM diab_his_pat_patients
+                 WHERE tenant_id=@tid AND deleted_at IS NULL AND created_at BETWEEN @pfrom AND @pto) AS prev";
+        var newPat = await conn.QueryFirstAsync<(long Cur, long Prev)>(newPatSql, p);
+
+        // ---- Benh nhan tai kham trong ky (co luot kham trong ky VA tung kham truoc @from) ----
+        var returning = await conn.ExecuteScalarAsync<long>(@"
+            SELECT COUNT(*) FROM (
+              SELECT e.patient_id
+              FROM diab_his_enc_encounters e
+              WHERE e.tenant_id=@tid AND e.deleted_at IS NULL AND e.status <> 'CANCELLED'
+                AND COALESCE(e.started_at, e.created_at) BETWEEN @from AND @to
+                AND EXISTS (
+                  SELECT 1 FROM diab_his_enc_encounters e2
+                  WHERE e2.patient_id=e.patient_id AND e2.tenant_id=@tid AND e2.deleted_at IS NULL
+                    AND COALESCE(e2.started_at, e2.created_at) < @from)
+              GROUP BY e.patient_id) x", p);
+
+        // ---- Dang cho / dang kham ngay hien tai (realtime) ----
+        var live = await conn.QueryFirstAsync<(long Waiting, long InProgress)>(@"
+            SELECT
+              (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id=@tid AND status='WAITING' AND deleted_at IS NULL) AS waiting,
+              (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id=@tid AND status='IN_PROGRESS' AND deleted_at IS NULL) AS in_progress", p);
+
+        // ---- Doanh thu theo nhom dich vu (theo ngay thanh toan) ----
+        var groupRows = (await conn.QueryAsync<(string ItemType, decimal Amount)>(@"
+            SELECT bi.item_type, COALESCE(SUM(bi.line_total),0) AS amount
+            FROM diab_his_bil_billing_items bi
+            JOIN diab_his_bil_billing b ON b.id=bi.billing_id
+            WHERE b.tenant_id=@tid AND b.deleted_at IS NULL
+              AND b.status IN ('PAID','PARTIAL_PAID','FINALIZED')
+              AND COALESCE(b.finalized_at, b.created_at) BETWEEN @from AND @to
+            GROUP BY bi.item_type", p)).ToList();
+
+        static string GroupLabel(string? t) => (t ?? "").ToUpperInvariant() switch
+        {
+            "SERVICE" => "Khám & dịch vụ",
+            "LAB" => "Xét nghiệm",
+            "RAD" or "RADIOLOGY" => "Chẩn đoán hình ảnh",
+            "DRUG" => "Thuốc",
+            "PACKAGE" => "Gói dịch vụ",
+            "PROCEDURE" => "Thủ thuật",
+            _ => "Khác"
+        };
+        var revenueByGroup = groupRows
+            .GroupBy(r => GroupLabel(r.ItemType))
+            .Select(g => new RevenueGroupItem(g.Key, g.Sum(x => x.Amount)))
+            .OrderByDescending(x => x.Amount)
+            .ToList();
+
+        // ---- Cong no con phai thu (as-of hien tai) ----
+        var debt = await conn.ExecuteScalarAsync<decimal?>(@"
+            SELECT COALESCE(SUM(balance),0) FROM diab_his_bil_billing
+            WHERE tenant_id=@tid AND deleted_at IS NULL
+              AND status IN ('FINALIZED','PARTIAL_PAID') AND balance > 0", p) ?? 0m;
+
+        // ---- Lich hen hom nay + ti le den kham ----
+        var appt = await conn.QueryFirstAsync<(long Total, long Attended)>(@"
+            SELECT
+              SUM(CASE WHEN DATE(appointment_at)=CURDATE() THEN 1 ELSE 0 END) AS total,
+              SUM(CASE WHEN DATE(appointment_at)=CURDATE()
+                        AND status IN ('COMPLETED','CHECKED_IN','ARRIVED','DONE','CONFIRMED') THEN 1 ELSE 0 END) AS attended
+            FROM diab_his_sch_appointments
+            WHERE tenant_id=@tid AND deleted_at IS NULL", p);
+        var attendanceRate = appt.Total > 0 ? Math.Round((decimal)appt.Attended / appt.Total * 100, 1) : 0m;
+
+        // ---- Qua han tai kham ----
+        var recallOverdue = await conn.ExecuteScalarAsync<long>(@"
+            SELECT COUNT(*) FROM diab_his_cli_followup_recall
+            WHERE tenant_id=@tid AND deleted_at IS NULL
+              AND due_date < CURDATE()
+              AND status NOT IN ('DONE','COMPLETED','CANCELLED','CONTACTED')", p);
+
+        // ---- HbA1c dat muc tieu (<7) tren BN co ket qua moi nhat tinh den @to ----
+        var hba1c = await conn.QueryFirstOrDefaultAsync<(long Controlled, long Total)>(@"
+            WITH latest AS (
+              SELECT r.patient_id, MAX(r.performed_at) AS last_dt
+              FROM diab_his_lab_results r
+              WHERE r.tenant_id=@tid AND r.test_code IN ('HBA1C','HbA1c','4548-4')
+                AND r.deleted_at IS NULL AND r.performed_at <= @to
+              GROUP BY r.patient_id)
+            SELECT
+              SUM(CASE WHEN r.value_numeric < 7 THEN 1 ELSE 0 END) AS controlled,
+              COUNT(*) AS total
+            FROM diab_his_lab_results r
+            JOIN latest l ON l.patient_id=r.patient_id AND l.last_dt=r.performed_at
+            WHERE r.tenant_id=@tid AND r.test_code IN ('HBA1C','HbA1c','4548-4') AND r.deleted_at IS NULL", p);
+        var hbaControlledPct = hba1c.Total > 0 ? Math.Round((decimal)hba1c.Controlled / hba1c.Total * 100, 1) : 0m;
+
+        // ---- BN nguy co cao ----
+        var highRisk = await conn.ExecuteScalarAsync<long>(@"
+            SELECT COUNT(*) FROM diab_his_cli_patient_risk_flag
+            WHERE tenant_id=@tid AND risk_level IN ('HIGH','VERY_HIGH','CRITICAL')", p);
+
+        // ---- BHYT cho xu ly ----
+        var bhytPending = await conn.ExecuteScalarAsync<long>(@"
+            SELECT COUNT(*) FROM diab_his_int_bhyt_exports
+            WHERE tenant_id=@tid AND status = 'SUBMITTED'", p);
+
+        static decimal? Pct(decimal cur, decimal prev) => prev != 0 ? Math.Round((cur - prev) / prev * 100, 1) : (decimal?)null;
+
+        return new DashboardKpiSummaryResponse(
+            from, to,
+            new KpiCompare(rev.Cur, rev.Prev, Pct(rev.Cur, rev.Prev)),
+            new KpiCompare(enc.Cur, enc.Prev, Pct(enc.Cur, enc.Prev)),
+            new KpiCompare(newPat.Cur, newPat.Prev, Pct(newPat.Cur, newPat.Prev)),
+            (int)returning,
+            (int)live.Waiting,
+            (int)live.InProgress,
+            revenueByGroup,
+            debt,
+            (int)appt.Total,
+            (int)appt.Attended,
+            attendanceRate,
+            (int)recallOverdue,
+            (int)hba1c.Controlled,
+            (int)hba1c.Total,
+            hbaControlledPct,
+            (int)highRisk,
+            (int)bhytPending);
     }
 
     public async Task<IReadOnlyList<ChartDataPoint>> GetEncountersTrendAsync(
         int tenantId, int days, CancellationToken ct = default)
     {
         using var conn = _db.CreateConnection();
-        var from = DateTime.Today.AddDays(-days);
+        return await EncountersTrendCoreAsync(conn, tenantId,
+            DateTime.Today.AddDays(-days), DateTime.Today.AddDays(1).AddTicks(-1));
+    }
 
+    public async Task<IReadOnlyList<ChartDataPoint>> GetEncountersTrendRangeAsync(
+        int tenantId, DateOnly from, DateOnly to, CancellationToken ct = default)
+    {
+        using var conn = _db.CreateConnection();
+        return await EncountersTrendCoreAsync(conn, tenantId,
+            from.ToDateTime(TimeOnly.MinValue), to.ToDateTime(TimeOnly.MaxValue));
+    }
+
+    private static async Task<IReadOnlyList<ChartDataPoint>> EncountersTrendCoreAsync(
+        System.Data.IDbConnection conn, int tenantId, DateTime from, DateTime to)
+    {
         var sql = @"
-            SELECT DATE_FORMAT(started_at,'%Y-%m-%d') AS label, COUNT(*) AS value
+            SELECT DATE_FORMAT(COALESCE(started_at, created_at),'%Y-%m-%d') AS label, COUNT(*) AS value
             FROM diab_his_enc_encounters
-            WHERE tenant_id = @tid AND started_at >= @from AND status != 'CANCELLED' AND deleted_at IS NULL
+            WHERE tenant_id = @tid AND COALESCE(started_at, created_at) BETWEEN @from AND @to
+              AND status != 'CANCELLED' AND deleted_at IS NULL
             GROUP BY label ORDER BY label";
 
-        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from });
+        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from, to });
         return rows.Select(r => new ChartDataPoint((string)r.label, (decimal)(long)r.value)).ToList();
     }
 

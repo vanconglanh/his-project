@@ -25,9 +25,11 @@ public record GetDiabetesCohortQuery(
 
 public record GetDashboardOverviewQuery() : IRequest<DashboardOverviewResponse>;
 
-public record GetRevenueTrendChartQuery(string Range = "30d") : IRequest<IReadOnlyList<ChartDataPoint>>;
+public record GetRevenueTrendChartQuery(string Range = "30d", DateOnly? From = null, DateOnly? To = null) : IRequest<IReadOnlyList<ChartDataPoint>>;
 
-public record GetEncountersTrendChartQuery(string Range = "30d") : IRequest<IReadOnlyList<ChartDataPoint>>;
+public record GetDashboardKpiSummaryQuery(DateOnly From, DateOnly To) : IRequest<DashboardKpiSummaryResponse>;
+
+public record GetEncountersTrendChartQuery(string Range = "30d", DateOnly? From = null, DateOnly? To = null) : IRequest<IReadOnlyList<ChartDataPoint>>;
 
 public record GetAlertsQuery(string? Severity, string? Type) : IRequest<IReadOnlyList<AlertResponse>>;
 

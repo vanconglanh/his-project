@@ -82,6 +82,40 @@ public record DashboardOverviewResponse(
     int BhytPendingCount,
     int DtqgFailedCount);
 
+// --------------- Dashboard KPI Summary (bo sung chi so BI) --------------- //
+
+/// <summary>So lieu ky hien tai vs ky truoc cung do dai. ChangePct = null khi ky truoc = 0.</summary>
+public record KpiCompare(decimal Current, decimal Previous, decimal? ChangePct);
+
+/// <summary>Doanh thu theo nhom dich vu (Kham/Xet nghiem/CDHA/Thuoc/Goi/Khac).</summary>
+public record RevenueGroupItem(string Group, decimal Amount);
+
+/// <summary>
+/// Tong hop chi so BI cho man Tong quan theo khoang ky [From,To].
+/// Cac truong tai chinh (Revenue, RevenueByGroup, OutstandingDebt) duoc controller null-hoa
+/// voi role khong co quyen report.read (BM-104: bac si khong xem tai chinh).
+/// </summary>
+public record DashboardKpiSummaryResponse(
+    DateOnly From,
+    DateOnly To,
+    KpiCompare? Revenue,
+    KpiCompare Encounters,
+    KpiCompare NewPatients,
+    int ReturningPatients,
+    int WaitingNow,
+    int InProgressNow,
+    IReadOnlyList<RevenueGroupItem>? RevenueByGroup,
+    decimal? OutstandingDebt,
+    int AppointmentsToday,
+    int AppointmentsAttendedToday,
+    decimal AttendanceRate,
+    int RecallOverdue,
+    int Hba1cControlled,
+    int Hba1cTotal,
+    decimal Hba1cControlledPct,
+    int HighRiskCount,
+    int BhytPending);
+
 public record AlertResponse(
     Guid Id,
     string Type,

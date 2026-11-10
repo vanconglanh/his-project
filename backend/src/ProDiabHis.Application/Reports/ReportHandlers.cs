@@ -99,9 +99,27 @@ public class GetRevenueTrendHandler : IRequestHandler<GetRevenueTrendChartQuery,
 
     public Task<IReadOnlyList<ChartDataPoint>> Handle(GetRevenueTrendChartQuery request, CancellationToken ct)
     {
+        if (request.From is { } f && request.To is { } t)
+            return _svc.GetRevenueTrendRangeAsync(_tenant.TenantId, f, t, ct);
         var days = request.Range switch { "7d" => 7, "90d" => 90, _ => 30 };
         return _svc.GetRevenueTrendAsync(_tenant.TenantId, days, ct);
     }
+}
+
+// ---- Dashboard KPI Summary ---- //
+public class GetDashboardKpiSummaryHandler : IRequestHandler<GetDashboardKpiSummaryQuery, DashboardKpiSummaryResponse>
+{
+    private readonly IReportingService _svc;
+    private readonly ITenantProvider _tenant;
+
+    public GetDashboardKpiSummaryHandler(IReportingService svc, ITenantProvider tenant)
+    {
+        _svc = svc;
+        _tenant = tenant;
+    }
+
+    public Task<DashboardKpiSummaryResponse> Handle(GetDashboardKpiSummaryQuery request, CancellationToken ct)
+        => _svc.GetDashboardKpiSummaryAsync(_tenant.TenantId, request.From, request.To, ct);
 }
 
 // ---- Encounters Trend ---- //
@@ -118,6 +136,8 @@ public class GetEncountersTrendHandler : IRequestHandler<GetEncountersTrendChart
 
     public Task<IReadOnlyList<ChartDataPoint>> Handle(GetEncountersTrendChartQuery request, CancellationToken ct)
     {
+        if (request.From is { } f && request.To is { } t)
+            return _svc.GetEncountersTrendRangeAsync(_tenant.TenantId, f, t, ct);
         var days = request.Range switch { "7d" => 7, "90d" => 90, _ => 30 };
         return _svc.GetEncountersTrendAsync(_tenant.TenantId, days, ct);
     }

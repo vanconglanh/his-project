@@ -325,3 +325,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration seed text co dau (9235) - 2026-11-10
 
 - `9235_seed_text_vi_dau.sql`: viet hoa CO DAU cho chuoi seed hien thi UI: `diab_his_sec_permissions.description` (78 quyen), `diab_his_sec_roles.description` (le_tan), `diab_his_sys_settings.description` (4), `diab_his_sys_feature_flags.description` (6). Chi UPDATE khi gia tri con la seed goc khong dau. KHONG dung du lieu benh nhan/luot kham. Idempotent. Da ap staging 2026-11-10 (78->0).
+
+## Migration sua moc thoi gian hoa don LEG (9236) - 2026-11-10
+
+- `9236_fix_leg_billing_created_at.sql`: dat `created_at = finalized_at` cho hoa don legacy (`bill_no LIKE 'LEG%'`) import tu SUNS co lech ngay — truoc day `created_at` = thoi diem sync nen gom doanh thu lich su vao "hom nay" tren dashboard. Backup sang `diab_his_bil_billing_leg_createdat_bak_9236` truoc khi update. Idempotent. CHI dung hoa don LEG.

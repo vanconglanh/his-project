@@ -59,7 +59,12 @@ export function HorizontalBarChart({
           type="category"
           dataKey="label"
           tick={{ fontSize: 11 }}
-          width={130}
+          width={150}
+          interval={0}
+          // Cat ten dai thanh 1 dong + ellipsis -> tranh gay/chong dong (vd ten bac si co hoc ham).
+          tickFormatter={(v: string) =>
+            typeof v === "string" && v.length > 20 ? `${v.slice(0, 19)}…` : v
+          }
           className="fill-muted-foreground"
         />
         <Tooltip

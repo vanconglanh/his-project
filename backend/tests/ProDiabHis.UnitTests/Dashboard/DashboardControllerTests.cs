@@ -76,6 +76,70 @@ public class DashboardControllerTests
         overview.WaitingPatients.Should().Be(3);
     }
 
+    private static DashboardKpiSummaryResponse SampleKpi() => new(
+        From: new DateOnly(2026, 10, 12),
+        To: new DateOnly(2026, 11, 10),
+        Revenue: new KpiCompare(5_000_000m, 4_000_000m, 25m),
+        Encounters: new KpiCompare(120, 100, 20m),
+        NewPatients: new KpiCompare(10, 8, 25m),
+        ReturningPatients: 18,
+        WaitingNow: 2,
+        InProgressNow: 1,
+        RevenueByGroup: new List<RevenueGroupItem> { new("Thuốc", 3_000_000m) },
+        OutstandingDebt: 1_200_000m,
+        AppointmentsToday: 5,
+        AppointmentsAttendedToday: 3,
+        AttendanceRate: 60m,
+        RecallOverdue: 4,
+        Hba1cControlled: 10,
+        Hba1cTotal: 25,
+        Hba1cControlledPct: 40m,
+        HighRiskCount: 0,
+        BhytPending: 0);
+
+    private static DashboardKpiSummaryResponse ExtractKpi(IActionResult result)
+    {
+        var ok = result.Should().BeOfType<OkObjectResult>().Subject;
+        var data = ok.Value!.GetType().GetProperty("data")!.GetValue(ok.Value!);
+        return data.Should().BeOfType<DashboardKpiSummaryResponse>().Subject;
+    }
+
+    [Fact]
+    public async Task GetKpiSummary_WithoutReportRead_NullsFinancialFields()
+    {
+        var mediator = Substitute.For<IMediator>();
+        mediator.Send(Arg.Any<GetDashboardKpiSummaryQuery>(), Arg.Any<CancellationToken>())
+            .Returns(SampleKpi());
+        var controller = BuildController(mediator, "dashboard.read");
+
+        var result = await controller.GetKpiSummary(null, null, CancellationToken.None);
+
+        var kpi = ExtractKpi(result);
+        kpi.Revenue.Should().BeNull();
+        kpi.RevenueByGroup.Should().BeNull();
+        kpi.OutstandingDebt.Should().BeNull();
+        // Chi so phi tai chinh van giu nguyen cho moi role.
+        kpi.Encounters.Current.Should().Be(120);
+        kpi.ReturningPatients.Should().Be(18);
+        kpi.WaitingNow.Should().Be(2);
+    }
+
+    [Fact]
+    public async Task GetKpiSummary_WithReportRead_KeepsFinancialFields()
+    {
+        var mediator = Substitute.For<IMediator>();
+        mediator.Send(Arg.Any<GetDashboardKpiSummaryQuery>(), Arg.Any<CancellationToken>())
+            .Returns(SampleKpi());
+        var controller = BuildController(mediator, "dashboard.read", "report.read");
+
+        var result = await controller.GetKpiSummary(null, null, CancellationToken.None);
+
+        var kpi = ExtractKpi(result);
+        kpi.Revenue!.Current.Should().Be(5_000_000m);
+        kpi.OutstandingDebt.Should().Be(1_200_000m);
+        kpi.RevenueByGroup.Should().NotBeNull();
+    }
+
     [Fact]
     public async Task GetOverview_SuperAdmin_KeepsTodayRevenue()
     {

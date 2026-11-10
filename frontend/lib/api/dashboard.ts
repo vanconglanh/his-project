@@ -38,6 +38,43 @@ export interface ChartResponse {
   series: ChartDataPoint[];
 }
 
+/** Khớp DashboardKpiSummaryResponse (snake_case). Trường tài chính null nếu thiếu report.read. */
+export interface KpiCompare {
+  current: number;
+  previous: number;
+  change_pct: number | null;
+}
+export interface RevenueGroupItem {
+  group: string;
+  amount: number;
+}
+export interface DashboardKpiSummary {
+  from: string;
+  to: string;
+  revenue: KpiCompare | null;
+  encounters: KpiCompare;
+  new_patients: KpiCompare;
+  returning_patients: number;
+  waiting_now: number;
+  in_progress_now: number;
+  revenue_by_group: RevenueGroupItem[] | null;
+  outstanding_debt: number | null;
+  appointments_today: number;
+  appointments_attended_today: number;
+  attendance_rate: number;
+  recall_overdue: number;
+  hba1c_controlled: number;
+  hba1c_total: number;
+  hba1c_controlled_pct: number;
+  high_risk_count: number;
+  bhyt_pending: number;
+}
+
+export interface DateRangeParams {
+  from?: string;
+  to?: string;
+}
+
 export interface AlertItem {
   id: string;
   type: "LOW_STOCK" | "NEAR_EXPIRY" | "ENCOUNTER_OVER_12H" | "BHYT_PENDING" | "DTQG_FAILED";
@@ -55,30 +92,37 @@ export async function getDashboardOverview(): Promise<DashboardOverview> {
   return data.data;
 }
 
-export async function getRevenueTrend(range: "7d" | "30d" | "90d" = "30d"): Promise<ChartResponse> {
+export async function getKpiSummary(params: DateRangeParams = {}): Promise<DashboardKpiSummary> {
+  const { data } = await apiClient.get<{ data: DashboardKpiSummary }>("/dashboard/kpi-summary", {
+    params,
+  });
+  return data.data;
+}
+
+export async function getRevenueTrend(range = "30d", params: DateRangeParams = {}): Promise<ChartResponse> {
   const { data } = await apiClient.get<{ data: ChartResponse }>("/dashboard/charts/revenue-trend", {
-    params: { range },
+    params: { range, ...params },
   });
   return data.data;
 }
 
-export async function getEncountersTrend(range: "7d" | "30d" | "90d" = "30d"): Promise<ChartResponse> {
+export async function getEncountersTrend(range = "30d", params: DateRangeParams = {}): Promise<ChartResponse> {
   const { data } = await apiClient.get<{ data: ChartResponse }>("/dashboard/charts/encounters-trend", {
-    params: { range },
+    params: { range, ...params },
   });
   return data.data;
 }
 
-export async function getTopDoctors(range: "7d" | "30d" | "90d" = "30d", top = 10): Promise<ChartResponse> {
+export async function getTopDoctors(range = "30d", top = 10, params: DateRangeParams = {}): Promise<ChartResponse> {
   const { data } = await apiClient.get<{ data: ChartResponse }>("/dashboard/charts/top-doctors", {
-    params: { range, top },
+    params: { range, top, ...params },
   });
   return data.data;
 }
 
-export async function getTopDrugs(range: "7d" | "30d" | "90d" = "30d", top = 10): Promise<ChartResponse> {
+export async function getTopDrugs(range = "30d", top = 10, params: DateRangeParams = {}): Promise<ChartResponse> {
   const { data } = await apiClient.get<{ data: ChartResponse }>("/dashboard/charts/top-drugs", {
-    params: { range, top },
+    params: { range, top, ...params },
   });
   return data.data;
 }

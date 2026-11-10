@@ -49,14 +49,36 @@ public class DashboardController : ControllerBase
         return User.FindAll("permissions").Any(c => c.Value == permission);
     }
 
+    /// <summary>KPI tong hop theo ky [from,to] + so sanh ky truoc (bo sung chi so BI).
+    /// Mac dinh 30 ngay gan nhat. Truong tai chinh (doanh thu, doanh thu theo nhom, cong no)
+    /// bi null-hoa voi role khong co report.read (BM-104: bac si khong xem tai chinh).</summary>
+    [HttpGet("kpi-summary")]
+    [RequirePermission("dashboard.read")]
+    public async Task<IActionResult> GetKpiSummary(
+        [FromQuery] DateOnly? from, [FromQuery] DateOnly? to, CancellationToken ct = default)
+    {
+        var today = DateOnly.FromDateTime(DateTime.Today);
+        var t = to ?? today;
+        var f = from ?? today.AddDays(-29);
+        var result = await _mediator.Send(new GetDashboardKpiSummaryQuery(f, t), ct);
+
+        if (!CurrentUserHasPermission("report.read"))
+        {
+            result = result with { Revenue = null, RevenueByGroup = null, OutstandingDebt = null };
+        }
+
+        return Ok(new { data = result });
+    }
+
     /// <summary>Bieu do xu huong doanh thu</summary>
     [HttpGet("charts/revenue-trend")]
     [RequirePermission("report.read")] // BM-56: du lieu doanh thu - chi role co report.read (ke toan, admin)
     public async Task<IActionResult> GetRevenueTrend(
         [FromQuery] string range = "30d",
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
         CancellationToken ct = default)
     {
-        var series = await _mediator.Send(new GetRevenueTrendChartQuery(range), ct);
+        var series = await _mediator.Send(new GetRevenueTrendChartQuery(range, from, to), ct);
         return Ok(new { data = new { series } });
     }
 
@@ -65,9 +87,10 @@ public class DashboardController : ControllerBase
     [RequirePermission("dashboard.read")]
     public async Task<IActionResult> GetEncountersTrend(
         [FromQuery] string range = "30d",
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
         CancellationToken ct = default)
     {
-        var series = await _mediator.Send(new GetEncountersTrendChartQuery(range), ct);
+        var series = await _mediator.Send(new GetEncountersTrendChartQuery(range, from, to), ct);
         return Ok(new { data = new { series } });
     }
 
@@ -77,10 +100,11 @@ public class DashboardController : ControllerBase
     public async Task<IActionResult> GetTopDoctors(
         [FromQuery] string range = "30d",
         [FromQuery] int top = 5,
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
         CancellationToken ct = default)
     {
-        var (from, to) = ParseRange(range);
-        var rows = await _mediator.Send(new GetDoctorKpiQuery(from, to, top), ct);
+        var (rf, rt) = ParseRange(range);
+        var rows = await _mediator.Send(new GetDoctorKpiQuery(from ?? rf, to ?? rt, top), ct);
         var series = rows.Select(r => new ChartDataPoint(r.DoctorName, r.TotalRevenue)).ToList();
         return Ok(new { data = new { series } });
     }
@@ -91,11 +115,13 @@ public class DashboardController : ControllerBase
     public async Task<IActionResult> GetTopDrugs(
         [FromQuery] string range = "30d",
         [FromQuery] int top = 5,
+        [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
         CancellationToken ct = default)
     {
-        var (from, to) = ParseRange(range);
-        var rows = await _mediator.Send(new GetTopDrugsQuery(from, to, top), ct);
-        var series = rows.Select(r => new ChartDataPoint(r.DrugName, r.QuantityDispensed)).ToList();
+        var (rf, rt) = ParseRange(range);
+        var rows = await _mediator.Send(new GetTopDrugsQuery(from ?? rf, to ?? rt, top), ct);
+        // Card "Top thuoc (doanh thu)" -> tra TotalRevenue de khop nhan truc/tooltip "Doanh thu".
+        var series = rows.Select(r => new ChartDataPoint(r.DrugName, r.TotalRevenue)).ToList();
         return Ok(new { data = new { series } });
     }
 
