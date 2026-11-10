@@ -65,3 +65,8 @@ Widget tài chính gate theo `report.read`: Doanh thu kỳ, Công nợ, Xu hư�
 | Hoạt động gần đây | ✔ | ✔ | ✔ | ✔ | ✔ | ✔ |
 
 Kết quả: cả 6 vai dashboard **load đủ, không skeleton vĩnh viễn, không ô trắng do 403, lưới tự dồn lấp đầy** (card ẩn → card còn lại giãn; chart đứng một mình → full width). Vai **Điều dưỡng KHÔNG có trong panel test login** (panel chỉ seed: Quản trị viên, Bác sĩ, Bác sĩ 2, Lễ tân, Dược sĩ, Kế toán, Kỹ thuật viên) → chưa chụp được; cần tài khoản điều dưỡng thật hoặc bổ sung nút test để kiểm.
+
+## Cập nhật 2026-11-10 (bổ sung vai Điều dưỡng + fix dữ liệu)
+- Đã thêm nút **"Điều dưỡng"** vào panel test login + seed `dieuduong.test@diabtest.local` (tenant 2, role `dieu_duong`). Ảnh `role-6-dieuduong.jpg`: dashboard **load đủ, tài chính ẩn (không report.read), lưới tự dồn, không skeleton** — giống nhóm phi tài chính (Dược sĩ/KTV). **Đủ 7 vai** đã kiểm.
+- Vai Điều dưỡng trong bảng vai×widget: cột giống **Dược sĩ/KTV** (ẩn mọi widget tài chính, hiện mọi widget vận hành/lâm sàng).
+- **Fix #5 "đang khám 59" (prod)**: migration 9237 đóng 59 lượt LEG kẹt IN_PROGRESS → DONE (backup 59 dòng). "Đang chờ/đang khám" prod nay = 0/0.
