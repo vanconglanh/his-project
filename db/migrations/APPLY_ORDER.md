@@ -329,3 +329,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration sua moc thoi gian hoa don LEG (9236) - 2026-11-10
 
 - `9236_fix_leg_billing_created_at.sql`: dat `created_at = finalized_at` cho hoa don legacy (`bill_no LIKE 'LEG%'`) import tu SUNS co lech ngay — truoc day `created_at` = thoi diem sync nen gom doanh thu lich su vao "hom nay" tren dashboard. Backup sang `diab_his_bil_billing_leg_createdat_bak_9236` truoc khi update. Idempotent. CHI dung hoa don LEG.
+
+## Migration dong luot LEG ket IN_PROGRESS (9237) - 2026-11-10
+
+- `9237_close_leg_inprogress_encounters.sql`: 59 luot LEG (`encounter_no LIKE 'LEG-%'`) con ket `IN_PROGRESS` -> `DONE` + `finished_at`=ngay kham; backup `diab_his_enc_encounters_leg_status_bak_9237`. CHI luot LEG, khong dung native. Idempotent. Billing LEG deu PAID (khong ket). Da ap staging (0 LEG, no-op) + production (59 dong) 2026-11-10.

@@ -47,7 +47,9 @@ VALUES
     ('a2000000-0000-0000-0000-000000000006', 2, 'ketoan.test@diabtest.local',
      '$2a$12$p6lLXAObdFMPgDPW4l/wDuJ9Y1mh3sEWJlRHx/RgYOwhSNuQ8DhWa', 'Kế toán Test',             '0920000006', 'ACTIVE', 1, NOW()),
     ('a2000000-0000-0000-0000-000000000007', 2, 'ktv.test@diabtest.local',
-     '$2a$12$p6lLXAObdFMPgDPW4l/wDuJ9Y1mh3sEWJlRHx/RgYOwhSNuQ8DhWa', 'Kỹ thuật viên Test',       '0920000007', 'ACTIVE', 1, NOW());
+     '$2a$12$p6lLXAObdFMPgDPW4l/wDuJ9Y1mh3sEWJlRHx/RgYOwhSNuQ8DhWa', 'Kỹ thuật viên Test',       '0920000007', 'ACTIVE', 1, NOW()),
+    ('a2000000-0000-0000-0000-000000000008', 2, 'dieuduong.test@diabtest.local',
+     '$2a$12$p6lLXAObdFMPgDPW4l/wDuJ9Y1mh3sEWJlRHx/RgYOwhSNuQ8DhWa', 'Điều dưỡng Test',          '0920000008', 'ACTIVE', 1, NOW());
 
 -- Gán vai trò (role hệ thống dùng chung, gán trong phạm vi tenant_id = 2)
 INSERT IGNORE INTO `diab_his_sec_user_roles` (`user_id`, `role_id`, `tenant_id`) VALUES
@@ -57,7 +59,8 @@ INSERT IGNORE INTO `diab_his_sec_user_roles` (`user_id`, `role_id`, `tenant_id`)
     ('a2000000-0000-0000-0000-000000000004', '00000000-0000-0000-0000-000000000002', 2), -- bac_si
     ('a2000000-0000-0000-0000-000000000005', '00000000-0000-0000-0000-000000000004', 2), -- duoc_si
     ('a2000000-0000-0000-0000-000000000006', '00000000-0000-0000-0000-000000000005', 2), -- ke_toan
-    ('a2000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000006', 2); -- ky_thuat_vien
+    ('a2000000-0000-0000-0000-000000000007', '00000000-0000-0000-0000-000000000006', 2), -- ky_thuat_vien
+    ('a2000000-0000-0000-0000-000000000008', '00000000-0000-0000-0000-000000000007', 2); -- dieu_duong
 
 -- ============================================================
 -- CLINIC (id = 2) + 4 PHÒNG
