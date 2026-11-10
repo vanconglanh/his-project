@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -162,13 +162,13 @@ public class SsoController : ControllerBase
         if (!string.IsNullOrEmpty(pending))
         {
             DeleteCookie(MfaPendingCookie, CookiePath);
-            return Ok(new { data = new { requires2fa = true, mfaPendingToken = pending }, meta = new { } });
+            return Ok(new { data = new SsoPendingMfaResponse(true, pending), meta = new { } });
         }
         var setup = Request.Cookies[MfaSetupCookie];
         if (!string.IsNullOrEmpty(setup))
         {
             DeleteCookie(MfaSetupCookie, CookiePath);
-            return Ok(new { data = new { mfaSetupRequired = true, mfaSetupToken = setup }, meta = new { } });
+            return Ok(new { data = new SsoPendingSetupResponse(true, setup), meta = new { } });
         }
         return Unauthorized(new { error = new { code = "SSO_NO_PENDING_SESSION", message = "Không có phiên SSO đang chờ", details = new { } } });
     }
@@ -215,3 +215,14 @@ public class SsoController : ControllerBase
         return NoContent();
     }
 }
+
+/// <summary>Phien SSO cho 2FA — ten truong co dinh camelCase (khop LoginResponse phia FE),
+/// khong theo SnakeCaseLower toan cuc (truoc day thanh mfa_pending_token -> FE bo qua -> quay ve /login).</summary>
+public record SsoPendingMfaResponse(
+    [property: System.Text.Json.Serialization.JsonPropertyName("requires2fa")] bool Requires2fa,
+    [property: System.Text.Json.Serialization.JsonPropertyName("mfaPendingToken")] string MfaPendingToken);
+
+/// <summary>Phien SSO can thiet lap 2FA lan dau — ten truong camelCase nhu LoginResponse.</summary>
+public record SsoPendingSetupResponse(
+    [property: System.Text.Json.Serialization.JsonPropertyName("mfaSetupRequired")] bool MfaSetupRequired,
+    [property: System.Text.Json.Serialization.JsonPropertyName("mfaSetupToken")] string MfaSetupToken);
