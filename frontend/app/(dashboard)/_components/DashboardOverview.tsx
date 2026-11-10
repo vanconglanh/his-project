@@ -299,7 +299,7 @@ export function DashboardOverview() {
         <StatTile
           title="HbA1c đạt mục tiêu (<7%)"
           value={kpi ? `${kpi.hba1c_controlled_pct}%` : "—"}
-          sub={kpi ? `${kpi.hba1c_controlled}/${kpi.hba1c_total} BN` : undefined}
+          sub={kpi ? `${kpi.hba1c_controlled}/${kpi.hba1c_total} BN có HbA1c` : undefined}
           icon={ShieldCheck}
           tone="success"
         />
@@ -374,12 +374,22 @@ export function DashboardOverview() {
                 <CardTitle className="text-xs text-muted-foreground">{t("diabetes.hba1cControlled")}</CardTitle>
               </CardHeader>
               <CardContent>
-                <span className="text-[length:var(--text-kpi)] leading-[var(--text-kpi--line-height)] font-bold tabular-nums text-emerald-600">
-                  {cohort.hba1c_distribution.lt_7}
-                </span>
-                <span className="text-sm text-muted-foreground ml-1">
-                  ({cohort.total_patients > 0 ? ((cohort.hba1c_distribution.lt_7 / cohort.total_patients) * 100).toFixed(0) : 0}%)
-                </span>
+                {(() => {
+                  // Mau so thong nhat = so BN DTD CO ket qua HbA1c (tong cac bucket), KHONG phai tong BN DTD.
+                  const d = cohort.hba1c_distribution;
+                  const withHba1c = d.lt_7 + d.between_7_8 + d.between_8_9 + d.gt_9;
+                  const pct = withHba1c > 0 ? ((d.lt_7 / withHba1c) * 100).toFixed(0) : "0";
+                  return (
+                    <>
+                      <span className="text-[length:var(--text-kpi)] leading-[var(--text-kpi--line-height)] font-bold tabular-nums text-emerald-600">
+                        {pct}%
+                      </span>
+                      <span className="text-sm text-muted-foreground ml-1">
+                        ({d.lt_7}/{withHba1c} BN có HbA1c)
+                      </span>
+                    </>
+                  );
+                })()}
               </CardContent>
             </Card>
             <Card>
