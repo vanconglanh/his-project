@@ -83,6 +83,44 @@ Verify sau import:
 
 ---
 
+## 2b. Sync bù — Luồng 2 (10/11/2026 lúc ~22:09–22:14)
+
+> Chạy bổ sung theo yêu cầu leader. Nguồn lúc này: 715 lượt / 3248 XN / 220 file. Đích trước sync bù: 714 / 3218 / 214.
+
+Backup: `/home/stackops/backups/pro-his/prodiab_his_20261110_220944_pre_bu_sync.sql.gz` (1.8MB) ✓
+
+### Kết quả migrate_legacy_his.py (LIVE — per-encounter guards)
+
+| Bước | Thêm mới |
+|------|----------|
+| Bệnh nhân | +1 |
+| Encounters | +4 |
+| EMR contents | +4 |
+| Chẩn đoán | +5 |
+| Lab orders | +5 |
+| Lab results | +18 |
+| Prescriptions | +3 rx / +5 items |
+| Files | +2 inserted, +2 linked |
+
+### Migrations áp sau sync
+
+- `9236_fix_leg_billing_created_at.sql`: idempotent, exit=0
+- `9237_close_leg_inprogress_encounters.sql`: idempotent, exit=0
+
+### Đối chiếu nguồn↔đích sau sync bù
+
+| Bảng | Nguồn | Đích | Chênh | Lý giải |
+|------|-------|------|-------|---------|
+| Bệnh nhân | 394 | 397 | +3 đích | 3 BN nhập trực tiếp HIS (không phải LEGACY) |
+| Encounters | 715 | 718 | +3 đích | 3 encounters native HIS; 718 = 715 LEG + 3 native |
+| Lab results | 3248 | 3236 | 12 thiếu | Thuộc 81 lượt đã soft-delete |
+| Files | 220 | 216 | 4 thiếu | Thuộc lượt đã soft-delete |
+| Enc status | — | DONE=715, IN_PROGRESS=2, WAITING=1 | — | 2 IN_PROGRESS = native HIS (đang khám) |
+
+**BN mới cần pii-backfill: 1 BN** (không tự chạy — cần admin + 2FA)
+
+---
+
 ## 3. Luồng 2 — Lượt khám từ diab_his (HOÀN TẤT)
 
 ### 3.1 Số lượng nguồn vs đích (sau toàn bộ Luồng 2)
