@@ -119,12 +119,12 @@ public class SsoController : ControllerBase
             if (login.Requires2fa)
             {
                 Response.Cookies.Append(MfaPendingCookie, login.MfaPendingToken!, Cookie(TimeSpan.FromMinutes(5), CookiePath));
-                return Redirect(FrontendUrl("/login/2fa"));
+                return Redirect(FrontendUrl("/sso/complete"));
             }
             if (login.MfaSetupRequired)
             {
                 Response.Cookies.Append(MfaSetupCookie, login.MfaSetupToken!, Cookie(TimeSpan.FromMinutes(10), CookiePath));
-                return Redirect(FrontendUrl("/login/2fa?setup=1"));
+                return Redirect(FrontendUrl("/sso/complete"));
             }
 
             Response.Cookies.Append(AccessCookie, login.AccessToken, Cookie(TimeSpan.FromSeconds(login.ExpiresIn)));
