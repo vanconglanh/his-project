@@ -16,15 +16,70 @@ Backup thứ 2 chụp sau lần sync đầu (trước full sync per-encounter).
 
 ---
 
-## 2. Luồng 1 — Master từ web SUNS
+## 2. Luồng 1 — Master từ web SUNS (HOÀN TẤT)
 
-**Trạng thái: CHƯA THỰC HIỆN — SUNS chưa đăng nhập.**
+**Thực thi: 10/11/2026 lúc ~08:45–08:49 (UTC+7)**
 
-Khi mở https://diabclinic.suns.com.vn trên Chrome, trang hiển thị form đăng nhập (chưa có session). Theo kế hoạch: làm Luồng 2 trước, báo lại để user đăng nhập.
+### 2.1 Trích xuất dữ liệu SUNS
 
-**Việc user cần làm:**
-1. Đăng nhập vào https://diabclinic.suns.com.vn trên Chrome.
-2. Thông báo để agent chạy lại trích xuất suns-master/suns-catalog và import_suns_master.py + import_suns_catalog.py.
+Dùng AngularJS `$http` injector trong built-in browser (đã đăng nhập SUNS) để gọi API:
+- `GetAllPhongKham`, `GetAllNhanSu`, `GetAllLoaiKham`, `GetAllDoiTuongKham`, `GetAllNhomDichVuTheoCauHinh`
+- `GetAllDVTheoCauHinhForCombobox` (194 dịch vụ), `GetAllPhacDoChiDinh`, `GetAllGoiDichVu`, `GetAllLyDoKhamChuanHoa`
+
+File đã tạo:
+- `docs/migration/suns-master-20261110.json` — 9 phòng, 35 nhân sự, 12 phác đồ, 3 gói DV, 167 lý do khám
+- `docs/migration/suns-catalog-20261110.json` — 399 dòng (162 THUOC, 42 VTYT từ file cũ 15/10 + 194 dịch vụ mới)
+
+### 2.2 Diff so với file cũ (16/10/2026)
+
+| Danh mục | Cũ | Mới | Thay đổi |
+|----------|----|----|---------|
+| phong_kham | 8 | 9 | +PK009 "PHÒNG KHÁM D1" |
+| nhan_su | 31 | 35 | +pharmacy, sale1, suns, admin1 |
+| loai_kham | 3 | 3 | không đổi |
+| doi_tuong | 3 | 3 | không đổi |
+| nhom_dich_vu | 12 | 6 | giảm (KB/DVK merged vào GDV) |
+| phac_do_chi_dinh | 9 | 12 | +3 mới |
+| goi_dich_vu | 1 | 3 | +2 gói mới |
+| ly_do_kham_chuan_hoa | 35 | 167 | +132 (tăng lớn) |
+
+### 2.3 Backup trước Luồng 1
+
+`/home/stackops/backups/pro-his/prodiab_his_20261110_084651_pre_luong1.sql.gz` — 1.8MB ✓
+
+### 2.4 Kết quả import_suns_master.py (LIVE)
+
+| Hành động | Đối tượng | Số lượng |
+|-----------|-----------|----------|
+| UPDATE | rooms | 3 |
+| UPDATE | nhan_su (title/cchn/suns_code) | 30 |
+| UPDATE | drug_prices (auto-match duy nhất) | 4 |
+| SKIP | rooms (đã có suns_code) | 5 |
+| SKIP | nhan_su (NV021 không có user) | 1 |
+| SKIP | phac_do (đã tồn tại) | 153 |
+| SKIP | goi_dv (đã có) | 1 |
+
+Thuốc LEG-* cần user duyệt giá (đa khớp SUNS): **19 thuốc**
+Báo cáo: `/srv/apps/stg/his/migration/drug_price_match_report.json`
+
+### 2.5 Kết quả import_suns_catalog.py (LIVE)
+
+| Nhóm | Hành động | Số lượng |
+|------|-----------|----------|
+| THUOC | Cập nhật LEG-* khớp | 49 |
+| THUOC | Trùng tên trong SUNS (cảnh báo) | 3 |
+| XN | Cập nhật giá hiện có | 146 |
+| XN | Thêm mới | 3 |
+| XN | Trùng tên (cảnh báo) | 4 |
+| SA+DT | Cập nhật giá | 7 |
+| Dịch vụ (KB/DVK/NBK/GDV) | Cập nhật | 38 |
+| VTYT | Bỏ qua (chưa có bảng) | 42 |
+
+Verify sau import:
+- Thuốc có giá > 0: **167**
+- Lab tests có giá > 0: **162**
+- Bil services tổng: **49**
+- Rad procedures có giá > 0: **13**
 
 ---
 
@@ -86,9 +141,10 @@ Script idempotent: chạy lại an toàn, không tạo trùng bản ghi.
 
 ## 5. Việc user cần làm
 
-1. **Đăng nhập SUNS** (https://diabclinic.suns.com.vn trên Chrome) → thông báo để agent chạy Luồng 1 (master data: phòng, nhân sự, dịch vụ, thuốc, gói DV).
-2. **pii-backfill** cho 32 BN mới: `POST /api/v1/admin/encryption/pii-backfill` (cần admin + 2FA). Script không tự làm bước này.
+1. **pii-backfill** cho 32 BN mới: `POST /api/v1/admin/encryption/pii-backfill` (cần admin + 2FA). Script không tự làm bước này.
+2. **Duyệt giá thuốc đa khớp** (19 thuốc): xem `/srv/apps/stg/his/migration/drug_price_match_report.json` và cập nhật thủ công hoặc qua giao diện kho dược.
 3. Kiểm tra ngẫu nhiên các lượt mới trên giao diện HIS (ví dụ LEG-665, LEG-668, LEG-676, LEG-707..711).
+4. Kiểm tra giao diện kho dược — giá thuốc, giá XN, giá dịch vụ đã cập nhật theo SUNS.
 
 ---
 

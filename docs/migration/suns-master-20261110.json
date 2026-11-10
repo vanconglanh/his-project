@@ -1,0 +1,1095 @@
+{
+  "source": "SUNS API - 2026-11-10",
+  "extracted_at": "2026-11-10T08:30:00+07:00",
+  "phong_kham": [
+    {
+      "ma": "PK001",
+      "ten": "PHÒNG KHÁM DIAB",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK008",
+      "ten": "PHÒNG KHÁM CALI",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK009",
+      "ten": "PHÒNG KHÁM D1",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK02",
+      "ten": "BSGĐ",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK03",
+      "ten": "Phòng Siêu Âm",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK04",
+      "ten": "Phòng X - Quang",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK05",
+      "ten": "Phòng Xét Nghiệm",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK06",
+      "ten": "PHÒNG KHÁM NBK",
+      "is_cap_cuu": false
+    },
+    {
+      "ma": "PK07",
+      "ten": "Phòng khám trực tuyến",
+      "is_cap_cuu": false
+    }
+  ],
+  "nhan_su": [
+    {
+      "ma": "NV009",
+      "ten": "BS. Cao Phúc Hậu",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bshau"
+    },
+    {
+      "ma": "NV008",
+      "ten": "BS. Đinh Nguyễn Phương Khanh",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bskhanh"
+    },
+    {
+      "ma": "NV010",
+      "ten": "BS. Trương Như Ý",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bsy"
+    },
+    {
+      "ma": "NV025",
+      "ten": "BSCKI. BÙI THỊ HUỲNH ANH",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bsanh"
+    },
+    {
+      "ma": "NV004",
+      "ten": "BSCKI. Châu Hồ Minh Quân",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bsquan"
+    },
+    {
+      "ma": "NV023",
+      "ten": "BSCKI. Trần Thị Ngọc Mai",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bsmai"
+    },
+    {
+      "ma": "NV003",
+      "ten": "BSCKI. Trần Vũ Lan Hương",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bshuong"
+    },
+    {
+      "ma": "NV001",
+      "ten": "BSCKI. Trương Lan Đài",
+      "loai_suns": "Bác sĩ",
+      "cchn": "051334HCM-CCHN",
+      "user": "bsdai"
+    },
+    {
+      "ma": "NV005",
+      "ten": "BSCKII. Dương Thị Mỹ Dung",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bsdung"
+    },
+    {
+      "ma": "sale1",
+      "ten": "Digital Marketing",
+      "loai_suns": "Khác",
+      "cchn": null,
+      "user": "sale1"
+    },
+    {
+      "ma": "admin_op",
+      "ten": "Dư Mỹ Vân",
+      "loai_suns": "Kỹ thuật viên",
+      "cchn": null,
+      "user": "ops_admin"
+    },
+    {
+      "ma": "NV014",
+      "ten": "DƯƠNG HÀN NGỌC VÂN",
+      "loai_suns": "Thu ngân",
+      "cchn": null,
+      "user": "dhnvan"
+    },
+    {
+      "ma": "NV0024",
+      "ten": "Hà Thị Hoài Thi",
+      "loai_suns": "Khác",
+      "cchn": null,
+      "user": "hththi"
+    },
+    {
+      "ma": "NV0016",
+      "ten": "HUỲNH KIM HOÀNG",
+      "loai_suns": "Thu ngân",
+      "cchn": null,
+      "user": "hoanghk"
+    },
+    {
+      "ma": "suns",
+      "ten": "IT Phòng Khám",
+      "loai_suns": "Khác",
+      "cchn": null,
+      "user": "suns"
+    },
+    {
+      "ma": "NV020",
+      "ten": "Khổng Thuỳ Minh Như",
+      "loai_suns": "Kỹ thuật viên",
+      "cchn": null,
+      "user": "ktmnhu"
+    },
+    {
+      "ma": "NV018",
+      "ten": "Lê Công Hoàn",
+      "loai_suns": "Bác sĩ (nhóm user: Điều dưỡng)",
+      "cchn": null,
+      "user": "lchoan"
+    },
+    {
+      "ma": "NV016",
+      "ten": "Lê Thị Ni Ca",
+      "loai_suns": "Khác",
+      "cchn": null,
+      "user": "accounting"
+    },
+    {
+      "ma": "NV0027",
+      "ten": "Nguyễn Hoàng Anh",
+      "loai_suns": "Điều dưỡng",
+      "cchn": null,
+      "user": "nhanh"
+    },
+    {
+      "ma": "NV013",
+      "ten": "NGUYỄN MINH CHÂU",
+      "loai_suns": "Bác sĩ (nhóm user: Điều dưỡng)",
+      "cchn": null,
+      "user": "nmchau"
+    },
+    {
+      "ma": "NV022",
+      "ten": "Nguyễn Nam Bình",
+      "loai_suns": "Kỹ thuật viên",
+      "cchn": null,
+      "user": "nnbinh"
+    },
+    {
+      "ma": "admin",
+      "ten": "Nguyễn Ngọc Minh Chi",
+      "loai_suns": "Điều dưỡng",
+      "cchn": null,
+      "user": "admin"
+    },
+    {
+      "ma": "admin1",
+      "ten": "Nguyễn Ngọc Minh Chi",
+      "loai_suns": "Khác",
+      "cchn": null,
+      "user": "admin1"
+    },
+    {
+      "ma": "NV021",
+      "ten": "Nguyễn Phúc Hồng Duyên",
+      "loai_suns": "Kỹ thuật viên",
+      "cchn": null,
+      "user": null
+    },
+    {
+      "ma": "NV017",
+      "ten": "Nguyễn Thị Ánh Ngọc",
+      "loai_suns": "Bác sĩ (nhóm user: Điều dưỡng)",
+      "cchn": null,
+      "user": "ntangoc"
+    },
+    {
+      "ma": "NV012",
+      "ten": "NGUYỄN THỊ THỤC UYÊN",
+      "loai_suns": "Bác sĩ (nhóm user: Điều dưỡng)",
+      "cchn": null,
+      "user": "nttuyen"
+    },
+    {
+      "ma": "admin_op1",
+      "ten": "Nguyễn Trần Thảo Duyên",
+      "loai_suns": "Kỹ thuật viên",
+      "cchn": null,
+      "user": "admin_op1"
+    },
+    {
+      "ma": "NV011",
+      "ten": "PHẠM THỊ PHƯỢNG HOÀNG",
+      "loai_suns": "Thu ngân",
+      "cchn": null,
+      "user": "ptphoang"
+    },
+    {
+      "ma": "NV015",
+      "ten": "QUẢNG THỊ THANH HƯƠNG",
+      "loai_suns": "Thu ngân",
+      "cchn": null,
+      "user": "qtthuong"
+    },
+    {
+      "ma": "pharmacy",
+      "ten": "SUNS PHARMACY",
+      "loai_suns": "Dược sĩ",
+      "cchn": null,
+      "user": "pharmacy"
+    },
+    {
+      "ma": "NV006",
+      "ten": "ThS BS. Nguyễn Kim Chi",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bschi"
+    },
+    {
+      "ma": "NV007",
+      "ten": "ThS BSCKI. Nguyễn Vũ Nhật Phong",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bsphong"
+    },
+    {
+      "ma": "NV0026",
+      "ten": "Trần Ngọc Thiên Di",
+      "loai_suns": "Điều dưỡng",
+      "cchn": null,
+      "user": "tntdi"
+    },
+    {
+      "ma": "NV019",
+      "ten": "Trần Thị Huyền Trân",
+      "loai_suns": "Thu ngân",
+      "cchn": null,
+      "user": "tthtran"
+    },
+    {
+      "ma": "NV002",
+      "ten": "TS BS. Lý Đại Lương",
+      "loai_suns": "Bác sĩ",
+      "cchn": null,
+      "user": "bsluong"
+    }
+  ],
+  "loai_kham": [
+    {
+      "ma": "LK001",
+      "ten": "Khám"
+    },
+    {
+      "ma": "NBK001",
+      "ten": "Khám chuyên gia NBK"
+    },
+    {
+      "ma": "KL002",
+      "ten": "Khám và tư vấn chuyên sâu"
+    }
+  ],
+  "doi_tuong": [
+    {
+      "ma": "BHYT",
+      "ten": "BHYT"
+    },
+    {
+      "ma": "BT",
+      "ten": "Dịch vụ"
+    },
+    {
+      "ma": "KSK",
+      "ten": "Khám Sức khỏe"
+    }
+  ],
+  "doi_tac": [
+    {
+      "ma": "66d73f65-12c2-4001-af09-5778c08863d9",
+      "ten": "ZBS"
+    }
+  ],
+  "nhom_dich_vu": [
+    {
+      "ma": "DT",
+      "ten": "Điện tim"
+    },
+    {
+      "ma": "XN",
+      "ten": "Xét Nghiệm"
+    },
+    {
+      "ma": "SA",
+      "ten": "CĐHA"
+    },
+    {
+      "ma": "XQ",
+      "ten": "X-quang"
+    },
+    {
+      "ma": "GDV",
+      "ten": "Gói Dịch Vụ"
+    },
+    {
+      "ma": "NBK",
+      "ten": "Dịch vụ NBK"
+    }
+  ],
+  "phac_do_chi_dinh": [
+    {
+      "id": "22e31ddd-fafc-4e1e-a6fd-5ebebc308005",
+      "ten": "Bộ xn đầu vào gỉam cân"
+    },
+    {
+      "id": "e5e4c01c-1189-4d6e-bf41-5dbd421031fd",
+      "ten": "Bộ xn trẻ em, đủ vi chất"
+    },
+    {
+      "id": "3c3520d8-b1a0-4d56-8ad3-e7466d1fc9a8",
+      "ten": "DH"
+    },
+    {
+      "id": "e4848680-8744-408f-8486-f75583758584",
+      "ten": "GCCB"
+    },
+    {
+      "id": "170e95cd-ae1a-4848-83b9-09090814f601",
+      "ten": "Giảm cân"
+    },
+    {
+      "id": "883e7677-0ff9-450a-b9ba-113c9f200f81",
+      "ten": "Gói xét nghiệm tổng quát nâng cao"
+    },
+    {
+      "id": "a7bd630a-5cad-4263-9aba-79b6d5f47339",
+      "ten": "lp"
+    },
+    {
+      "id": "c9d9ac96-20a9-441a-b26e-2576ce431db1",
+      "ten": "Siêu âm + Xét nghiệm DSMES"
+    },
+    {
+      "id": "996b83ce-05b2-408b-9290-314fc9a95a47",
+      "ten": "SUNS TECH"
+    },
+    {
+      "id": "3a6f777d-24b7-4687-97aa-ffd330c4e398",
+      "ten": "Suns tech "
+    },
+    {
+      "id": "e7f56281-697f-414f-9172-cc96e71125d4",
+      "ten": "Testchidinhmau-MC"
+    },
+    {
+      "id": "2b19006d-b89e-4162-b4f0-a06e901e1402",
+      "ten": "Tuyến giáp"
+    }
+  ],
+  "goi_dich_vu": [
+    {
+      "id": "4317b4fe-daa8-4d9b-9700-e904965e5ac0",
+      "ten": "Gói chương trình TĐLS VIP",
+      "gia": 10000000
+    },
+    {
+      "id": "970f6018-436d-4530-99d9-41633a559793",
+      "ten": "Tên Gói dv 2026",
+      "gia": 0
+    },
+    {
+      "id": "d872601b-ec8a-49f5-8a8b-6c10ce589ae7",
+      "ten": "TEST MINH CHI",
+      "gia": 945000
+    }
+  ],
+  "ly_do_kham_chuan_hoa": [
+    {
+      "id": "d69b4551-b1c6-49c2-ab96-00572822de79",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "7cf7ba46-80a6-44a5-8f39-0287d896d323",
+      "ten": "khám cổ vai gáy"
+    },
+    {
+      "id": "ce9b5384-1c73-4e2f-a516-04b1e9f79b93",
+      "ten": "Khám dinh dưỡng"
+    },
+    {
+      "id": "3d38df8f-44c6-4356-a369-0530462e0b5f",
+      "ten": "KHÁM đau bụng"
+    },
+    {
+      "id": "d9180f31-0789-427b-84c0-0594691d3612",
+      "ten": "thay băng vết thương sau phẫu thuật"
+    },
+    {
+      "id": "4e3ce3c7-6e89-4bd7-b11a-073999e7fc71",
+      "ten": "Khám tăng cân"
+    },
+    {
+      "id": "36b8bbde-b8fc-4eab-be17-08fbfea74e64",
+      "ten": "KH axon khám tham gia chương trình "
+    },
+    {
+      "id": "032016df-534b-411e-91ca-0b6a29d37806",
+      "ten": "Tư vấn kết quả"
+    },
+    {
+      "id": "61071e18-a9f1-4ca5-9852-0d69cc6edeaf",
+      "ten": "Kham trai nghiem"
+    },
+    {
+      "id": "b391cc96-9372-4725-8800-0f50fdd58041",
+      "ten": "đái tháo đường "
+    },
+    {
+      "id": "a07032cf-bdbd-4c28-9219-168025481e7a",
+      "ten": "Trước ăn"
+    },
+    {
+      "id": "887d74ec-2143-49a6-be50-169b11bc9348",
+      "ten": "Tái khám đtđ"
+    },
+    {
+      "id": "6cccb704-1238-415d-9b59-176443d3b7a1",
+      "ten": "Khám tư vấn bệnh thận mạn "
+    },
+    {
+      "id": "e7533902-faf4-43fc-a5f7-179e49ec6602",
+      "ten": "Gan nhiễm mỡ"
+    },
+    {
+      "id": "1eac8954-5a01-4a89-bd08-17bbba8c07c5",
+      "ten": "KH khám giảm cân"
+    },
+    {
+      "id": "5d90585e-c0c5-45dd-ae45-1d6a340250b8",
+      "ten": "Khách hàng Axon khám tham gia chương trình PNBMT"
+    },
+    {
+      "id": "82fc3117-fde4-4da1-8ab5-1dc7f20e8ac9",
+      "ten": "KH axon khám tham gia chương trình Tăng huyết áp"
+    },
+    {
+      "id": "7ea57c49-e339-4baa-9c45-1ed8ed42ec12",
+      "ten": "KH Axon khám tham gia chương trình Kiểm soát cân nặng"
+    },
+    {
+      "id": "8bdc6417-7312-4e2c-9cea-1f350f53125e",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "193d8fd3-af0a-468e-b45d-1f579385f608",
+      "ten": "Tư vấn giữ cân"
+    },
+    {
+      "id": "29e1458e-affd-4d21-b868-1f7098225c24",
+      "ten": "Tư vấn dinh dưỡng, KH bên liwell"
+    },
+    {
+      "id": "139d4543-dacf-438a-ad87-1fd0967cf379",
+      "ten": "Đau chân (Đái tháo đường)"
+    },
+    {
+      "id": "7e6e66b1-a0c5-437e-b2a4-25ac7ebf8fb3",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "7b165bc4-8ae3-4050-a69e-274279e76d31",
+      "ten": "dinh dương - BS Lan Hương "
+    },
+    {
+      "id": "bd169182-57e4-4fd7-9a7b-29ed4a2139f2",
+      "ten": "NGỨA"
+    },
+    {
+      "id": "7663df9f-fbe4-4132-8a03-317372e69817",
+      "ten": "Khám PCOs"
+    },
+    {
+      "id": "17f3b4b4-0dcd-4680-82cf-3440bad65696",
+      "ten": "Trong bữa ăn (ngay sau khi ăn miếng đầu tiên)"
+    },
+    {
+      "id": "8fe67c4c-7d52-4bc8-aac1-35c79e5c426c",
+      "ten": "Khách khám dinh dưỡng tiểu đường , đăng ký khám miễn phí Nura"
+    },
+    {
+      "id": "c4b7dfea-cf71-4e73-a87b-362194ae2dd7",
+      "ten": "KH mega khám tham gia chương trình Phòng ngừa bệnh mạn tính"
+    },
+    {
+      "id": "837663f6-bbdf-4ded-91ae-363b9318919a",
+      "ten": "suy dinh dưỡng"
+    },
+    {
+      "id": "4bfe6e05-9d95-4b1d-b482-366f232219b0",
+      "ten": "Khách Mega khám vào chương trình Kiểm soát cân nặng "
+    },
+    {
+      "id": "5773f7be-4382-47b0-b670-36ac4233d178",
+      "ten": "xét nghiệm bất thường"
+    },
+    {
+      "id": "9af37363-f13a-4994-aa8c-36e0127f41c3",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "e1caf25b-a886-4547-a7f8-3ad30070906f",
+      "ten": "khám nội tiết"
+    },
+    {
+      "id": "5ba06764-4847-4b7c-9823-3e1d0940ba28",
+      "ten": "Khách Axon khám tham gia vào chương trình "
+    },
+    {
+      "id": "fb8d64b6-664c-4e97-88a1-400076d4222c",
+      "ten": "Khám họng"
+    },
+    {
+      "id": "94bb4c09-a76f-492a-a3c2-416c4a998d9b",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "68ddac93-a06a-4fe4-ae11-42239f87dc3c",
+      "ten": "giữ cân"
+    },
+    {
+      "id": "d8864265-35db-403c-9963-434eaef80bc9",
+      "ten": "tái khám giảm cân"
+    },
+    {
+      "id": "42766455-e5de-46c7-bf52-4b9663c2e02f",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "58ffe01b-fca8-4635-92d0-4e2b455023f5",
+      "ten": "DTD type 1. Con của bạn anh Nhật. miễn phí khám"
+    },
+    {
+      "id": "bac31ad3-5a0b-4a5d-b4e8-4e2c38e5f722",
+      "ten": "KHÁM HO"
+    },
+    {
+      "id": "a2dc1601-908c-4ec5-85a3-51a4b8b3e7cd",
+      "ten": "khám tiền tiểu đường"
+    },
+    {
+      "id": "db0824bc-34a9-47aa-8394-54c47f040cb8",
+      "ten": "DÃN TINH MẠCH,GOUT, SƯNG CHÂN"
+    },
+    {
+      "id": "133abd36-6865-45c2-ae89-554fd9a895e5",
+      "ten": "KH khám tiểu đường"
+    },
+    {
+      "id": "bd5aec9c-9ee2-40cc-bbee-5753d60f61e6",
+      "ten": "Khám ĐTĐ"
+    },
+    {
+      "id": "dc4c5f0c-e062-4e79-bee6-5b06424254f0",
+      "ten": "đau bả vai 3 ngày"
+    },
+    {
+      "id": "dad929b2-6161-4aef-a129-5c20e1250a31",
+      "ten": "đái tháo đường "
+    },
+    {
+      "id": "90579a35-dfc7-47c9-83f8-5d916ff242e8",
+      "ten": "Khám"
+    },
+    {
+      "id": "9ac43820-02cb-4e16-8ff8-5de1f482edf9",
+      "ten": "Khách khám dinh dưỡng, bệnh nền hội chứng viêm cầu thận mạn"
+    },
+    {
+      "id": "09e49246-e554-4f44-b5a3-5ec267a1a68f",
+      "ten": "tăng cân"
+    },
+    {
+      "id": "900deeaa-4a28-4b49-ac5c-5edc9cc67266",
+      "ten": "mi rơi vào mắt"
+    },
+    {
+      "id": "2f548533-08ee-451f-aaac-63d7d177fed8",
+      "ten": "Khách hàng Axon khám tham gia chương trình "
+    },
+    {
+      "id": "e72ca4d9-e772-4467-8bb5-67b0f17ac16d",
+      "ten": "KH Axon khám tham gia chương trình Kiểm soát cân nặng"
+    },
+    {
+      "id": "33c1880e-442d-4ce8-bf20-68bf7fe32a82",
+      "ten": "MẠN TÍNH"
+    },
+    {
+      "id": "37a2b763-d16b-4f40-8728-69878bd241c7",
+      "ten": "Khám tham gia chương trình Kiểm soát cân nặng"
+    },
+    {
+      "id": "cc0cdd56-2521-4169-b33f-69b58be2e4b2",
+      "ten": "tiểu đường "
+    },
+    {
+      "id": "1132cb91-eb7f-4c5d-8893-6b5ee6be6fa6",
+      "ten": "KH bạn anh Nhật "
+    },
+    {
+      "id": "8e8feac2-a02a-48d5-9656-6b769f13b805",
+      "ten": "giữ cân"
+    },
+    {
+      "id": "9a2ce843-6031-409c-8354-6b8d41f105f4",
+      "ten": "Tiêm bắp"
+    },
+    {
+      "id": "00be21ff-bd71-4125-8fe5-6c60fdf30aff",
+      "ten": "KH bạn anh Nhật "
+    },
+    {
+      "id": "0dde880c-5a22-4d6f-920d-6d5a1c5501e7",
+      "ten": "Khám tuyến yên + test HbA1c"
+    },
+    {
+      "id": "3903e263-a87f-42d1-afa9-6d7235e897a0",
+      "ten": "TƯ VẤN DINH DƯỠNG"
+    },
+    {
+      "id": "3d4347f4-1f0c-4963-b0a9-6d83e07e6c36",
+      "ten": "khám tiểu đường"
+    },
+    {
+      "id": "03c3ba26-691b-4813-9479-6dde69d25622",
+      "ten": "Khách hàng Mega khám tham gia chương trình Kiểm soát cân nặng"
+    },
+    {
+      "id": "88047ab8-c9d8-4443-958a-6e417bffc5f4",
+      "ten": "khám tiểu đường"
+    },
+    {
+      "id": "963262d7-166e-4441-a07d-7053f4a3a449",
+      "ten": "Khám nội tiết, ĐTĐ thai kỳ"
+    },
+    {
+      "id": "f1fb8d2c-4bc1-42e4-808d-712e05ca4022",
+      "ten": "Sau ăn"
+    },
+    {
+      "id": "554b83dd-325f-43b9-a489-71e00cc9cc02",
+      "ten": "đái tháo đường T2"
+    },
+    {
+      "id": "59c9f35f-bf85-4873-9b71-73b658c27b4a",
+      "ten": "Chỉ định xét nghiệm trước khám"
+    },
+    {
+      "id": "3e1b115d-7682-4a05-afe8-73c8ed126a0d",
+      "ten": "Khám tiểu đường, thay đổi lối sống khách vip, chưa tạo link khám, miễn phí khám"
+    },
+    {
+      "id": "94b413c9-3f0d-479f-bd5c-741bc192ee6a",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "48711984-3fb5-47de-8b54-7af2dd3e26e4",
+      "ten": "KHÁM TẠI NHÀ"
+    },
+    {
+      "id": "fa37f53b-728f-4842-a683-7e314607de49",
+      "ten": "Khám nội tiết, theo dõi suy giáp"
+    },
+    {
+      "id": "74721ec8-3d75-4273-bc5c-7e664c40f1e0",
+      "ten": "Chỉ định xét nghiệm trước khám"
+    },
+    {
+      "id": "ecac8ca1-8a6b-4d3f-8ba7-80e5eccbf9e2",
+      "ten": "Khám nội hô hấp do bị mệt"
+    },
+    {
+      "id": "72e4e51e-f0d4-41ee-bcc8-829631b58d1a",
+      "ten": "sốt"
+    },
+    {
+      "id": "29e67834-f5ea-4dbf-9acc-8399c020544e",
+      "ten": "KH quận 7 qua làm xét nghiệm máu "
+    },
+    {
+      "id": "ba58bc15-9f52-4d9f-9a27-84866ce50fe3",
+      "ten": "đái tháo đường thai kì"
+    },
+    {
+      "id": "9639d157-0bef-4582-adaf-8601ac061be0",
+      "ten": "KHÁM DẠ DÀY"
+    },
+    {
+      "id": "a751ad4c-41a2-4237-9528-8ce4694739b7",
+      "ten": "Tăng huyết áp"
+    },
+    {
+      "id": "8089906c-031b-4721-9a14-8d0170fa3d01",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "d23d31a2-b2a9-4020-aa57-8d3ff5fa940c",
+      "ten": "tăng cân"
+    },
+    {
+      "id": "e20bfc92-ec9f-423e-b3f2-8d441d8d3c18",
+      "ten": "đau bụng"
+    },
+    {
+      "id": "c78d8cf1-7319-4add-af83-8de2a9de9184",
+      "ten": "Buổi tối (trước khi ngủ)"
+    },
+    {
+      "id": "728aa928-b59a-467e-9a2b-8e8031cafa21",
+      "ten": "Khám giảm cân NBK"
+    },
+    {
+      "id": "358ee7f8-488d-4410-8f41-9208cd4d7708",
+      "ten": "kham tang can"
+    },
+    {
+      "id": "8413369c-2a43-4d48-8a07-93b655660ffe",
+      "ten": "KH Axon khám tham gia chương trình Kiểm soát cân nặng"
+    },
+    {
+      "id": "317e24f1-5c84-4bcc-86f8-94f4f4152a7a",
+      "ten": "KH khám giảm cân, lead PK BS Phong"
+    },
+    {
+      "id": "e14dd8b3-6d57-4a7d-aef8-95058d0eab26",
+      "ten": "Khám trải nghiệm"
+    },
+    {
+      "id": "efb386c0-05e8-45dc-8472-9569e15a3e01",
+      "ten": "KH Axon khám tham gia chương trình Kiểm soát cân nặng"
+    },
+    {
+      "id": "4c26cb2c-a4be-4b81-bf8c-99363353d826",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "ea70be41-26e5-44f0-8b80-9959138a60d1",
+      "ten": "Tái khám"
+    },
+    {
+      "id": "febbfff2-dac0-470e-9acb-9a2a237a15d3",
+      "ten": "suy dinh dưỡng"
+    },
+    {
+      "id": "e200a705-5a5a-4d99-8966-9bfc3a844c48",
+      "ten": "Đau đầu"
+    },
+    {
+      "id": "3b11ed75-726a-4ec0-ba89-9e6a1e541597",
+      "ten": "Chương trình Đánh giá sức khỏe miễn phí"
+    },
+    {
+      "id": "2fd15b3d-cafb-4145-b9db-9fc79169ee8a",
+      "ten": "Tăng cân"
+    },
+    {
+      "id": "fd869d1b-0e28-4907-b375-a215ec04c312",
+      "ten": "KH nura khám"
+    },
+    {
+      "id": "87a79b84-5a88-486c-9f72-a2d8eee1fec8",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "3de6b554-2d79-4877-9be5-a3bcda54a212",
+      "ten": "KH FD khám giảm cân"
+    },
+    {
+      "id": "5c336e2c-1a66-4a64-bc17-a3ef586cef3b",
+      "ten": "Khám dinh dưỡng, biếng ăn "
+    },
+    {
+      "id": "3c7ee601-f97e-4664-abbc-a4562d928c70",
+      "ten": "Khám ĐTĐ Thai kỳ"
+    },
+    {
+      "id": "9f592471-079f-4d1c-93b3-a4b61223846b",
+      "ten": "Khám trải nghiệm, đọc kết quả XN"
+    },
+    {
+      "id": "60e15a13-9068-4835-b264-a4bfa6293b14",
+      "ten": "dinh dương - BS Lan Hương "
+    },
+    {
+      "id": "04c2dc3d-e971-413b-8cb9-a4fe0c2b940a",
+      "ten": "kham cao bat thuong"
+    },
+    {
+      "id": "542051e5-ba22-45e6-8398-a94bc8f19f00",
+      "ten": "KH khám giảm cân, lead PK BS Phong"
+    },
+    {
+      "id": "0f563140-74d4-4301-b62c-aa4dbac4d651",
+      "ten": "kham tang can"
+    },
+    {
+      "id": "180cd282-d16e-48e9-94d5-aa7a3a5ed85d",
+      "ten": "tăng cân"
+    },
+    {
+      "id": "4e8e016a-9701-4345-a18d-ac00b50746ca",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "84fe23fa-f80b-4afa-a6df-afee708b3bee",
+      "ten": "KH bạn anh Nhật "
+    },
+    {
+      "id": "215c5865-5004-4819-800c-b11a00b88302",
+      "ten": "ko thu phí vì KH đang trong chương trình DMP"
+    },
+    {
+      "id": "4c27429b-414c-41a2-885d-b2d4ca2f6ea9",
+      "ten": "khám tiểu đường"
+    },
+    {
+      "id": "91f10c0b-8443-42e6-b3d1-b3c40fd9b186",
+      "ten": "Khám tiền tiểu đường, mỡ máu"
+    },
+    {
+      "id": "babeda65-27d8-483b-b338-b4535a1a394e",
+      "ten": "thay băng vết thương sau phẫu thuật"
+    },
+    {
+      "id": "aa47084f-0ae5-4a88-b7f9-b571e25b2f7e",
+      "ten": "Tư vấn Thay đổi lối sống"
+    },
+    {
+      "id": "37860088-d9ba-4bfa-8169-b9db62dc46c2",
+      "ten": "khám tiểu đường"
+    },
+    {
+      "id": "aea8d546-0a95-432c-bbd9-c23cedda1271",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "e27b598c-0a80-40fa-a59d-c288c7964c47",
+      "ten": "khám tiểu đường"
+    },
+    {
+      "id": "d7b0c6a0-d244-4147-8e59-c2b387261583",
+      "ten": "Khám ĐTĐ"
+    },
+    {
+      "id": "d0ae137b-2175-4685-b380-c35797927434",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "56e6d3ee-904e-44da-aa83-c37dffaefce1",
+      "ten": "KH Axon khám tham gia chương trình Kiểm soát cân nặng"
+    },
+    {
+      "id": "2acdfe1f-7c42-41d4-a9aa-c3954b574950",
+      "ten": "Tiêm tĩnh mạch"
+    },
+    {
+      "id": "5bb4ab35-72ea-41cf-8c36-c4850536b438",
+      "ten": "tái khám trong chương trình"
+    },
+    {
+      "id": "674424df-fcee-49d3-957f-c4b2be17d191",
+      "ten": "tái khám. miễn phí khám"
+    },
+    {
+      "id": "aa645b3c-a363-4d8e-a6e7-c4c57586db12",
+      "ten": "thay băng vết thương sau phẫu thuật"
+    },
+    {
+      "id": "e0bc935b-cdc8-487a-9c4d-c883c1247efb",
+      "ten": "đau quặn dạ dày, ăn sáng rồi mới bị , mới bị sáng nay "
+    },
+    {
+      "id": "954c9070-55d7-4634-879d-c9850b686045",
+      "ten": "Khám lần đầu, miễn phí khám do có voucher"
+    },
+    {
+      "id": "b55574dd-eab8-4d79-ad08-cac1895d4b4b",
+      "ten": "KH khám xem có bệnh nền không"
+    },
+    {
+      "id": "f61b614f-f3a9-41ca-8633-cb2f37962231",
+      "ten": "KH khám dinh dưỡng, đã tham gia gói TDLS "
+    },
+    {
+      "id": "37fdd1eb-c0d8-45f4-be27-ce030a170562",
+      "ten": "Xét nghiệm có chẩn đoán cường giáp"
+    },
+    {
+      "id": "5b4b5958-1ce1-4301-9f7f-ce8c5e0f3ef9",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "9338834e-e3d8-4f30-b526-cf217c63868c",
+      "ten": "khám thận"
+    },
+    {
+      "id": "aa8df38a-e6ff-4f8e-bd13-d1885f9de3dc",
+      "ten": "đau quặn dạ dày, ăn sáng rồi mới bị , mới bị sáng nay "
+    },
+    {
+      "id": "9b55fc98-a0d1-4cd2-8541-d2d7dbdbce52",
+      "ten": "sốt ho "
+    },
+    {
+      "id": "a416b759-3a1d-4a96-905c-d3007dfd9f07",
+      "ten": "Khi có triệu chứng"
+    },
+    {
+      "id": "558578f9-9176-424a-be47-d3b13379d335",
+      "ten": "KH axon khám tham gia chương trình Phòng ngừa bệnh mạn tính"
+    },
+    {
+      "id": "17e9b69e-4483-4226-b4c5-d3e2797bc8e5",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "52f285fe-102b-44ae-9d0b-d47dc46aa39e",
+      "ten": "Tăng cân"
+    },
+    {
+      "id": "219695aa-2403-4e5d-bf79-d74f99896c9c",
+      "ten": "Tư vấn kết quả"
+    },
+    {
+      "id": "cb8a07e9-5b46-4686-ae81-d7dd87382300",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "fafbbcb6-088f-4d4a-94cd-dacb32d0bb32",
+      "ten": "Kham giam can"
+    },
+    {
+      "id": "26f1bd5f-0f38-468b-9afd-e01905232ca4",
+      "ten": "Tư vấn cân nặng"
+    },
+    {
+      "id": "44c92f0f-05bd-4881-bbc7-e0c79a0441aa",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "34ea223d-9b0e-4330-bef0-e12ca6dd1e25",
+      "ten": "xét nghiệm bất thường"
+    },
+    {
+      "id": "915b642a-c141-4915-ae44-e2480af8f19e",
+      "ten": "KH rua vet thuong"
+    },
+    {
+      "id": "218681f3-5659-4b85-93a8-e2d915abeeb9",
+      "ten": "KH khám dinh dưỡng, đã tham gia gói TDLS "
+    },
+    {
+      "id": "ff179da7-086e-4eef-a150-e2e30eab031b",
+      "ten": "xét nghiệm bất thường"
+    },
+    {
+      "id": "8ff1b609-f9a3-4f78-91f1-e6889e357137",
+      "ten": "Khám nội tiết, ĐTĐ thai kỳ"
+    },
+    {
+      "id": "a9f3de33-b966-4b2e-a98d-e770680cfd28",
+      "ten": "tái khám trong chương trình"
+    },
+    {
+      "id": "a10a0f68-2c7b-4edf-8808-e83143776100",
+      "ten": "Tư vấn sức khỏe"
+    },
+    {
+      "id": "e6c43115-159d-4b6c-802b-e8872f57b2d6",
+      "ten": "Khám trước khi tham gia chương trình"
+    },
+    {
+      "id": "1559e271-9b5e-4319-adcd-e8f175da2260",
+      "ten": "đau quặn dạ dày, ăn sáng rồi mới bị , mới bị sáng nay "
+    },
+    {
+      "id": "f5f39292-9cd8-437f-9647-e95c4ad873a2",
+      "ten": "khám nội tiết, cân nặng"
+    },
+    {
+      "id": "10ab1ad7-98cc-482f-908b-eb616bd6445d",
+      "ten": "KH khám xem có bệnh nền không"
+    },
+    {
+      "id": "6f41fd0c-01f9-4b67-8cde-ee591aeec7cb",
+      "ten": "Kham dtd"
+    },
+    {
+      "id": "f5315660-50bd-4b38-a96b-ef4cba2acb6e",
+      "ten": "Khám dinh dưỡng, biếng ăn "
+    },
+    {
+      "id": "f712118f-df5b-4282-8469-efc6d5180ca0",
+      "ten": "tái khám + tiêm ozempic 2mg mũi 2"
+    },
+    {
+      "id": "a89f8711-fd41-4cea-a377-f1d64947bf01",
+      "ten": "Tư vấn kết quả"
+    },
+    {
+      "id": "d8294cd2-0b9a-4042-a346-f39a7bdba450",
+      "ten": "kham tang can"
+    },
+    {
+      "id": "55609ea8-c709-4b9b-99af-f6008c9b386d",
+      "ten": "Khám giảm cân"
+    },
+    {
+      "id": "1a639994-f9c0-4705-a551-f862d657f2a5",
+      "ten": "tăng cân"
+    },
+    {
+      "id": "2a4aee60-65a2-4414-ba54-f94e49251d36",
+      "ten": "Tiền tiểu đường"
+    },
+    {
+      "id": "df7394dc-8136-4fb7-8291-fa1cd40ec7a4",
+      "ten": "Cường giáp"
+    },
+    {
+      "id": "43cf1681-1736-4219-808b-faaf7913f832",
+      "ten": "đái tháo đường thai kì"
+    },
+    {
+      "id": "19605c0d-0c7a-468f-b61d-fadbd1080c8a",
+      "ten": "sốt ho "
+    },
+    {
+      "id": "cb20b91d-2924-4ea3-a349-fc4538fb12da",
+      "ten": "D7"
+    },
+    {
+      "id": "c6f54416-ac8b-41f1-a4c1-fcb2c28d7fb1",
+      "ten": "suy dinh dưỡng"
+    }
+  ]
+}
