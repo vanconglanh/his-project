@@ -525,11 +525,12 @@ def import_drug_prices(conn, catalog_data):
         for sma, sd in suns_drugs.items():
             if key_gn and sd["key_hc"] and key_gn == sd["key_hc"]:
                 # Khớp hoạt chất
-                if key_str and sd["key_hl"] and key_str != sd["key_hl"]:
-                    continue  # Hàm lượng không khớp
+                # Bắt buộc CẢ HAI có hàm lượng và khớp nhau — thiếu hàm lượng thì không tự gán giá
+                if not (key_str and sd["key_hl"] and key_str == sd["key_hl"]):
+                    continue
                 candidates.append(sd)
             elif key_name and (key_name == sd["key_name"] or key_name == sd["key_hc"]):
-                if key_str and sd["key_hl"] and key_str != sd["key_hl"]:
+                if not (key_str and sd["key_hl"] and key_str == sd["key_hl"]):
                     continue
                 candidates.append(sd)
 
@@ -548,8 +549,8 @@ def import_drug_prices(conn, catalog_data):
             })
             if not DRY_RUN:
                 cur.execute(
-                    "UPDATE diab_his_pha_drugs SET sell_price=%s, updated_at=NOW() WHERE code=%s",
-                    (best["don_gia"], code)
+                    "UPDATE diab_his_pha_drugs SET sell_price=%s, updated_at=NOW() WHERE tenant_id=%s AND code=%s",
+                    (best["don_gia"], TENANT_ID, code)
                 )
                 conn.commit()
             log(f"  ~ {code} '{name[:40]}' → SUNS {best['ma']} gia={best['don_gia']:,}")
