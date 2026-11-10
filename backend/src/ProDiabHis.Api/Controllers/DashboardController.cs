@@ -144,6 +144,15 @@ public class DashboardController : ControllerBase
         return Ok(new { data = new { series } });
     }
 
+    /// <summary>Hoat dong gan day (luot kham, thu tien, ke don, BN moi, KQ XN)</summary>
+    [HttpGet("recent-activity")]
+    [RequirePermission("dashboard.read")]
+    public async Task<IActionResult> GetRecentActivity([FromQuery] int limit = 12, CancellationToken ct = default)
+    {
+        var result = await _mediator.Send(new GetRecentActivityQuery(limit), ct);
+        return Ok(new { data = result });
+    }
+
     /// <summary>Danh sach canh bao hoat dong</summary>
     [HttpGet("alerts")]
     [RequirePermission("dashboard.read")]

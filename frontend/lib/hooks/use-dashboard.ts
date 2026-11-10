@@ -8,6 +8,7 @@ import {
   getTopDrugs,
   getHba1cDistribution,
   getDashboardAlerts,
+  getRecentActivity,
   type DateRangeParams,
 } from "@/lib/api/dashboard";
 
@@ -86,6 +87,15 @@ export function useHba1cDistribution() {
   return useQuery({
     queryKey: ["dashboard", "hba1c-distribution"],
     queryFn: getHba1cDistribution,
+    refetchInterval: FIVE_MINUTES,
+    retry: false,
+  });
+}
+
+export function useRecentActivity(limit = 12) {
+  return useQuery({
+    queryKey: ["dashboard", "recent-activity", limit],
+    queryFn: () => getRecentActivity(limit),
     refetchInterval: FIVE_MINUTES,
     retry: false,
   });

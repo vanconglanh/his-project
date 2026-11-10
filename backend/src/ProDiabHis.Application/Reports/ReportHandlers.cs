@@ -122,6 +122,22 @@ public class GetDashboardKpiSummaryHandler : IRequestHandler<GetDashboardKpiSumm
         => _svc.GetDashboardKpiSummaryAsync(_tenant.TenantId, request.From, request.To, ct);
 }
 
+// ---- Recent Activity ---- //
+public class GetRecentActivityHandler : IRequestHandler<GetRecentActivityQuery, IReadOnlyList<ActivityItemResponse>>
+{
+    private readonly IReportingService _svc;
+    private readonly ITenantProvider _tenant;
+
+    public GetRecentActivityHandler(IReportingService svc, ITenantProvider tenant)
+    {
+        _svc = svc;
+        _tenant = tenant;
+    }
+
+    public Task<IReadOnlyList<ActivityItemResponse>> Handle(GetRecentActivityQuery request, CancellationToken ct)
+        => _svc.GetRecentActivityAsync(_tenant.TenantId, request.Limit, ct);
+}
+
 // ---- Encounters Trend ---- //
 public class GetEncountersTrendHandler : IRequestHandler<GetEncountersTrendChartQuery, IReadOnlyList<ChartDataPoint>>
 {

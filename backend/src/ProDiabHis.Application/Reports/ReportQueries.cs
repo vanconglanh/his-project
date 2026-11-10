@@ -29,6 +29,8 @@ public record GetRevenueTrendChartQuery(string Range = "30d", DateOnly? From = n
 
 public record GetDashboardKpiSummaryQuery(DateOnly From, DateOnly To) : IRequest<DashboardKpiSummaryResponse>;
 
+public record GetRecentActivityQuery(int Limit = 12) : IRequest<IReadOnlyList<ActivityItemResponse>>;
+
 public record GetEncountersTrendChartQuery(string Range = "30d", DateOnly? From = null, DateOnly? To = null) : IRequest<IReadOnlyList<ChartDataPoint>>;
 
 public record GetAlertsQuery(string? Severity, string? Type) : IRequest<IReadOnlyList<AlertResponse>>;

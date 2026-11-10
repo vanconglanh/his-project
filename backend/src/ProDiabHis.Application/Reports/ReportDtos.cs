@@ -116,6 +116,14 @@ public record DashboardKpiSummaryResponse(
     int HighRiskCount,
     int BhytPending);
 
+/// <summary>Một dòng hoạt động gần đây trên dashboard (lượt khám, thu tiền, kê đơn, BN mới, KQ XN).</summary>
+public record ActivityItemResponse(
+    string Id,
+    string Type,
+    string Description,
+    string Actor,
+    DateTimeOffset CreatedAt);
+
 public record AlertResponse(
     Guid Id,
     string Type,

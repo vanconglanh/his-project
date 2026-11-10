@@ -42,6 +42,10 @@ public interface IReportingService
         int tenantId, DateOnly from, DateOnly to,
         CancellationToken ct = default);
 
+    Task<IReadOnlyList<ActivityItemResponse>> GetRecentActivityAsync(
+        int tenantId, int limit,
+        CancellationToken ct = default);
+
     Task<IReadOnlyList<ChartDataPoint>> GetEncountersTrendAsync(
         int tenantId, int days,
         CancellationToken ct = default);

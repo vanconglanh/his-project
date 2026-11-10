@@ -132,6 +132,21 @@ export async function getHba1cDistribution(): Promise<ChartResponse> {
   return data.data;
 }
 
+export interface ActivityApiItem {
+  id: string;
+  type: string;
+  description: string;
+  actor: string;
+  created_at: string;
+}
+
+export async function getRecentActivity(limit = 12): Promise<ActivityApiItem[]> {
+  const { data } = await apiClient.get<{ data: ActivityApiItem[] }>("/dashboard/recent-activity", {
+    params: { limit },
+  });
+  return data.data;
+}
+
 export async function getDashboardAlerts(severity?: string): Promise<AlertItem[]> {
   const { data } = await apiClient.get<{ data: AlertItem[] }>("/dashboard/alerts", {
     params: severity ? { severity } : {},

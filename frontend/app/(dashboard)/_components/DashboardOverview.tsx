@@ -37,7 +37,7 @@ import { EncountersTrendChart } from "@/components/domain/charts/EncountersTrend
 import { HorizontalBarChart } from "@/components/domain/charts/HorizontalBarChart";
 import { Hba1cDistributionChart } from "@/components/domain/charts/Hba1cDistributionChart";
 import { ComplicationsRateChart } from "@/components/domain/charts/ComplicationsRateChart";
-import { RecentActivityTimeline } from "@/components/domain/RecentActivityTimeline";
+import { RecentActivityTimeline, type ActivityItem } from "@/components/domain/RecentActivityTimeline";
 import {
   useKpiSummary,
   useRevenueTrend,
@@ -46,6 +46,7 @@ import {
   useTopDrugs,
   useHba1cDistribution,
   useDashboardAlerts,
+  useRecentActivity,
 } from "@/lib/hooks/use-dashboard";
 import { useDiabetesCohort } from "@/lib/hooks/use-reports";
 import { usePermissions } from "@/lib/hooks/use-permissions";
@@ -154,6 +155,7 @@ export function DashboardOverview() {
   const { data: topDrugs, isLoading: drugLoading, isError: drugError } = useTopDrugs(period);
   const { data: hba1c, isLoading: hba1cLoading, isError: hba1cError } = useHba1cDistribution();
   const { data: alerts } = useDashboardAlerts();
+  const { data: recentActivity } = useRecentActivity(12);
   const { data: cohort } = useDiabetesCohort();
 
   const handleRefresh = useCallback(async () => {
@@ -396,7 +398,17 @@ export function DashboardOverview() {
           <CardTitle className="text-sm font-semibold">{t("recentActivity")}</CardTitle>
         </CardHeader>
         <CardContent>
-          <RecentActivityTimeline />
+          <RecentActivityTimeline
+            items={recentActivity?.map(
+              (a): ActivityItem => ({
+                id: a.id,
+                type: a.type as ActivityItem["type"],
+                description: a.description,
+                actor: a.actor,
+                created_at: a.created_at,
+              })
+            )}
+          />
         </CardContent>
       </Card>
     </div>

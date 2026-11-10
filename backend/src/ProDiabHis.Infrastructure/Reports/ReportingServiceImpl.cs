@@ -20,6 +20,22 @@ public class ReportingServiceImpl : IReportingService
         _cache = cache;
     }
 
+    // --- Nhan dien xet nghiem HbA1c (chung cho moi query) ---
+    // Du lieu import tu SUNS dung nhieu ma: HBA1C, HBA1C_(NGSP), HBA1C_(IFCC), HBA1C/MÁU,
+    // ĐỊNH_LƯỢNG_HBA1C... -> khong the loc bang danh sach ma cung. Nhan dien theo A1C trong
+    // ma HOAC ten, cong ma LOINC 4548-4.
+    private const string Hba1cMatch =
+        "(UPPER(r.test_code) LIKE '%A1C%' OR UPPER(r.test_name) LIKE '%A1C%' OR r.test_code = '4548-4')";
+    // Gia tri so nam o cot `value` (fallback result_value) duoi dang CHUOI; value_numeric
+    // thuong NULL voi du lieu SUNS. Loc khoang 3..20 de LAY RIENG don vi % (NGSP) va loai
+    // cac dong IFCC mmol/mol (gia tri >20) lan gia tri rac.
+    private const string Hba1cValue =
+        "CAST(NULLIF(COALESCE(r.value, r.result_value), '') AS DECIMAL(6,2))";
+    private const string Hba1cValidPct = Hba1cValue + " BETWEEN 3 AND 20";
+    // Dung trong SELECT sau GROUP BY patient_id: 1 BN co the co nhieu dong (IFCC+NGSP) cung
+    // performed_at -> lay trung binh cac gia tri % hop le.
+    private const string Hba1cValueAgg = "AVG(" + Hba1cValue + ")";
+
     public async Task<RevenueReportResponse> GetRevenueReportAsync(
         int tenantId, string period, DateOnly from, DateOnly to, Guid? clinicId,
         CancellationToken ct = default)
@@ -164,36 +180,63 @@ public class ReportingServiceImpl : IReportingService
     {
         using var conn = _db.CreateConnection();
 
-        // diab_his_lab_results: cot test_code, patient_id, value_numeric, performed_at
-        var avgSql = @"
-            SELECT COUNT(DISTINCT r.patient_id) AS total,
-                   AVG(r.value_numeric)         AS avg_hba1c
-            FROM diab_his_lab_results r
-            WHERE r.tenant_id = @tenantId
-              AND r.test_code IN ('HBA1C','HbA1c','4548-4')
-              AND r.deleted_at IS NULL
-              AND DATE(r.performed_at) BETWEEN @from AND @to";
+        // Phan bo THAT theo HbA1c moi nhat moi BN (den @to) — dung chung nhan dien HbA1c + gia tri %
+        // da chuan hoa, de khop voi card "HbA1c kiem soat tot" (cohort detailed) va kpi-summary.
+        var distSql = $@"
+            WITH latest AS (
+                SELECT r.patient_id, MAX(r.performed_at) AS last_dt
+                FROM diab_his_lab_results r
+                WHERE r.tenant_id = @tenantId AND r.deleted_at IS NULL
+                  AND {Hba1cMatch} AND {Hba1cValidPct}
+                  AND r.performed_at <= @to
+                GROUP BY r.patient_id
+            ),
+            per_patient AS (
+                SELECT r.patient_id, {Hba1cValueAgg} AS hba1c
+                FROM diab_his_lab_results r
+                JOIN latest l ON l.patient_id = r.patient_id AND l.last_dt = r.performed_at
+                WHERE r.tenant_id = @tenantId AND r.deleted_at IS NULL
+                  AND {Hba1cMatch} AND {Hba1cValidPct}
+                GROUP BY r.patient_id
+            )
+            SELECT
+                SUM(CASE WHEN hba1c <  6               THEN 1 ELSE 0 END) AS b_lt6,
+                SUM(CASE WHEN hba1c >= 6 AND hba1c < 7 THEN 1 ELSE 0 END) AS b_67,
+                SUM(CASE WHEN hba1c >= 7 AND hba1c < 8 THEN 1 ELSE 0 END) AS b_78,
+                SUM(CASE WHEN hba1c >= 8 AND hba1c < 9 THEN 1 ELSE 0 END) AS b_89,
+                SUM(CASE WHEN hba1c >= 9              THEN 1 ELSE 0 END) AS b_ge9,
+                COUNT(*)                                                 AS total,
+                AVG(hba1c)                                               AS avg_hba1c
+            FROM per_patient";
 
-        var agg = await conn.QueryFirstOrDefaultAsync<dynamic>(avgSql, new
+        var r = await conn.QueryFirstOrDefaultAsync<dynamic>(distSql, new
         {
             tenantId = tenantId,
-            from = from.ToDateTime(TimeOnly.MinValue),
             to = to.ToDateTime(TimeOnly.MaxValue)
         });
 
-        int total = (int)(agg?.total ?? 0);
-        decimal avgHba1c = (decimal)(agg?.avg_hba1c ?? 0m);
+        int lt6 = (int)(r?.b_lt6 ?? 0L), b67 = (int)(r?.b_67 ?? 0L), b78 = (int)(r?.b_78 ?? 0L),
+            b89 = (int)(r?.b_89 ?? 0L), ge9 = (int)(r?.b_ge9 ?? 0L);
+        int total = (int)(r?.total ?? 0L);
+        decimal avgHba1c = r?.avg_hba1c is null ? 0m : Math.Round((decimal)r.avg_hba1c, 2);
 
-        // Buckets: <6, 6-7, 7-8, 8-9, >=9
-        var buckets = DiabetesCohortCalculator.BuildBuckets(avgHba1c, total);
-        var pctControlled = total > 0 ? buckets.Where(b => b.Label is "<6" or "6-7").Sum(b => b.Percentage) : 0m;
+        decimal Pct(int n) => total > 0 ? Math.Round((decimal)n / total * 100, 1) : 0m;
+        var buckets = new List<HbA1cBucket>
+        {
+            new("<6", lt6, Pct(lt6)),
+            new("6-7", b67, Pct(b67)),
+            new("7-8", b78, Pct(b78)),
+            new("8-9", b89, Pct(b89)),
+            new(">=9", ge9, Pct(ge9)),
+        };
+        var pctControlled = Pct(lt6) + Pct(b67);
 
         return new DiabetesCohortResponse(
             $"{from:yyyy-MM}",
             total,
             avgHba1c,
             pctControlled,
-            100m - pctControlled,
+            total > 0 ? Math.Round(100m - pctControlled, 1) : 0m,
             buckets);
     }
 
@@ -211,7 +254,8 @@ public class ReportingServiceImpl : IReportingService
             "T1"  => "AND d.icd10_code LIKE 'E10%'",
             "T2"  => "AND d.icd10_code LIKE 'E11%'",
             "GDM" => "AND d.icd10_code LIKE 'O24%'",
-            _     => "AND (d.icd10_code LIKE 'E10%' OR d.icd10_code LIKE 'E11%' OR d.icd10_code LIKE 'O24%')"
+            // Mo rong: dai thao duong gom E10-E14 (ke ca E12/E13/E14 "DM khac/khong dac hieu") + GDM O24.
+            _     => "AND (d.icd10_code REGEXP '^E1[0-4]' OR d.icd10_code LIKE 'O24%')"
         };
 
         var byTypeSql = $@"
@@ -235,23 +279,24 @@ public class ReportingServiceImpl : IReportingService
 
         // ---- 2) Phan bo HbA1c (latest per patient) ----
         // Lay HbA1c moi nhat cua moi BN tinh den asOf, bucket theo nguong lam sang.
-        const string hba1cSql = @"
+        var hba1cSql = $@"
             WITH latest AS (
                 SELECT r.patient_id, MAX(r.performed_at) AS last_dt
                 FROM diab_his_lab_results r
                 WHERE r.tenant_id = @tid
-                  AND r.test_code IN ('HBA1C','HbA1c','4548-4')
+                  AND {Hba1cMatch} AND {Hba1cValidPct}
                   AND r.deleted_at IS NULL
                   AND r.performed_at <= @asOf
                 GROUP BY r.patient_id
             ),
             per_patient AS (
-                SELECT r.patient_id, r.value_numeric AS hba1c
+                SELECT r.patient_id, {Hba1cValueAgg} AS hba1c
                 FROM diab_his_lab_results r
                 JOIN latest l ON l.patient_id = r.patient_id AND l.last_dt = r.performed_at
                 WHERE r.tenant_id = @tid
-                  AND r.test_code IN ('HBA1C','HbA1c','4548-4')
+                  AND {Hba1cMatch} AND {Hba1cValidPct}
                   AND r.deleted_at IS NULL
+                GROUP BY r.patient_id
             )
             SELECT
                 SUM(CASE WHEN hba1c <  7                THEN 1 ELSE 0 END) AS lt_7,
@@ -502,19 +547,23 @@ public class ReportingServiceImpl : IReportingService
               AND status NOT IN ('DONE','COMPLETED','CANCELLED','CONTACTED')", p);
 
         // ---- HbA1c dat muc tieu (<7) tren BN co ket qua moi nhat tinh den @to ----
-        var hba1c = await conn.QueryFirstOrDefaultAsync<(long Controlled, long Total)>(@"
+        var hba1c = await conn.QueryFirstOrDefaultAsync<(long Controlled, long Total)>($@"
             WITH latest AS (
               SELECT r.patient_id, MAX(r.performed_at) AS last_dt
               FROM diab_his_lab_results r
-              WHERE r.tenant_id=@tid AND r.test_code IN ('HBA1C','HbA1c','4548-4')
+              WHERE r.tenant_id=@tid AND {Hba1cMatch} AND {Hba1cValidPct}
                 AND r.deleted_at IS NULL AND r.performed_at <= @to
+              GROUP BY r.patient_id),
+            per_patient AS (
+              SELECT r.patient_id, {Hba1cValueAgg} AS hba1c
+              FROM diab_his_lab_results r
+              JOIN latest l ON l.patient_id=r.patient_id AND l.last_dt=r.performed_at
+              WHERE r.tenant_id=@tid AND {Hba1cMatch} AND {Hba1cValidPct} AND r.deleted_at IS NULL
               GROUP BY r.patient_id)
             SELECT
-              SUM(CASE WHEN r.value_numeric < 7 THEN 1 ELSE 0 END) AS controlled,
+              SUM(CASE WHEN hba1c < 7 THEN 1 ELSE 0 END) AS controlled,
               COUNT(*) AS total
-            FROM diab_his_lab_results r
-            JOIN latest l ON l.patient_id=r.patient_id AND l.last_dt=r.performed_at
-            WHERE r.tenant_id=@tid AND r.test_code IN ('HBA1C','HbA1c','4548-4') AND r.deleted_at IS NULL", p);
+            FROM per_patient", p);
         var hbaControlledPct = hba1c.Total > 0 ? Math.Round((decimal)hba1c.Controlled / hba1c.Total * 100, 1) : 0m;
 
         // ---- BN nguy co cao ----
@@ -548,6 +597,62 @@ public class ReportingServiceImpl : IReportingService
             hbaControlledPct,
             (int)highRisk,
             (int)bhytPending);
+    }
+
+    public async Task<IReadOnlyList<ActivityItemResponse>> GetRecentActivityAsync(
+        int tenantId, int limit, CancellationToken ct = default)
+    {
+        using var conn = _db.CreateConnection();
+        if (limit <= 0) limit = 12;
+
+        // Gom hoat dong tu nhieu nguon (moi nguon lay @limit ban ghi moi nhat) roi tron + cat @limit.
+        var sql = @"
+            SELECT * FROM (
+              (SELECT CAST(e.id AS CHAR) AS id, 'ENCOUNTER_OPENED' AS type,
+                      CONCAT('Lượt khám', COALESCE(CONCAT(': ', p.full_name), '')) AS description,
+                      COALESCE(u.full_name, 'Hệ thống') AS actor,
+                      COALESCE(e.started_at, e.created_at) AS created_at
+               FROM diab_his_enc_encounters e
+               LEFT JOIN diab_his_pat_patients p ON p.id = e.patient_id
+               LEFT JOIN diab_his_sec_users u ON u.id = e.doctor_id
+               WHERE e.tenant_id=@tid AND e.deleted_at IS NULL AND e.status<>'CANCELLED'
+               ORDER BY created_at DESC LIMIT @limit)
+              UNION ALL
+              (SELECT CAST(pay.id AS CHAR), 'PAYMENT_RECEIVED',
+                      CONCAT('Thu tiền: ', FORMAT(pay.amount,0), ' đ'), 'Thu ngân',
+                      COALESCE(pay.paid_at, pay.created_at)
+               FROM diab_his_bil_payments pay
+               WHERE pay.tenant_id=@tid
+               ORDER BY COALESCE(pay.paid_at, pay.created_at) DESC LIMIT @limit)
+              UNION ALL
+              (SELECT CAST(pr.id AS CHAR), 'PRESCRIPTION_ISSUED',
+                      CONCAT('Kê đơn thuốc', COALESCE(CONCAT(': ', p2.full_name), '')), 'Bác sĩ', pr.created_at
+               FROM diab_his_pha_prescriptions pr
+               LEFT JOIN diab_his_pat_patients p2 ON p2.id = pr.patient_id
+               WHERE pr.tenant_id=@tid AND pr.deleted_at IS NULL
+               ORDER BY pr.created_at DESC LIMIT @limit)
+              UNION ALL
+              (SELECT CAST(p3.id AS CHAR), 'PATIENT_REGISTERED',
+                      CONCAT('Tiếp nhận bệnh nhân mới: ', p3.full_name), 'Lễ tân', p3.created_at
+               FROM diab_his_pat_patients p3
+               WHERE p3.tenant_id=@tid AND p3.deleted_at IS NULL
+               ORDER BY p3.created_at DESC LIMIT @limit)
+              UNION ALL
+              (SELECT CAST(lr.id AS CHAR), 'LAB_RESULT_READY',
+                      CONCAT('Có kết quả: ', COALESCE(lr.test_name,'xét nghiệm')), 'Xét nghiệm', lr.performed_at
+               FROM diab_his_lab_results lr
+               WHERE lr.tenant_id=@tid AND lr.deleted_at IS NULL AND lr.performed_at IS NOT NULL
+               ORDER BY lr.performed_at DESC LIMIT @limit)
+            ) t
+            ORDER BY created_at DESC
+            LIMIT @limit";
+
+        var rows = await conn.QueryAsync<(string Id, string Type, string Description, string Actor, DateTime CreatedAt)>(
+            sql, new { tid = tenantId, limit });
+
+        return rows.Select(r => new ActivityItemResponse(
+            r.Id, r.Type, r.Description, r.Actor,
+            new DateTimeOffset(DateTime.SpecifyKind(r.CreatedAt, DateTimeKind.Utc)))).ToList();
     }
 
     public async Task<IReadOnlyList<ChartDataPoint>> GetEncountersTrendAsync(
