@@ -417,12 +417,15 @@ def step4_appointments(conn, dry) -> dict:
             if not ngay:
                 stats["appt_skipped_no_date"] += 1
                 continue
-            # Parse date
+            # Parse date — SUNS lưu giờ Việt Nam (UTC+7); cần convert sang UTC cho HIS
+            # BUG đã vá bằng migration 9245: lần chạy đầu (2026-10) không convert → đã sửa hàng loạt.
+            # Nếu chạy lại script này cho lượt mới, appt_dt phải trừ 7h (gio VN → UTC).
+            from datetime import timedelta as _td
             try:
-                appt_dt = datetime.strptime(f"{ngay} {gio}", "%d/%m/%Y %H:%M")
+                appt_dt = datetime.strptime(f"{ngay} {gio}", "%d/%m/%Y %H:%M") - _td(hours=7)
             except Exception:
                 try:
-                    appt_dt = datetime.strptime(ngay, "%d/%m/%Y")
+                    appt_dt = datetime.strptime(ngay, "%d/%m/%Y") - _td(hours=7)
                 except Exception:
                     stats["appt_skipped_no_date"] += 1
                     continue

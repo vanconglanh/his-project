@@ -365,3 +365,12 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
   - `diab_his_pha_prescriptions.created_at`: tru 7 gio (PRESCRIPTION_DATE gio VN tu cli_medications SUNS).
   - Idempotent qua bang log `diab_his_leg_tz_fix_log` (PRIMARY KEY fix_key). Cac cot lab_results/vital_signs/files KHONG sua (da la UTC trong SUNS).
   - Ket qua ap: enc=6 finished_at rows, billing=690, prescriptions=200.
+
+## Fix leech mui gio UTC+7 cho lich hen LEG (9245) - 2026-11-13
+
+- `9245_fix_leg_appointments_tz_utc.sql`: sua lech mui gio UTC+7 cho `diab_his_sch_appointments.appointment_at` cac lich hen tu HenTaiKham legacy SUNS.
+  - Nguyen nhan: fix_visit_completeness_20261017.py step 4 dung strptime() giu nguyen gio VN (12:00, 10:00, 09:00...) khi INSERT → HIS luu nhu UTC → frontend hien sai +7h (12:00 VN → hien 19:00 VN).
+  - Fix: tru 7 gio cho tat ca WHERE note LIKE '%HenTaiKham legacy%' AND deleted_at IS NULL.
+  - Ket qua ap: 91 rows updated.
+  - Idempotent qua bang log `diab_his_mig_log` (fix_key='9245_appointments_tz').
+  - Dong thoi sua fix_visit_completeness_20261017.py de future run da convert VN->UTC.
