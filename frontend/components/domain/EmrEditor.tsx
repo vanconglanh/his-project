@@ -58,6 +58,13 @@ export function EmrEditor({
   const saveDraft = useSaveEmrDraft(encounterId);
   const lastSavedRef = useRef<Date | null>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // BUG-01/BUG-02 (mat du lieu benh an): onUpdate cua useEditor duoc tao 1 LAN luc
+  // mount nen setTimeout auto-save bat duoc `triggerAutoSave` STALE (capture
+  // structuredValues = {} luc moi mount, truoc khi emr data ve). 30s sau auto-save
+  // ghi structured_values = {} -> mutation invalidate -> useEmr refetch tra {} ->
+  // EmrTabPanel reset structuredValues ve {} -> mat sach du lieu da nhap; nut "Luu
+  // nhap" sau do gui tiep {}. Fix: goi auto-save qua REF luon tro ham MOI NHAT.
+  const triggerAutoSaveRef = useRef<() => void>(() => {});
 
   const editor = useEditor({
     extensions: [
@@ -85,7 +92,7 @@ export function EmrEditor({
       if (isSigned) return;
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = setTimeout(() => {
-        triggerAutoSave();
+        triggerAutoSaveRef.current();
       }, 30_000);
     },
   });
@@ -126,6 +133,13 @@ export function EmrEditor({
       }
     );
   }, [editor, isSigned, saveDraft, templateId, structuredValues, onSaved]);
+
+  // Luon cap nhat ref tro phien ban triggerAutoSave moi nhat (bat duoc
+  // structuredValues/templateId/editor hien tai) de timer auto-save khong dung
+  // ban stale -> khong con ghi de structured_values = {} (BUG-01/BUG-02).
+  useEffect(() => {
+    triggerAutoSaveRef.current = triggerAutoSave;
+  }, [triggerAutoSave]);
 
   // BM-65: Trước đây gọi triggerAutoSave() + mutateAsync() đồng thời → double submit
   // → request đầu tạo record, request sau conflict → báo "thất bại" dù đã lưu được.

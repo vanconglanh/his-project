@@ -42,11 +42,18 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
 
   // Nạp lại giá trị đã lưu (structured_values) khi mở tab / dữ liệu EMR về,
   // miễn là bác sĩ chưa tự chọn mẫu khác trong phiên hiện tại.
+  // BUG-01/BUG-02: CHỈ hydrate MỘT LẦN cho mỗi encounter (khi dữ liệu EMR lần đầu
+  // về), KHÔNG hydrate lại trên mọi thay đổi của emr. Nếu hydrate lại mỗi lần
+  // useEmr refetch (sau khi lưu, hoặc refocus cửa sổ) thì các giá trị bác sĩ đang
+  // nhập dở (chưa lưu) sẽ bị ghi đè bằng dữ liệu server -> mất dữ liệu.
+  const hydratedEncounterRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!pickedTemplateThisSession) {
-      setStructuredValues(emr?.structured_values ?? {});
-    }
-  }, [emr?.structured_values, pickedTemplateThisSession]);
+    if (pickedTemplateThisSession) return;
+    if (emr === undefined) return; // chưa có dữ liệu EMR
+    if (hydratedEncounterRef.current === encounterId) return; // đã hydrate encounter này
+    setStructuredValues(emr?.structured_values ?? {});
+    hydratedEncounterRef.current = encounterId;
+  }, [emr, encounterId, pickedTemplateThisSession]);
 
   const handleTemplateSelect = useCallback((template: EmrTemplateResponse) => {
     setTemplateContent(template.content_json);
