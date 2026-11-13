@@ -356,3 +356,12 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Chinh group mau Beo phi SUNS (9243) - 2026-11-13
 
 - `9243_emr_suns_beophi_regroup.sql`: gom mau "Benh an Beo phi - Chuyen hoa (SUNS)" (9240) tu 13 -> 8 group (gop 5 nhom benh ly vao 1 card "Tien su benh ly"), bo nhan trung tieu de, de layout card/accordion dep hon. UPDATE structured_json, KHONG doi key field. (Doi so tu 9241 -> 9243 de tranh trung voi migration phan quyen 9241/9242 cua coordinator.) Idempotent.
+
+## Fix leech mui gio UTC+7 cho ban ghi LEG (9244) - 2026-11-13
+
+- `9244_fix_leg_timezone_utc.sql`: sua lech mui gio UTC+7 cho tat ca ban ghi LEG (lay tu SUNS VN gio ghi nguyen vao DB UTC).
+  - `diab_his_enc_encounters.started_at` + `finished_at`: tru 7 gio (ADMISSION_DATE/DISCHARGE_DATE la gio VN).
+  - `diab_his_bil_billing.finalized_at` + `created_at`: tru 7 gio (copy tu ADMISSION_DATE gio VN qua 9236).
+  - `diab_his_pha_prescriptions.created_at`: tru 7 gio (PRESCRIPTION_DATE gio VN tu cli_medications SUNS).
+  - Idempotent qua bang log `diab_his_leg_tz_fix_log` (PRIMARY KEY fix_key). Cac cot lab_results/vital_signs/files KHONG sua (da la UTC trong SUNS).
+  - Ket qua ap: enc=6 finished_at rows, billing=690, prescriptions=200.

@@ -88,6 +88,25 @@ def fmt_ts(v) -> str | None:
     return str(v)
 
 
+def fmt_ts_vn(v) -> str | None:
+    """Convert giờ Việt Nam (UTC+7) sang UTC bằng cách trừ 7 giờ.
+    Dùng cho các cột nghiệp vụ từ SUNS: ADMISSION_DATE, PRESCRIPTION_DATE, DISCHARGE_DATE, v.v.
+    KHÔNG dùng cho CREATED_AT (đã là UTC trong SUNS).
+    """
+    if v is None:
+        return None
+    from datetime import timedelta
+    if isinstance(v, datetime):
+        return (v - timedelta(hours=7)).strftime("%Y-%m-%d %H:%M:%S")
+    # Nếu là string, parse rồi trừ
+    try:
+        from datetime import datetime as _dt
+        dt = _dt.strptime(str(v)[:19], "%Y-%m-%d %H:%M:%S")
+        return (dt - timedelta(hours=7)).strftime("%Y-%m-%d %H:%M:%S")
+    except Exception:
+        return str(v)
+
+
 def fmt_date(v) -> str | None:
     if v is None:
         return None
@@ -412,9 +431,9 @@ def migrate_encounters(src, dst, dry, pat_map) -> dict:
                     row.get("CHIEF_COMPLAINT"),
                     primary_icd10,
                     enc_no,
-                    fmt_ts(row.get("ADMISSION_DATE")),
-                    fmt_ts(row.get("DISCHARGE_DATE")),
-                    fmt_ts(row.get("CREATED_AT")),
+                    fmt_ts_vn(row.get("ADMISSION_DATE")),   # giờ VN → UTC
+                    fmt_ts_vn(row.get("DISCHARGE_DATE")),   # giờ VN → UTC
+                    fmt_ts(row.get("CREATED_AT")),           # đã là UTC trong SUNS
                     fmt_ts(row.get("CREATED_AT")),
                 ))
             inserted += 1
@@ -1002,8 +1021,8 @@ def migrate_medications(src, dst, dry, enc_map, pat_map, drug_map=None):
                     VALUES (%s,%s,%s,%s,NULL,'DISPENSED',%s,%s)
                 """, (
                     rx_uuid, MIGRATION_TENANT_ID, new_enc, new_pat,
-                    fmt_ts(first.get("PRESCRIPTION_DATE")) or fmt_ts(first.get("CREATED_AT")),
-                    fmt_ts(first.get("CREATED_AT")),
+                    fmt_ts_vn(first.get("PRESCRIPTION_DATE")) or fmt_ts(first.get("CREATED_AT")),  # PRESCRIPTION_DATE giờ VN → UTC
+                    fmt_ts(first.get("CREATED_AT")),  # CREATED_AT đã là UTC
                 ))
             inserted_rx += 1
 
