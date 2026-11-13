@@ -6,6 +6,16 @@ import { EmrEditor } from "@/components/domain/EmrEditor";
 import { EmrTemplateSelector } from "@/components/domain/EmrTemplateSelector";
 import { DynamicFormRenderer, validateRequiredFields } from "@/components/emr/DynamicFormRenderer";
 import { HisStatusBadge } from "@/components/ui/status-badge";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { useEmr } from "@/lib/hooks/use-emr";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import type { EmrFormSchema, EmrTemplateResponse } from "@/lib/api/types";
@@ -55,7 +65,11 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
     hydratedEncounterRef.current = encounterId;
   }, [emr, encounterId, pickedTemplateThisSession]);
 
-  const handleTemplateSelect = useCallback((template: EmrTemplateResponse) => {
+  // UX-01: khi đổi mẫu mà form hiện tại ĐÃ CÓ dữ liệu -> hỏi xác nhận trước khi
+  // thay (tránh âm thầm mất/ẩn dữ liệu đã nhập của mẫu hiện tại).
+  const [pendingTemplate, setPendingTemplate] = useState<EmrTemplateResponse | null>(null);
+
+  const applyTemplate = useCallback((template: EmrTemplateResponse) => {
     setTemplateContent(template.content_json);
     setSelectedTemplateId(template.id);
     setSelectedTemplateSchema(template.structured_json ?? null);
@@ -63,6 +77,17 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
     setStructuredValues({});
     setShowRequiredErrors(false); // reset lỗi khi chọn mẫu mới
   }, []);
+
+  const handleTemplateSelect = useCallback((template: EmrTemplateResponse) => {
+    const hasData = Object.values(structuredValues).some((v) =>
+      Array.isArray(v) ? v.length > 0 : v !== undefined && v !== null && v !== "" && v !== false
+    );
+    if (hasData) {
+      setPendingTemplate(template); // mở hộp thoại xác nhận
+    } else {
+      applyTemplate(template);
+    }
+  }, [structuredValues, applyTemplate]);
 
   const handleFieldChange = useCallback((key: string, value: unknown) => {
     setStructuredValues((prev) => ({ ...prev, [key]: value }));
@@ -153,6 +178,31 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         templateId={selectedTemplateId}
         structuredValues={activeSchema ? structuredValues : undefined}
       />
+
+      {/* UX-01: xác nhận trước khi đổi mẫu khi form đã có dữ liệu */}
+      <AlertDialog open={!!pendingTemplate} onOpenChange={(open) => { if (!open) setPendingTemplate(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Đổi mẫu bệnh án?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Đổi mẫu sẽ ẩn toàn bộ dữ liệu đã nhập của mẫu hiện tại khỏi biểu mẫu
+              (dữ liệu chỉ thực sự mất khi bạn lưu lại). Bạn có chắc muốn đổi sang
+              {pendingTemplate ? ` “${pendingTemplate.name}”` : " mẫu khác"}?
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Huỷ</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                if (pendingTemplate) applyTemplate(pendingTemplate);
+                setPendingTemplate(null);
+              }}
+            >
+              Đổi mẫu
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

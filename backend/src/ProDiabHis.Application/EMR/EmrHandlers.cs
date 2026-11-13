@@ -412,6 +412,28 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             }
         }
 
+        // Form co cau truc: gia tri = working copy; schema = snapshot cua version moi nhat, fallback template hien tai.
+        string? structuredValues = string.IsNullOrWhiteSpace(emr.StructuredValuesJson) ? null : emr.StructuredValuesJson;
+        string? structuredSchema = null;
+        if (structuredValues is not null)
+        {
+            var emrIdStr = emr.Id.ToString();
+            structuredSchema = await _db.EmrVersions
+                .Where(v => v.EmrId == emrIdStr && v.SchemaSnapshotJson != null)
+                .OrderByDescending(v => v.Version)
+                .Select(v => v.SchemaSnapshotJson)
+                .FirstOrDefaultAsync(ct);
+            if (string.IsNullOrWhiteSpace(structuredSchema)
+                && !string.IsNullOrEmpty(emr.TemplateId) && Guid.TryParse(emr.TemplateId, out var tplGuid))
+            {
+                structuredSchema = await _db.EmrTemplates
+                    .Where(t => t.Id == tplGuid)
+                    .Select(t => t.StructuredJson)
+                    .FirstOrDefaultAsync(ct);
+            }
+            if (string.IsNullOrWhiteSpace(structuredSchema)) { structuredSchema = null; structuredValues = null; }
+        }
+
         var ctx = new EmrPdfContext(
             cmd.EncounterId,
             patientName ?? "",
@@ -431,7 +453,9 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             ReasonForVisit: encounter?.ReasonForVisit,
             PrimaryDiagnosis: primaryDx,
             SecondaryDiagnoses: secondaryDx,
-            Vitals: vitals);
+            Vitals: vitals,
+            StructuredValuesJson: structuredValues,
+            StructuredSchemaJson: structuredSchema);
 
         var pdfBytes = await _exporter.ExportAsync(ctx, ct);
         return Result<byte[]>.Success(pdfBytes);

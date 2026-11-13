@@ -22,6 +22,8 @@ public class QuestPdfEmrExporter : IEmrPdfExporter
     {
         var letterhead = context.Letterhead ?? new LetterheadDto("Pro-Diab HIS", null, null, null, null, null, null, null);
 
+        var structuredGroups = BuildStructuredGroups(context.StructuredSchemaJson, context.StructuredValuesJson);
+
         var doc = Document.Create(container =>
         {
             container.Page(page =>
@@ -74,8 +76,29 @@ public class QuestPdfEmrExporter : IEmrPdfExporter
                             });
                     }
 
-                    // V. Noi dung kham / xu tri (tu content_html cua EMR)
-                    col.Item().PaddingTop(8).Element(c => SectionHeader(c, "V. Nội dung khám — Xử trí"));
+                    // V. Noi dung benh an (form co cau truc) - chi hien khi co gia tri
+                    if (structuredGroups.Count > 0)
+                    {
+                        col.Item().PaddingTop(8).Element(c => SectionHeader(c, "V. Nội dung bệnh án"));
+                        foreach (var g in structuredGroups)
+                        {
+                            if (!string.IsNullOrWhiteSpace(g.Title))
+                                col.Item().PaddingTop(5).Text(g.Title).Bold().FontSize(9.5f);
+                            foreach (var (label, value) in g.Lines)
+                            {
+                                col.Item().PaddingTop(2).PaddingLeft(g.Title is null ? 0 : 6).Text(t =>
+                                {
+                                    if (!string.IsNullOrWhiteSpace(label))
+                                        t.Span(label + ": ").SemiBold().FontSize(9.5f);
+                                    t.Span(value).FontSize(9.5f);
+                                });
+                            }
+                        }
+                    }
+
+                    // V/VI. Noi dung kham / xu tri (tu content_html cua EMR)
+                    col.Item().PaddingTop(8).Element(c => SectionHeader(c,
+                        structuredGroups.Count > 0 ? "VI. Nội dung khám — Xử trí" : "V. Nội dung khám — Xử trí"));
                     var plainText = StripHtml(context.ContentHtml);
                     col.Item().PaddingTop(2).Text(plainText).FontSize(9.5f);
 
@@ -111,6 +134,90 @@ public class QuestPdfEmrExporter : IEmrPdfExporter
 
         var bytes = doc.GeneratePdf();
         return Task.FromResult(bytes);
+    }
+
+    private sealed record StructuredGroup(string? Title, List<(string Label, string Value)> Lines);
+
+    /// <summary>
+    /// Gom field theo group (giu thu tu xuat hien trong schema), chi giu field co gia tri.
+    /// JSON hong / sai dinh dang -> tra danh sach rong (bo qua section, khong throw).
+    /// </summary>
+    private static List<StructuredGroup> BuildStructuredGroups(string? schemaJson, string? valuesJson)
+    {
+        var result = new List<StructuredGroup>();
+        if (string.IsNullOrWhiteSpace(schemaJson) || string.IsNullOrWhiteSpace(valuesJson)) return result;
+        try
+        {
+            using var schemaDoc = System.Text.Json.JsonDocument.Parse(schemaJson);
+            using var valuesDoc = System.Text.Json.JsonDocument.Parse(valuesJson);
+            if (schemaDoc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Array
+                || valuesDoc.RootElement.ValueKind != System.Text.Json.JsonValueKind.Object) return result;
+
+            var byGroup = new Dictionary<string, StructuredGroup>();
+            StructuredGroup? ungrouped = null;
+            var order = new List<StructuredGroup>();
+
+            foreach (var f in schemaDoc.RootElement.EnumerateArray())
+            {
+                if (f.ValueKind != System.Text.Json.JsonValueKind.Object) continue;
+                var key = GetStr(f, "key");
+                if (string.IsNullOrEmpty(key) || !valuesDoc.RootElement.TryGetProperty(key, out var val)) continue;
+
+                var text = FormatValue(val, GetStr(f, "type"));
+                if (string.IsNullOrWhiteSpace(text)) continue;
+                var unit = GetStr(f, "unit");
+                if (!string.IsNullOrWhiteSpace(unit) && val.ValueKind != System.Text.Json.JsonValueKind.True) text += " " + unit;
+
+                var label = GetStr(f, "label") ?? "";
+                // checkbox true: in nhan (neu co) -> "nhan: Co"; khong nhan thi chi in "Co"
+                var groupName = GetStr(f, "group");
+                StructuredGroup g;
+                if (string.IsNullOrWhiteSpace(groupName))
+                {
+                    g = ungrouped ??= new StructuredGroup(null, new());
+                    if (!order.Contains(g)) order.Add(g);
+                }
+                else if (!byGroup.TryGetValue(groupName, out g!))
+                {
+                    g = new StructuredGroup(groupName, new());
+                    byGroup[groupName] = g;
+                    order.Add(g);
+                }
+                g.Lines.Add((label, text));
+            }
+            result.AddRange(order.Where(g => g.Lines.Count > 0));
+        }
+        catch (Exception)
+        {
+            result.Clear();
+        }
+        return result;
+    }
+
+    private static string? GetStr(System.Text.Json.JsonElement obj, string name) =>
+        obj.TryGetProperty(name, out var p) && p.ValueKind == System.Text.Json.JsonValueKind.String ? p.GetString() : null;
+
+    private static string FormatValue(System.Text.Json.JsonElement v, string? type)
+    {
+        switch (v.ValueKind)
+        {
+            case System.Text.Json.JsonValueKind.String:
+                var s = v.GetString() ?? "";
+                if (type == "date" && DateTime.TryParse(s, System.Globalization.CultureInfo.InvariantCulture,
+                        System.Globalization.DateTimeStyles.RoundtripKind, out var d))
+                    return d.ToString("dd/MM/yyyy");
+                return s.Trim();
+            case System.Text.Json.JsonValueKind.Number:
+                return v.GetRawText();
+            case System.Text.Json.JsonValueKind.True:
+                return "Có";
+            case System.Text.Json.JsonValueKind.Array:
+                return string.Join(", ", v.EnumerateArray()
+                    .Select(x => x.ValueKind == System.Text.Json.JsonValueKind.String ? x.GetString() ?? "" : x.GetRawText())
+                    .Where(x => !string.IsNullOrWhiteSpace(x)));
+            default: // null, false, object
+                return "";
+        }
     }
 
     private static void SectionHeader(IContainer container, string text) =>

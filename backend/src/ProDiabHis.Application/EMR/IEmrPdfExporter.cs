@@ -41,4 +41,6 @@ public record EmrPdfContext(
     EmrDiagnosisLine? PrimaryDiagnosis = null,
     IReadOnlyList<EmrDiagnosisLine>? SecondaryDiagnoses = null,
     EmrVitalsDto? Vitals = null,
-    string? EncounterNo = null);
+    string? EncounterNo = null,
+    string? StructuredValuesJson = null,
+    string? StructuredSchemaJson = null);
