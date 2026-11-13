@@ -10,6 +10,7 @@ import {
   voidBilling,
   applyBhyt,
   applyVoucher,
+  adjustExamFee,
   getBillingsByEncounter,
   generateDynamicBillingQr,
   listPendingEncounters,
@@ -17,6 +18,7 @@ import {
   type BillingItemUpsert,
   type PayerType,
   type PendingEncounterListParams,
+  type AdjustExamFeeBody,
 } from "@/lib/api/billing";
 
 export const BILLING_KEYS = {
@@ -137,6 +139,17 @@ export function useApplyVoucher() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: ({ id, code }: { id: string; code: string }) => applyVoucher(id, code),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: BILLING_KEYS.detail(data.id) });
+      qc.invalidateQueries({ queryKey: BILLING_KEYS.all });
+    },
+  });
+}
+
+export function useAdjustExamFee() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: AdjustExamFeeBody }) => adjustExamFee(id, body),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: BILLING_KEYS.detail(data.id) });
       qc.invalidateQueries({ queryKey: BILLING_KEYS.all });

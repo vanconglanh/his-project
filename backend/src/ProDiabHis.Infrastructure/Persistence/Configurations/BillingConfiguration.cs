@@ -132,6 +132,9 @@ public class BillingItemConfiguration : IEntityTypeConfiguration<BillingItem>
         builder.Property(x => x.BaseUnitPrice).HasColumnName("base_unit_price").HasColumnType("DECIMAL(15,2)");
         builder.Property(x => x.PriceSource).HasColumnName("price_source").HasMaxLength(20);
         builder.Property(x => x.PriceOverrideId).HasColumnName("price_override_id").HasMaxLength(36);
+        // Phi kham (migration 9246)
+        builder.Property(x => x.IsExamFee).HasColumnName("is_exam_fee");
+        builder.Property(x => x.AdjustReason).HasColumnName("adjust_reason").HasMaxLength(500);
         builder.Ignore(x => x.Billing);
     }
 }

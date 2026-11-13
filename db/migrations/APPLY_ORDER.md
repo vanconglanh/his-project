@@ -366,6 +366,15 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
   - Idempotent qua bang log `diab_his_leg_tz_fix_log` (PRIMARY KEY fix_key). Cac cot lab_results/vital_signs/files KHONG sua (da la UTC trong SUNS).
   - Ket qua ap: enc=6 finished_at rows, billing=690, prescriptions=200.
 
+## Fix doctor_id cho 31 luot LEG tu EMR JSON (9246) - 2026-11-13
+
+- `9246_fix_doctor_emr_json_20261113.sql`: gan doctor_id cho 31 luot LEG con NULL bang cach doc truong `structured_values_json.ToaThuoc[0].BacSiChiDinh` tu `diab_his_enc_emr_contents`.
+  - Nguon: HIS EMR (duoc migrate tu SUNS STRUCTURED_DATA.ToaThuoc[0].BacSiChiDinh).
+  - Pham vi: LEG-655, 656, 657, 658, 661, 665, 666, 667, 671, 672, 676, 682, 683, 684, 686, 688, 693, 696, 697, 699, 702, 705, 707, 708, 710, 712, 713, 714, 716, 718, 723 (31 luot).
+  - Mapping: BUI THI HUYNH ANH->anh.bui@diab.vn, Truong Lan Dai->dai.truong@diab.com.vn, Nguyen Kim Chi->chi.nguyen@diab.vn, Tran Vu Lan Huong->huong.tran@diab.com.vn, Dinh Nguyen Phuong Khanh->khanh.dinh@diab.vn, Ly Dai Luong->bsluong@diab.com.vn.
+  - Idempotent: WHERE doctor_id IS NULL. Cap nhat ca prescriptions cung luot.
+  - Ket qua ap: 31 encounters + prescription doctor_id da cap nhat. Con lai 187 luot khong co du lieu bac si trong bat ky nguon nao (SUNS DB, HIS EMR, SUNS web BC 404).
+
 ## Fix leech mui gio UTC+7 cho lich hen LEG (9245) - 2026-11-13
 
 - `9245_fix_leg_appointments_tz_utc.sql`: sua lech mui gio UTC+7 cho `diab_his_sch_appointments.appointment_at` cac lich hen tu HenTaiKham legacy SUNS.
@@ -374,3 +383,11 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
   - Ket qua ap: 91 rows updated.
   - Idempotent qua bang log `diab_his_mig_log` (fix_key='9245_appointments_tz').
   - Dong thoi sua fix_visit_completeness_20261017.py de future run da convert VN->UTC.
+
+## Phi kham - dong hoa don phi kham (9246) - 2026-11-13
+
+- `9246_exam_fee_billing_line.sql`: quy tac nghiep vu PHI KHAM - moi luot kham luon co 1 dong phi kham tren hoa don.
+  - `diab_his_enc_encounters.exam_service_id CHAR(36) NULL`: snapshot dich vu kham cua LUOT (copy tu patient.exam_service_id luc check-in). Fallback tinh dong phi kham: encounter -> patient -> KBTH.
+  - `diab_his_bil_billing_items.is_exam_fee TINYINT(1) NOT NULL DEFAULT 0`: danh dau dong phi kham (cam xoa, luon hien thi).
+  - `diab_his_bil_billing_items.adjust_reason VARCHAR(500) NULL`: ly do thu ngan dieu chinh dong phi kham (kem audit log).
+  - Idempotent (procedure check information_schema). KHONG tao dong phi kham cho luot LEG import (chi them cot).

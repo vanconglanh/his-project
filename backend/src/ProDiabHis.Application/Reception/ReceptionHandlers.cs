@@ -129,7 +129,7 @@ public class CheckInCommandHandler : IRequestHandler<CheckInCommand, Result<Rece
         // BM-101: tao san Encounter WAITING (cung guard chong trung voi AdmitTicketToEncounter) de
         // bac si thay trong hang doi + FE luu sinh hieu/Inbody. KHONG tru dinh muc VISIT (tru o StartEncounter).
         // Ve van giu WAITING (chua goi vao phong).
-        var encounterId = await EnsureWaitingEncounterAsync(patId, req.RoomId.ToString(), req.ReasonForVisit, now, cancellationToken);
+        var encounterId = await EnsureWaitingEncounterAsync(patId, branchId, req.RoomId.ToString(), req.ReasonForVisit, now, cancellationToken);
         await _audit.LogAsync("CHECKIN_ENCOUNTER", "Encounter", encounterId.ToString(), new { ticketId = newId }, cancellationToken);
 
         return Result<ReceptionTicketResponse>.Success(new ReceptionTicketResponse(
@@ -154,7 +154,7 @@ public class CheckInCommandHandler : IRequestHandler<CheckInCommand, Result<Rece
             encounterId));
     }
 
-    private async Task<Guid> EnsureWaitingEncounterAsync(string patId, string roomId, string? reason, DateTime now, CancellationToken ct)
+    private async Task<Guid> EnsureWaitingEncounterAsync(string patId, int branchId, string roomId, string? reason, DateTime now, CancellationToken ct)
     {
         var existing = await _efDb.Encounters
             .Where(e => e.PatientId == patId
@@ -163,16 +163,24 @@ public class CheckInCommandHandler : IRequestHandler<CheckInCommand, Result<Rece
             .FirstOrDefaultAsync(ct);
         if (existing is not null) return existing.Id;
 
+        // Phi kham: snapshot dich vu kham cua benh nhan vao LUOT luc check-in (uu tien theo luot).
+        var examServiceId = await _efDb.Patients
+            .Where(p => p.Id == Guid.Parse(patId) && p.TenantId == _tenant.TenantId)
+            .Select(p => p.ExamServiceId)
+            .FirstOrDefaultAsync(ct);
+
         var enc = new Encounter
         {
             Id = Guid.NewGuid(),
             TenantId = _tenant.TenantId,
+            BranchId = branchId,
             PatientId = patId,
             RoomId = roomId,
             DoctorId = null,
             EncounterType = EncounterTypes.FirstVisit,
             Status = EncounterStatus.Waiting,
             ReasonForVisit = reason,
+            ExamServiceId = examServiceId?.ToString(),
             CreatedAt = now,
             CreatedBy = _currentUser.UserId,
             UpdatedAt = now

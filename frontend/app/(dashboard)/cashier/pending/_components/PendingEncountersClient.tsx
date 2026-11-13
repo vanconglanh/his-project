@@ -99,6 +99,11 @@ export function PendingEncountersClient() {
                   <TableCell className="text-sm text-muted-foreground">{row.doctor_name}</TableCell>
                   <TableCell>
                     <div className="flex flex-wrap gap-1">
+                      {row.has_exam && (
+                        <Badge variant="outline" className="gap-1 text-xs">
+                          <Stethoscope className="h-3 w-3" /> Khám
+                        </Badge>
+                      )}
                       {row.has_lab && (
                         <Badge variant="outline" className="gap-1 text-xs">
                           <FlaskConical className="h-3 w-3" /> XN

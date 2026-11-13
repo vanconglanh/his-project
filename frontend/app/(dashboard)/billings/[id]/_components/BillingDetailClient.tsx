@@ -26,8 +26,19 @@ import {
   ShieldCheck,
   QrCode,
 } from "lucide-react";
-import { useBilling, useFinalizeBilling, useVoidBilling, useApplyBhyt, useApplyVoucher } from "@/lib/hooks/use-billing";
+import { useBilling, useFinalizeBilling, useVoidBilling, useApplyBhyt, useApplyVoucher, useAdjustExamFee } from "@/lib/hooks/use-billing";
 import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Stethoscope, Pencil } from "lucide-react";
 import { usePayments } from "@/lib/hooks/use-payments";
 import { useEInvoices } from "@/lib/hooks/use-einvoice";
 import { BillingStatusBadge } from "@/components/domain/BillingStatusBadge";
@@ -62,7 +73,12 @@ export function BillingDetailClient({ id }: Props) {
   const voidBilling = useVoidBilling();
   const applyBhyt = useApplyBhyt();
   const applyVoucher = useApplyVoucher();
+  const adjustExamFee = useAdjustExamFee();
   const [voucherCode, setVoucherCode] = useState("");
+  const [examAdjustOpen, setExamAdjustOpen] = useState(false);
+  const [examUnitPrice, setExamUnitPrice] = useState("");
+  const [examDiscount, setExamDiscount] = useState("");
+  const [examReason, setExamReason] = useState("");
   const { has } = usePermissions();
 
   const payments = paymentsData?.data ?? [];
@@ -118,6 +134,42 @@ export function BillingDetailClient({ id }: Props) {
         PERMISSION_DENIED: "Bạn không có quyền áp mã voucher",
       };
       toast.error((c && map[c]) || "Áp mã voucher thất bại, vui lòng thử lại");
+    }
+  }
+
+  function openExamAdjust(item: { unit_price: number; discount_percent: number; adjust_reason?: string | null }) {
+    setExamUnitPrice(String(item.unit_price ?? 0));
+    setExamDiscount(String(item.discount_percent ?? 0));
+    setExamReason(item.adjust_reason ?? "");
+    setExamAdjustOpen(true);
+  }
+
+  async function handleSubmitExamAdjust() {
+    const reason = examReason.trim();
+    if (!reason) {
+      toast.error("Vui lòng nhập lý do điều chỉnh phí khám");
+      return;
+    }
+    try {
+      await adjustExamFee.mutateAsync({
+        id,
+        body: {
+          unit_price: examUnitPrice === "" ? null : Number(examUnitPrice),
+          discount_percent: examDiscount === "" ? null : Number(examDiscount),
+          reason,
+        },
+      });
+      toast.success("Đã điều chỉnh phí khám");
+      setExamAdjustOpen(false);
+    } catch (err: unknown) {
+      const c = (err as { response?: { data?: { error?: { code?: string } } } })?.response?.data?.error?.code;
+      const map: Record<string, string> = {
+        EXAM_FEE_REASON_REQUIRED: "Vui lòng nhập lý do điều chỉnh",
+        EXAM_FEE_NOT_FOUND: "Hoá đơn không có dòng phí khám",
+        BILLING_ALREADY_FINALIZED: "Chỉ điều chỉnh khi hoá đơn còn nháp",
+        PERMISSION_DENIED: "Bạn không có quyền điều chỉnh phí khám",
+      };
+      toast.error((c && map[c]) || "Điều chỉnh phí khám thất bại, vui lòng thử lại");
     }
   }
 
@@ -232,8 +284,23 @@ export function BillingDetailClient({ id }: Props) {
                     <TableRow key={item.id}>
                       <TableCell>
                         <div>
-                          <p className="font-medium text-sm">{item.name}</p>
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium text-sm">{item.name}</p>
+                            {item.is_exam_fee && (
+                              <Badge variant="outline" className="gap-1 text-xs bg-emerald-50 text-emerald-700 border-emerald-200">
+                                <Stethoscope className="h-3 w-3" /> Phí khám
+                              </Badge>
+                            )}
+                            {item.is_exam_fee && item.covered_by_subscription_id && (
+                              <Badge variant="outline" className="text-xs bg-violet-50 text-violet-700 border-violet-200">
+                                Trong gói
+                              </Badge>
+                            )}
+                          </div>
                           {item.code && <p className="text-xs text-muted-foreground">{item.code}</p>}
+                          {item.is_exam_fee && item.adjust_reason && (
+                            <p className="text-xs text-amber-600">Đã điều chỉnh: {item.adjust_reason}</p>
+                          )}
                         </div>
                       </TableCell>
                       <TableCell className="text-right">{item.quantity}</TableCell>
@@ -241,11 +308,23 @@ export function BillingDetailClient({ id }: Props) {
                       <TableCell className="text-right">{item.vat_rate}%</TableCell>
                       <TableCell className="text-right font-medium">{formatCurrency(item.line_total)}</TableCell>
                       <TableCell>
-                        {item.bhyt_applicable && (
-                          <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
-                            BHYT
-                          </Badge>
-                        )}
+                        <div className="flex items-center gap-2">
+                          {item.bhyt_applicable && (
+                            <Badge variant="outline" className="text-xs bg-blue-50 text-blue-700 border-blue-200">
+                              BHYT
+                            </Badge>
+                          )}
+                          {item.is_exam_fee && billing.status === "DRAFT" && has("billing.update") && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              onClick={() => openExamAdjust(item)}
+                            >
+                              <Pencil className="h-3 w-3" /> Điều chỉnh
+                            </Button>
+                          )}
+                        </div>
                       </TableCell>
                     </TableRow>
                   ))}
@@ -447,6 +526,55 @@ export function BillingDetailClient({ id }: Props) {
         variant="destructive"
         onConfirm={() => { if (voidReason.length >= 5) handleVoid(voidReason); else toast.error("Lý do tối thiểu 5 ký tự"); }}
       />
+
+      <Dialog open={examAdjustOpen} onOpenChange={setExamAdjustOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Điều chỉnh phí khám</DialogTitle>
+            <DialogDescription>
+              Sửa đơn giá (có thể về 0) hoặc giảm giá %, kèm lý do. Thao tác được ghi nhật ký.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div className="space-y-1">
+              <Label htmlFor="exam-unit-price">Đơn giá (VND)</Label>
+              <Input
+                id="exam-unit-price"
+                type="number"
+                min={0}
+                value={examUnitPrice}
+                onChange={(e) => setExamUnitPrice(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="exam-discount">Giảm giá (%)</Label>
+              <Input
+                id="exam-discount"
+                type="number"
+                min={0}
+                max={100}
+                value={examDiscount}
+                onChange={(e) => setExamDiscount(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="exam-reason">Lý do điều chỉnh <span className="text-red-500">*</span></Label>
+              <Textarea
+                id="exam-reason"
+                placeholder="Nhập lý do điều chỉnh phí khám..."
+                value={examReason}
+                onChange={(e) => setExamReason(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setExamAdjustOpen(false)}>Huỷ</Button>
+            <Button onClick={handleSubmitExamAdjust} disabled={adjustExamFee.isPending}>
+              Lưu điều chỉnh
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

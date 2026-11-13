@@ -124,6 +124,26 @@ public class BillingsController : ControllerBase
         return NoContent();
     }
 
+    /// <summary>Thu ngan dieu chinh dong phi kham (doi loai kham / sua don gia / giam gia %) kem ly do.</summary>
+    // POST /api/v1/billings/{id}/exam-fee/adjust
+    [HttpPost("{id:guid}/exam-fee/adjust")]
+    [RequirePermission("billing.update")]
+    public async Task<IActionResult> AdjustExamFee(Guid id, [FromBody] AdjustExamFeeRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new AdjustExamFeeCommand(id, request), ct);
+        if (!result.IsSuccess)
+        {
+            var body = new { error = new { code = result.ErrorCode, message = result.ErrorMessage } };
+            return result.ErrorCode switch
+            {
+                "BILLING_NOT_FOUND" or "EXAM_FEE_NOT_FOUND" or "SERVICE_NOT_FOUND" => NotFound(body),
+                "BILLING_ALREADY_FINALIZED" => Conflict(body),
+                _ => BadRequest(body)
+            };
+        }
+        return Ok(new { data = result.Value });
+    }
+
     // POST /api/v1/billings/{id}/finalize
     [HttpPost("{id:guid}/finalize")]
     [RequirePermission("billing.finalize")]

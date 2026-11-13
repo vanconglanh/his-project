@@ -41,11 +41,14 @@ public class BillingCalculatorImpl : IBillingCalculator
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ILogger<BillingCalculatorImpl> _logger;
+    private readonly IServicePriceResolver _priceResolver;
 
-    public BillingCalculatorImpl(IDapperConnectionFactory db, ILogger<BillingCalculatorImpl> logger)
+    public BillingCalculatorImpl(IDapperConnectionFactory db, ILogger<BillingCalculatorImpl> logger,
+        IServicePriceResolver priceResolver)
     {
         _db = db;
         _logger = logger;
+        _priceResolver = priceResolver;
     }
 
     public async Task<List<BillingItem>> BuildItemsFromEncounterAsync(
@@ -55,10 +58,20 @@ public class BillingCalculatorImpl : IBillingCalculator
         var items = new List<BillingItem>();
         var eid = encounterId.ToString();
 
-        // 1. Dich vu da chi dinh theo lượt kham (encounter services)
-        // KHONG co bang luu tru chi dinh dich vu theo encounter trong schema hien tai
-        // (khong ton tai his_encounter_services / diab_his_enc_services). Bo qua nguon nay
-        // (khong query) de tranh loi bang khong ton tai; tra danh sach rong cho nguon nay.
+        // 1. PHI KHAM — moi luot kham luon co 1 dong phi kham (quy tac nghiep vu).
+        //    Dich vu kham: encounter.exam_service_id -> patient.exam_service_id -> KBTH (mac dinh).
+        //    Gia lay tu bang gia chi nhanh (IServicePriceResolver) -> gia goc dich vu.
+        //    Neu luot thuoc goi dinh muc (covered_by_subscription_id) -> gia tri phai tra = 0 "Trong goi".
+        //    KHONG ap cho luot LEG import tu SUNS (encounter_no LEG-*).
+        try
+        {
+            var examItem = await BuildExamFeeItemAsync(conn, encounterId, tenantId, ct);
+            if (examItem != null) items.Add(examItem);
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Khong the dung dong phi kham cho encounter {EncounterId}, bo qua.", encounterId);
+        }
 
         // 2. CLS Orders (Lab + Rad) — dung dung ten bang: diab_his_cli_lab_orders / diab_his_cli_rad_orders
         try
@@ -169,6 +182,74 @@ public class BillingCalculatorImpl : IBillingCalculator
         }
 
         return items;
+    }
+
+    /// <summary>
+    /// Dung dong PHI KHAM cho 1 luot kham. Resolve dich vu kham theo thu tu uu tien:
+    /// encounter.exam_service_id -> patient.exam_service_id -> dich vu KBTH (mac dinh) cua tenant.
+    /// Gia lay qua IServicePriceResolver (bang gia chi nhanh) -> gia goc dich vu. Tra null neu:
+    /// luot LEG import (encounter_no LEG-*), khong tim thay encounter, hoac tenant chua co dich vu kham nao.
+    /// </summary>
+    private async Task<BillingItem?> BuildExamFeeItemAsync(
+        System.Data.IDbConnection conn, Guid encounterId, int tenantId, CancellationToken ct)
+    {
+        var enc = await conn.QueryFirstOrDefaultAsync<dynamic>(
+            @"SELECT e.exam_service_id, e.patient_id, e.branch_id, e.encounter_no,
+                     e.covered_by_subscription_id,
+                     p.exam_service_id AS patient_exam_service_id
+              FROM diab_his_enc_encounters e
+              LEFT JOIN diab_his_pat_patients p ON p.id = e.patient_id
+              WHERE e.id = @eid AND e.tenant_id = @tenantId AND e.deleted_at IS NULL",
+            new { eid = encounterId.ToString(), tenantId });
+        if (enc == null) return null;
+
+        // KHONG ap phi kham cho luot LEG import tu SUNS (da thanh toan ben SUNS).
+        var encounterNo = (string?)enc.encounter_no;
+        if (encounterNo != null && encounterNo.StartsWith("LEG-")) return null;
+
+        var examServiceId = (string?)enc.exam_service_id ?? (string?)enc.patient_exam_service_id;
+        var branchId = enc.branch_id == null ? (int?)null : Convert.ToInt32(enc.branch_id);
+
+        // Load dich vu kham (theo id uu tien, neu khong co thi fallback KBTH cua tenant).
+        var svc = await conn.QueryFirstOrDefaultAsync<dynamic>(
+            @"SELECT id, code, name, vat_rate, price FROM diab_his_bil_services
+              WHERE tenant_id = @tenantId AND is_active = 1
+                AND ((@sid IS NOT NULL AND id = @sid) OR (@sid IS NULL AND code = 'KBTH'))
+              ORDER BY (id = @sid) DESC LIMIT 1",
+            new { tenantId, sid = examServiceId });
+        // Neu id uu tien khong tra ve (dich vu bi xoa/doi) -> fallback KBTH.
+        if (svc == null && examServiceId != null)
+        {
+            svc = await conn.QueryFirstOrDefaultAsync<dynamic>(
+                @"SELECT id, code, name, vat_rate, price FROM diab_his_bil_services
+                  WHERE tenant_id = @tenantId AND code = 'KBTH' AND is_active = 1 LIMIT 1",
+                new { tenantId });
+        }
+        if (svc == null) return null; // tenant chua seed dich vu kham
+
+        var serviceId = Guid.Parse((string)svc.id);
+        var basePrice = (decimal)svc.price;
+        var vatRate = Convert.ToInt32(svc.vat_rate);
+
+        // Gia theo bang gia chi nhanh (BR-73) -> gia goc dich vu neu khong co override.
+        decimal unitPrice = basePrice;
+        string? priceSource = null;
+        Guid? priceOverrideId = null;
+        var resolved = await _priceResolver.ResolveAsync(
+            tenantId, serviceId, branchId, DateOnly.FromDateTime(DateTime.UtcNow), ct);
+        if (resolved != null)
+        {
+            unitPrice = resolved.Price;
+            priceSource = resolved.PriceSource;
+            priceOverrideId = resolved.PriceOverrideId;
+        }
+
+        Guid? coveredBySub = Guid.TryParse((string?)enc.covered_by_subscription_id, out var subId) && subId != Guid.Empty
+            ? subId : null;
+
+        return ExamFeeLogic.BuildItem(new ExamFeeLogic.ExamFeeInput(
+            tenantId, serviceId, (string)svc.code, (string)svc.name, vatRate,
+            unitPrice, priceSource, priceOverrideId, coveredBySub));
     }
 
     /// <summary>

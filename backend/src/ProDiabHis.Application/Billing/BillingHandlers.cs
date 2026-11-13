@@ -28,6 +28,7 @@ public record VoidBillingCommand(Guid Id, VoidBillingRequest Request) : IRequest
 public record ApplyBhytCommand(Guid Id, ApplyBhytRequest Request) : IRequest<Result<BillingResponse>>;
 public record GetBillingByEncounterQuery(Guid EncounterId) : IRequest<Result<List<BillingResponse>>>;
 public record ExportBillingPdfQuery(Guid Id) : IRequest<Result<byte[]>>;
+public record AdjustExamFeeCommand(Guid BillingId, AdjustExamFeeRequest Request) : IRequest<Result<BillingResponse>>;
 
 // ---- Mapping helpers ----
 
@@ -37,7 +38,8 @@ internal static class BillingMapper
         i.Id, i.ItemType, i.RefId, i.Code, i.Name,
         i.Quantity, i.UnitPrice, i.VatRate, i.DiscountPercent,
         i.LineTotal, i.BhytApplicable, i.BhytAmount,
-        i.BaseUnitPrice, i.PriceSource, i.PriceOverrideId);
+        i.BaseUnitPrice, i.PriceSource, i.PriceOverrideId,
+        i.IsExamFee, i.CoveredBySubscriptionId, i.AdjustReason);
 
     public static BillingResponse ToDto(Domain.Entities.Billing b, PatientSummaryDto? patient = null)
     {
@@ -397,6 +399,11 @@ public class DeleteBillingItemHandler : IRequestHandler<DeleteBillingItemCommand
         var item = await _db.BillingItems.FirstOrDefaultAsync(i => i.Id == cmd.ItemId, ct);
         if (item == null) return Result.Failure("ITEM_NOT_FOUND", "Không tìm thấy mục");
 
+        // Dong phi kham luon phai hien thi -> cam xoa; thu ngan chi dieu chinh tien (AdjustExamFee).
+        if (item.IsExamFee)
+            return Result.Failure("EXAM_FEE_CANNOT_DELETE",
+                "Không thể xoá dòng phí khám. Dùng chức năng điều chỉnh để sửa tiền.");
+
         var b = await _db.Billings.Include(x => x.Items)
             .FirstOrDefaultAsync(x => x.Id == item.BillingId && x.TenantId == _tenant.TenantId, ct);
         if (b == null || b.Status != BillingStatus.Draft)
@@ -515,6 +522,90 @@ public class GetBillingByEncounterHandler : IRequestHandler<GetBillingByEncounte
             .Where(b => b.EncounterId == query.EncounterId && b.TenantId == _tenant.TenantId)
             .ToListAsync(ct);
         return Result<List<BillingResponse>>.Success(billings.Select(b => BillingMapper.ToDto(b)).ToList());
+    }
+}
+
+/// <summary>Thu ngan dieu chinh dong phi kham tren hoa don nhap (DRAFT): doi loai kham, sua don gia
+/// (ke ca 0), giam gia %, kem ly do -> ghi audit log. Khong xoa dong (luon hien thi).</summary>
+public class AdjustExamFeeHandler : IRequestHandler<AdjustExamFeeCommand, Result<BillingResponse>>
+{
+    private readonly IApplicationDbContext _db;
+    private readonly ITenantProvider _tenant;
+    private readonly IServicePriceResolver _priceResolver;
+    private readonly IAuditService _audit;
+
+    public AdjustExamFeeHandler(IApplicationDbContext db, ITenantProvider tenant,
+        IServicePriceResolver priceResolver, IAuditService audit)
+    {
+        _db = db; _tenant = tenant; _priceResolver = priceResolver; _audit = audit;
+    }
+
+    public async Task<Result<BillingResponse>> Handle(AdjustExamFeeCommand cmd, CancellationToken ct)
+    {
+        var req = cmd.Request;
+        if (string.IsNullOrWhiteSpace(req.Reason))
+            return Result<BillingResponse>.Failure("EXAM_FEE_REASON_REQUIRED", "Vui lòng nhập lý do điều chỉnh phí khám");
+
+        var b = await _db.Billings.Include(x => x.Items)
+            .FirstOrDefaultAsync(x => x.Id == cmd.BillingId && x.TenantId == _tenant.TenantId, ct);
+        if (b == null) return Result<BillingResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
+        if (b.Status != BillingStatus.Draft)
+            return Result<BillingResponse>.Failure("BILLING_ALREADY_FINALIZED", "Chỉ điều chỉnh phí khám khi hoá đơn còn nháp");
+
+        var item = b.Items.FirstOrDefault(i => i.IsExamFee);
+        if (item == null) return Result<BillingResponse>.Failure("EXAM_FEE_NOT_FOUND", "Hoá đơn không có dòng phí khám");
+
+        var before = new { item.RefId, item.Code, item.Name, item.UnitPrice, item.DiscountPercent, item.LineTotal };
+
+        // 1) Doi loai kham -> resolve lai gia server-side (BR-73).
+        if (req.ExamServiceId.HasValue && req.ExamServiceId.Value != item.RefId)
+        {
+            var svc = await _db.BillingServices
+                .FirstOrDefaultAsync(s => s.Id == req.ExamServiceId.Value && s.TenantId == _tenant.TenantId && s.IsActive, ct);
+            if (svc == null) return Result<BillingResponse>.Failure("SERVICE_NOT_FOUND", "Không tìm thấy dịch vụ khám");
+
+            var resolved = await _priceResolver.ResolveAsync(
+                b.TenantId, svc.Id, b.BranchId, DateOnly.FromDateTime(DateTime.UtcNow), ct);
+            item.RefId = svc.Id;
+            item.Code = svc.Code;
+            item.Name = svc.Name;
+            item.VatRate = svc.VatRate;
+            item.UnitPrice = resolved?.Price ?? svc.Price;
+            item.BaseUnitPrice = resolved?.Price ?? svc.Price;
+            item.PriceSource = resolved?.PriceSource;
+            item.PriceOverrideId = resolved?.PriceOverrideId;
+            // doi loai kham -> huy danh dau "trong goi" (gia do thu ngan quyet dinh)
+            item.CoveredBySubscriptionId = null;
+            item.CoveredByUsageLogId = null;
+        }
+
+        // 2) Sua don gia (cho phep 0).
+        if (req.UnitPrice.HasValue)
+        {
+            item.UnitPrice = req.UnitPrice.Value < 0 ? 0 : req.UnitPrice.Value;
+            item.CoveredBySubscriptionId = null; // thu ngan ghi de gia -> khong con "trong goi"
+            item.CoveredByUsageLogId = null;
+        }
+
+        // 3) Giam gia %.
+        if (req.DiscountPercent.HasValue)
+        {
+            var d = req.DiscountPercent.Value;
+            item.DiscountPercent = d < 0 ? 0 : (d > 100 ? 100 : d);
+        }
+
+        item.LineTotal = ExamFeeLogic.LineTotal(item.UnitPrice, item.DiscountPercent);
+        item.AdjustReason = req.Reason.Trim();
+
+        BillingMapper.Recalculate(b);
+        await _db.SaveChangesAsync(ct);
+
+        await _audit.LogAsync("ADJUST_EXAM_FEE", "Billing", b.Id.ToString(),
+            new { billingId = b.Id, itemId = item.Id, reason = item.AdjustReason, before,
+                  after = new { item.RefId, item.Code, item.Name, item.UnitPrice, item.DiscountPercent, item.LineTotal } },
+            ct);
+
+        return Result<BillingResponse>.Success(BillingMapper.ToDto(b));
     }
 }
 

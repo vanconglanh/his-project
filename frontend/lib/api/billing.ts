@@ -34,6 +34,16 @@ export interface BillingItem {
   line_total: number;
   bhyt_applicable: boolean;
   bhyt_amount: number;
+  is_exam_fee?: boolean;
+  covered_by_subscription_id?: string | null;
+  adjust_reason?: string | null;
+}
+
+export interface AdjustExamFeeBody {
+  exam_service_id?: string | null;
+  unit_price?: number | null;
+  discount_percent?: number | null;
+  reason: string;
 }
 
 export interface BillingResponse {
@@ -100,6 +110,7 @@ export interface PendingEncounter {
   patient_code: string;
   patient_name: string;
   doctor_name: string;
+  has_exam: boolean;
   has_lab: boolean;
   has_rad: boolean;
   has_drug: boolean;
@@ -179,6 +190,12 @@ export async function applyBhyt(id: string, body: {
 /** BM-95 — áp mã voucher vào hoá đơn DRAFT; trả hoá đơn đã cập nhật. */
 export async function applyVoucher(id: string, code: string): Promise<BillingResponse> {
   const { data } = await apiClient.post<{ data: BillingResponse }>(`/billings/${id}/apply-voucher`, { code });
+  return data.data;
+}
+
+/** Thu ngân điều chỉnh dòng phí khám (đổi loại khám / sửa đơn giá / giảm giá %) kèm lý do. */
+export async function adjustExamFee(id: string, body: AdjustExamFeeBody): Promise<BillingResponse> {
+  const { data } = await apiClient.post<{ data: BillingResponse }>(`/billings/${id}/exam-fee/adjust`, body);
   return data.data;
 }
 

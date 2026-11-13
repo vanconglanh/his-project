@@ -17,6 +17,7 @@ public record PendingEncounterItemResponse(
     string PatientCode,
     string PatientName,
     string? DoctorName,
+    bool HasExam,
     bool HasLab,
     bool HasRad,
     bool HasDrug,
@@ -63,9 +64,23 @@ public class ListPendingEncountersQueryHandler
                 SELECT 1 FROM diab_his_bil_billing b
                 WHERE b.tenant_id=@TId AND b.encounter_id=e.id AND b.deleted_at IS NULL AND b.status <> 'VOID')";
 
-        // Chi lay luot kham THUC SU co dich vu (CLS da chi dinh hoac thuoc da cap phat).
-        where += @" AND (
-                EXISTS (SELECT 1 FROM diab_his_cli_lab_orders lo WHERE lo.tenant_id=@TId AND lo.encounter_id=e.id AND lo.deleted_at IS NULL)
+        // Dich vu kham resolve cho luot (uu tien): encounter.exam_service_id -> patient.exam_service_id -> KBTH.
+        // Dung chung cho dieu kien loc (co phi kham) va cot exam_fee/tam tinh.
+        const string examServiceExpr = @"(SELECT s.id FROM diab_his_bil_services s
+                WHERE s.tenant_id=@TId AND s.is_active=1
+                  AND s.id = COALESCE(e.exam_service_id, pat.exam_service_id,
+                        (SELECT k.id FROM diab_his_bil_services k WHERE k.tenant_id=@TId AND k.code='KBTH' AND k.is_active=1 LIMIT 1))
+                LIMIT 1)";
+        // Tam tinh phi kham: 0 neu luot thuoc goi dinh muc (covered_by_subscription_id), nguoc lai = gia dich vu.
+        string examFeeExpr = $@"COALESCE((SELECT CASE WHEN e.covered_by_subscription_id IS NOT NULL THEN 0 ELSE s.price END
+                FROM diab_his_bil_services s WHERE s.id = {examServiceExpr} AND s.tenant_id=@TId LIMIT 1), 0)";
+        // Luot co phi kham = da vao kham (IN_PROGRESS/DONE) va resolve duoc dich vu kham.
+        string hasExamExpr = $@"(e.status IN ('IN_PROGRESS','DONE') AND {examServiceExpr} IS NOT NULL)";
+
+        // Dua vao hang cho neu: co phi kham, HOAC co CLS/thuoc da phat.
+        where += $@" AND (
+                {hasExamExpr}
+             OR EXISTS (SELECT 1 FROM diab_his_cli_lab_orders lo WHERE lo.tenant_id=@TId AND lo.encounter_id=e.id AND lo.deleted_at IS NULL)
              OR EXISTS (SELECT 1 FROM diab_his_cli_rad_orders ro WHERE ro.tenant_id=@TId AND ro.encounter_id=e.id AND ro.deleted_at IS NULL)
              OR EXISTS (SELECT 1 FROM diab_his_pha_prescriptions pr WHERE pr.tenant_id=@TId AND pr.encounter_id=e.id
                         AND pr.status='DISPENSED' AND pr.deleted_at IS NULL)
@@ -78,11 +93,14 @@ public class ListPendingEncountersQueryHandler
                 pat.full_name AS patient_name,
                 doc.full_name AS doctor_name,
                 e.created_at,
+                {hasExamExpr} AS has_exam,
                 EXISTS (SELECT 1 FROM diab_his_cli_lab_orders lo WHERE lo.tenant_id=@TId AND lo.encounter_id=e.id AND lo.deleted_at IS NULL) AS has_lab,
                 EXISTS (SELECT 1 FROM diab_his_cli_rad_orders ro WHERE ro.tenant_id=@TId AND ro.encounter_id=e.id AND ro.deleted_at IS NULL) AS has_rad,
                 EXISTS (SELECT 1 FROM diab_his_pha_prescriptions pr WHERE pr.tenant_id=@TId AND pr.encounter_id=e.id
                         AND pr.status='DISPENSED' AND pr.deleted_at IS NULL) AS has_drug,
                 (
+                    (CASE WHEN {hasExamExpr} THEN {examFeeExpr} ELSE 0 END)
+                    +
                     COALESCE((SELECT SUM(r.total_amount) FROM diab_his_cls_order_rounds r
                               WHERE r.tenant_id=@TId AND r.encounter_id=e.id AND r.status <> 'CANCELLED' AND r.deleted_at IS NULL), 0)
                     +
@@ -104,6 +122,7 @@ public class ListPendingEncountersQueryHandler
             (string)r.patient_code,
             (string)r.patient_name,
             (string?)r.doctor_name,
+            Convert.ToBoolean(r.has_exam),
             Convert.ToBoolean(r.has_lab),
             Convert.ToBoolean(r.has_rad),
             Convert.ToBoolean(r.has_drug),

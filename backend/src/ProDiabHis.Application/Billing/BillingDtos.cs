@@ -82,7 +82,10 @@ public record BillingItemDto(
     decimal BhytAmount,
     decimal? BaseUnitPrice = null,
     string? PriceSource = null,
-    Guid? PriceOverrideId = null);
+    Guid? PriceOverrideId = null,
+    bool IsExamFee = false,
+    Guid? CoveredBySubscriptionId = null,
+    string? AdjustReason = null);
 
 public record BillingResponse(
     Guid Id,
@@ -131,6 +134,14 @@ public record BillingItemUpsertRequest(
     bool BhytApplicable = false);
 
 public record VoidBillingRequest(string Reason);
+
+/// <summary>Thu ngan dieu chinh dong phi kham tren hoa don nhap: doi loai kham (ExamServiceId),
+/// sua don gia (UnitPrice, cho phep 0), giam gia % (DiscountPercent), kem ly do bat buoc.</summary>
+public record AdjustExamFeeRequest(
+    Guid? ExamServiceId,
+    decimal? UnitPrice,
+    decimal? DiscountPercent,
+    string Reason);
 
 public record ApplyBhytRequest(
     string BhytCardNo,

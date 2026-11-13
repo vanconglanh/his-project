@@ -72,5 +72,11 @@ public class BillingItem
     /// <summary>FK diab_his_bil_service_branch_prices.id neu unit_price lay tu override. Map cot price_override_id.</summary>
     public Guid? PriceOverrideId { get; set; }
 
+    /// <summary>Dong phi kham (migration 9246) — luon hien thi, cam xoa; thu ngan chi dieu chinh tien.</summary>
+    public bool IsExamFee { get; set; }
+
+    /// <summary>Ly do thu ngan dieu chinh dong phi kham (map cot adjust_reason, migration 9246).</summary>
+    public string? AdjustReason { get; set; }
+
     public Billing? Billing { get; set; }
 }

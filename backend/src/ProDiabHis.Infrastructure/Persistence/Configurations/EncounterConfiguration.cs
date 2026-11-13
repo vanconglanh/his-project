@@ -31,6 +31,8 @@ public class EncounterConfiguration : IEntityTypeConfiguration<Encounter>
         builder.Property(e => e.TelehealthSessionId).HasColumnName("telehealth_session_id").HasMaxLength(36);
         // §4.7.5 (T2) — luot kham thuoc goi dinh muc nao (migration 9181)
         builder.Property(e => e.CoveredBySubscriptionId).HasColumnName("covered_by_subscription_id").HasMaxLength(36);
+        // Phi kham — dich vu kham cua luot (migration 9246)
+        builder.Property(e => e.ExamServiceId).HasColumnName("exam_service_id").HasMaxLength(36);
         builder.Property(e => e.CreatedAt).HasColumnName("created_at");
         builder.Property(e => e.CreatedBy).HasColumnName("created_by").HasMaxLength(36);
         builder.Property(e => e.UpdatedAt).HasColumnName("updated_at");
