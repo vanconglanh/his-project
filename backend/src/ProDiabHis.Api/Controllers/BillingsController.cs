@@ -59,6 +59,7 @@ public class BillingsController : ControllerBase
                 patient_code = x.PatientCode,
                 patient_name = x.PatientName,
                 doctor_name = x.DoctorName,
+                has_exam = x.HasExam,
                 has_lab = x.HasLab,
                 has_rad = x.HasRad,
                 has_drug = x.HasDrug,
