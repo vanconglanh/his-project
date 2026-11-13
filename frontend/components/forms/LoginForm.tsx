@@ -38,7 +38,10 @@ function resolveLandingRoute(user: LoginResponse["user"]): string {
   const isDieuDuongOrKtv = roles.some(
     (r) => r === "dieu_duong" || r === "điều dưỡng" || r === "ky_thuat_vien" || r === "kỹ thuật viên"
   );
-  return isReceptionist || isDieuDuongOrKtv ? "/reception" : "/";
+  if (isReceptionist || isDieuDuongOrKtv) return "/reception";
+  // Bác sĩ tạm thời không xem màn Tổng quan -> vào thẳng màn Khám bệnh.
+  if (roles.some((r) => r === "bac_si" || r.includes("bác sĩ"))) return "/encounters";
+  return "/";
 }
 
 const loginSchema = z.object({

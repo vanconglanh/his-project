@@ -249,8 +249,8 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         href: "/",
         labelKey: "overview",
         icon: LayoutDashboard,
-        // Dashboard: mọi role đã đăng nhập đều thấy
-        permissions: undefined,
+        // Dashboard: role có dashboard.read (bác sĩ tạm thời không có — migration 9242)
+        permissions: ["dashboard.read"],
       },
       {
         href: "/reports",

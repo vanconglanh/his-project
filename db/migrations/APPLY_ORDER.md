@@ -348,3 +348,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration gỡ quyền báo cáo của bác sĩ (9241) - 2026-11-13
 
 - `9241_revoke_report_from_bac_si.sql`: gỡ `report.read`, `report.build`, `report.date_range.extended` khỏi role `bac_si` (bác sĩ không xem báo cáo tài chính / tự tạo báo cáo). Cập nhật mô tả `dashboard.finance`. Idempotent. Bác sĩ đăng nhập lại để JWT cập nhật.
+
+## Migration tạm ẩn dashboard với bác sĩ (9242) - 2026-11-13
+
+- `9242_revoke_dashboard_from_bac_si.sql`: TẠM THỜI gỡ `dashboard.read` khỏi role `bac_si`. Cấp lại qua Quản trị > Phân quyền. Idempotent.
