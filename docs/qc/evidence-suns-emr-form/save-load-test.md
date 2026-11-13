@@ -241,3 +241,131 @@ Tất cả 6 re-test cases PASS sau fix `7ec190d`:
 **Điều kiện theo dõi sau production:**
 - Monitor Sentry cho errors liên quan đến `EmrEditor`, `DynamicFormRenderer`
 - Spot-check 5 lượt khám đầu tiên trên production sau deploy để verify data integrity
+
+---
+
+## 9. Case 5/6 + PDF structured + UX-01 (2026-11-13)
+
+**Image:** `stg-20261113-997e1ce`  
+**Encounter test:** `1333f083-f0f4-4feb-99bc-084ec42fbee1` (Võ Test Bốn), BS. Trần Thị Test 1  
+**Encounter UX-01 empty:** `bedaaadc-81b8-46d0-bb9c-1ab82dbd0570` (Lịch Văn Sự)
+
+### Case 6 — Ký số → form chỉ đọc
+
+**Trình tự:**
+1. Chọn SUNS template (confirm dialog "Đổi mẫu" do TT32 có data version 41) → click "Đổi mẫu"
+2. Fill 7 fields: `can_nang_min`="55 kg", `can_nang_max`="92 kg", radio `tung_dieu_tri_giam_can`=Có, checkbox `trieu_chung_co_nang` (Triệu chứng dạ dày), checkbox `benh_ho_hap` (COPD), `muc_tieu_khach_hang`="Giảm 10kg trong 6 tháng", `ke_hoach_bac_si`="Chế độ ăn low-carb + vận động 30p/ngày"
+3. Lưu nháp → v43, svCount=7 (DB confirm)
+4. Click "Ký số bệnh án" → Dialog "Ký số bệnh án điện tử" xuất hiện với note "Môi trường dev: nhập bất kỳ PIN để mô phỏng ký số"
+5. Nhập PIN="123456" → Click "Ký số"
+
+**Kết quả API:** `signed_at: "2026-11-13T05:34:50Z"`, `signed_by_name: "BS. Trần Thị Test 1"`  
+**UI sau ký:**
+- Banner "Đã ký số — BS. Trần Thị Test 1" hiển thị
+- Nút "Lưu nháp" biến mất (not found)
+- Nút "Mẫu bệnh án" biến mất (not found)
+- 75/117 emr-field elements disabled (read-only state)
+- `bodyHasSignedKeyword: true`
+
+**Kết luận: PASS**  
+**Evidence:** `retest-10-case6-ky-so-dialog.png`, `retest-11-case6-after-sign.png`, `retest-12-case6-signed-readonly-banner.png`
+
+---
+
+### Case 5 — BS2 xem lượt khám đã ký
+
+**Trình tự:** Đăng xuất BS1 → Đăng nhập BS2 (quick login "Bác sĩ 2") → Navigate đến cùng encounter
+
+**Kết quả UI (BS2):**
+- Banner "Đã ký số — BS. Trần Thị Test 1" hiển thị (đúng: BS1 ký)
+- `luuNhapPresent: false` — không có "Lưu nháp"
+- `kysoPresent: false` — không có "Ký số bệnh án"
+- `mauBtnPresent: false` — không có "Mẫu bệnh án"
+- **Dữ liệu hiển thị đúng:** 4 textbox filled (`can_nang_min`="55 kg", `can_nang_max`="92 kg", `muc_tieu_khach_hang`="Giảm 10kg trong 6 tháng", `ke_hoach_bac_si`="Chế độ ăn low-carb + vận động 30p/ngày"), 3 inputs checked (radio Có + 2 checkbox)
+
+**Kết luận: PASS**  
+**Evidence:** `retest-13-case5-bs2-view.png`
+
+---
+
+### PDF — Structured fields xuất hiện trong PDF
+
+**Endpoint:** `GET /api/v1/encounters/1333f083.../emr/pdf`  
+**Response:** HTTP 200, `application/pdf`, 127386 bytes, `Content-Disposition: attachment; filename=emr_1333f083....pdf`  
+**Timestamp PDF:** `D:20261113053730+00'00'` (sau khi ký)
+
+**Verification via pdftotext:**
+```
+Tin s cân nng
+Cân nng thp nht tng c: 55 kg kg
+Cân nng cao nht tng c: 92 kg kg
+Tng iu tr gim cn: Có
+Triu chng c nng: Triu chng d dy
+Tin s bnh l - H hp: COPD
+Mc tiêu & K hoch
+Mc tiêu khách hàng: Gim 10kg trong 6 tháng
+K hoch ca bác s: Ch  n low-carb + vn ng 30p/ngy
+
+CH K S
+K lúc: 13/11/2026 05:34  Ngi k: BS. Trn Th Test 1
+Serial chng th: MOCK-4D4F434B5F504B43
+```
+
+Tất cả 7 structured values xuất hiện trong PDF. Section chữ ký số (ký lúc + tên bác sĩ + serial chứng thư) hiện đúng.
+
+**Kết luận: PASS** (Trước đây FINDING — structured fields vắng mặt. Nay đã fix trong 997e1ce)  
+**Evidence:** `retest-11b-case6-readonly-form.png`, pdftotext output bên trên
+
+---
+
+### UX-01 — Confirm dialog khi đổi mẫu (kiểm tra đầy đủ)
+
+#### Case UX-01a: form có data → switch template → hiện dialog "Đổi mẫu bệnh án?"
+- TT32 đang active với data (v41), click "Mẫu bệnh án" → chọn SUNS
+- Dialog "Đổi mẫu bệnh án?" xuất hiện ngay: "Đổi mẫu sẽ ẩn toàn bộ dữ liệu đã nhập của mẫu hiện tại khỏi biểu mẫu (dữ liệu chỉ thực sự mất khi bạn lưu lại). Bạn có chắc muốn đổi sang 'Bệnh án Béo phì - Chuyển hóa (SUNS)'?"
+- Buttons: "Huỷ" và "Đổi mẫu"
+- **Evidence:** `retest-07-ux01-confirm-dialog.png`
+
+#### Case UX-01b: click "Huỷ" → TT32 vẫn active
+- Click Huỷ → không có thay đổi template, TT32 còn active
+- **Evidence:** `retest-08-ux01-cancel-kept-tt32.png`
+- **Kết quả: PASS**
+
+#### Case UX-01c: click "Đổi mẫu" → chuyển sang SUNS thành công
+- Lần 2 mở dropdown, click SUNS → dialog xuất hiện → click "Đổi mẫu"
+- SUNS template load (117 fields), không có dialog tiếp theo
+- **Evidence:** `retest-09-ux01-doi-mau-confirmed-suns.png`
+- **Kết quả: PASS**
+
+#### Case UX-01d: form trống (encounter mới) → switch template → không có dialog
+- Encounter `bedaaadc` (Lịch Văn Sự): EMR trống, svCount=0, không có template
+- Chọn SUNS → SUNS load ngay, không dialog (`dialogPresent: false`, 117 fields loaded)
+- Chọn TT32 → TT32 load ngay, không dialog (`dialogPresent: false`, 15 fields loaded)
+- **Evidence:** `retest-16-ux01-empty-no-dialog.png`
+- **Kết quả: PASS**
+
+**UX-01 tổng kết: TẤT CẢ 4 sub-case PASS**
+
+---
+
+## 10. GATE DECISION CUỐI (997e1ce)
+
+**TẤT CẢ PASS — ĐƯỢC DEPLOY PRODUCTION**
+
+| Test | Kết quả | Evidence |
+|------|---------|----------|
+| BUG-01 Collapse→save không xóa data | PASS | retest-03 |
+| BUG-02 Auto-save stale closure | PASS | retest-01, retest-02 |
+| BUG-02b New field auto-save | PASS | retest-02 |
+| SUNS 34/34 fields | PASS | retest-05 |
+| TT32 15/15 fields | PASS | retest-06 |
+| Case 3 Edit+uncheck | PASS | retest-04 |
+| Case 5 BS2 view locked | PASS | retest-13 |
+| Case 6 Ký số → read-only | PASS | retest-10, retest-12 |
+| PDF structured fields | PASS (was FINDING) | pdftotext verify |
+| UX-01 dialog với data | PASS | retest-07, retest-08, retest-09 |
+| UX-01 no dialog khi trống | PASS | retest-16 |
+
+**Remaining minor issues (không chặn production):**
+- UX-02: Auto-save không hiện indicator rõ (thời gian lưu hiện nhỏ ở header "Đã lưu lúc HH:MM")
+- UX-03: Confirm dialog khi đổi mẫu chưa nói rõ "dữ liệu vẫn còn nếu đổi lại mẫu cũ" → user có thể bối rối (Low priority UX suggestion)
