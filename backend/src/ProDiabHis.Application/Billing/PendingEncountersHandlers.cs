@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using MediatR;
 using ProDiabHis.Application.Common;
 
@@ -41,7 +41,9 @@ public class ListPendingEncountersQueryHandler
         using var conn = _db.CreateConnection();
         var tid = _tenant.TenantId;
 
-        var where = "WHERE e.tenant_id=@TId AND e.deleted_at IS NULL";
+        // Luot kham lich su import tu SUNS (encounter_no LEG-*) da thanh toan ben SUNS -> khong dua vao
+        // hang cho thu ngan HIS (tranh lap hoa don/ghi nhan doanh thu trung, tam tinh 0d vi chi dinh import khong co gia).
+        var where = "WHERE e.tenant_id=@TId AND e.deleted_at IS NULL AND (e.encounter_no IS NULL OR e.encounter_no NOT LIKE 'LEG-%')";
         var p = new DynamicParameters();
         p.Add("TId", tid);
 
