@@ -1,6 +1,8 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { Fragment, useMemo, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
@@ -104,31 +106,112 @@ export function DynamicFormRenderer({
   if (!schema || schema.length === 0) return null;
 
   return (
-    <div className={cn("space-y-6", className)}>
-      {groups.map((group) => (
-        <div key={group.key} className="space-y-3">
-          {group.title && (
-            <h4 className="text-sm font-semibold text-foreground">{group.title}</h4>
+    <div className={cn("min-w-0 space-y-4", className)}>
+      {groups
+        .filter((group) => group.fields.length > 0)
+        .map((group) => (
+          <GroupCard
+            key={group.key}
+            groupKey={group.key}
+            title={group.title}
+            fields={group.fields}
+            values={values}
+            onChange={onChange}
+            readOnly={readOnly}
+            showRequiredErrors={showRequiredErrors}
+          />
+        ))}
+    </div>
+  );
+}
+
+/** Đếm số mục đã nhập trong 1 field (checklist = số option đã chọn). */
+function countFilled(field: EmrFormField, v: unknown): number {
+  switch (field.type) {
+    case "checklist":
+      return Array.isArray(v) ? v.length : 0;
+    case "checkbox":
+      return v === true ? 1 : 0;
+    case "number":
+      return typeof v === "number" || (typeof v === "string" && v !== "") ? 1 : 0;
+    default:
+      return typeof v === "string" && v.trim() !== "" ? 1 : 0;
+  }
+}
+
+function GroupCard({
+  groupKey,
+  title,
+  fields,
+  values,
+  onChange,
+  readOnly,
+  showRequiredErrors,
+}: {
+  groupKey: string;
+  title: string | null;
+  fields: EmrFormField[];
+  values: EmrFormValues;
+  onChange: (key: string, value: unknown) => void;
+  readOnly: boolean;
+  showRequiredErrors: boolean;
+}) {
+  const [open, setOpen] = useState(true);
+  const bodyId = `emr-group-${groupKey.replace(/\s+/g, "-")}`;
+  const filled = fields.reduce((sum, f) => sum + countFilled(f, values?.[f.key]), 0);
+
+  const body = (
+    <div className="grid grid-cols-1 gap-x-4 gap-y-4 sm:grid-cols-2">
+      {fields.map((field) => (
+        <FieldRenderer
+          key={field.key}
+          field={field}
+          value={values?.[field.key]}
+          onChange={(value) => onChange(field.key, value)}
+          readOnly={readOnly}
+          showError={showRequiredErrors && !!field.required && (
+            values?.[field.key] === undefined || values?.[field.key] === null ||
+            values?.[field.key] === "" ||
+            (Array.isArray(values?.[field.key]) && (values[field.key] as unknown[]).length === 0)
           )}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {group.fields.map((field) => (
-              <FieldRenderer
-                key={field.key}
-                field={field}
-                value={values?.[field.key]}
-                onChange={(value) => onChange(field.key, value)}
-                readOnly={readOnly}
-                showError={showRequiredErrors && !!field.required && (
-                  values?.[field.key] === undefined || values?.[field.key] === null ||
-                  values?.[field.key] === "" ||
-                  (Array.isArray(values?.[field.key]) && (values[field.key] as unknown[]).length === 0)
-                )}
-              />
-            ))}
-          </div>
-        </div>
+        />
       ))}
     </div>
+  );
+
+  return (
+    <section className="min-w-0 overflow-hidden rounded-lg border bg-card text-card-foreground">
+      {title && (
+        <button
+          type="button"
+          onClick={() => setOpen((o) => !o)}
+          aria-expanded={open}
+          aria-controls={bodyId}
+          className="flex min-h-11 w-full items-center gap-2 px-4 py-2.5 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <ChevronDown
+            aria-hidden="true"
+            className={cn(
+              "size-4 shrink-0 text-muted-foreground transition-transform",
+              !open && "-rotate-90"
+            )}
+          />
+          <span className="min-w-0 flex-1 break-words text-sm font-semibold text-foreground">
+            {title}
+          </span>
+          {filled > 0 && (
+            <Badge variant="secondary" aria-label={`${filled} mục đã nhập`}>
+              {filled}
+            </Badge>
+          )}
+        </button>
+      )}
+      {(open || !title) && (
+        <div id={bodyId} className={cn("min-w-0 px-4 pb-4", title ? "border-t pt-4" : "pt-4")}>
+          {body}
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -150,8 +233,8 @@ function FieldRenderer({
   const inputId = `emr-field-${field.key}`;
 
   return (
-    <div className={cn("space-y-1.5", colSpan === 2 && "sm:col-span-2")}>
-      {field.type !== "checkbox" && (
+    <div className={cn("min-w-0 space-y-1.5 [&_input]:w-full", colSpan === 2 && "sm:col-span-2")}>
+      {field.type !== "checkbox" && field.label !== "" && (
         <Label htmlFor={inputId} className={showError ? "text-destructive" : undefined}>
           {field.label}
           {field.required && <span className="ml-0.5 text-destructive">*</span>}
@@ -260,18 +343,19 @@ function FieldRenderer({
         <RadioGroup
           value={typeof value === "string" ? value : ""}
           onValueChange={(v) => onChange(v)}
-          className="flex flex-wrap gap-4"
+          className="grid w-full grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3"
           disabled={readOnly}
         >
           {normalizeOptions(field).map((opt) => (
             <Fragment key={opt.value}>
-              <div className="flex items-center gap-2">
+              <div className="flex min-w-0 items-start gap-2">
                 <RadioGroupItem
                   value={opt.value}
                   id={`${inputId}-${opt.value}`}
                   disabled={readOnly}
+                  className="mt-0.5 shrink-0"
                 />
-                <Label htmlFor={`${inputId}-${opt.value}`} className="cursor-pointer font-normal">
+                <Label htmlFor={`${inputId}-${opt.value}`} className="min-w-0 cursor-pointer break-words font-normal leading-snug">
                   {opt.label}
                 </Label>
               </div>
@@ -281,16 +365,17 @@ function FieldRenderer({
       )}
 
       {field.type === "checklist" && (
-        <div className="flex flex-wrap gap-4">
+        <div className="grid w-full grid-cols-2 gap-x-3 gap-y-2 sm:grid-cols-3">
           {normalizeOptions(field).map((opt) => {
             const arr = Array.isArray(value) ? (value as string[]) : [];
             const checked = arr.includes(opt.value);
             return (
-              <div key={opt.value} className="flex items-center gap-2">
+              <div key={opt.value} className="flex min-w-0 items-start gap-2">
                 <Checkbox
                   id={`${inputId}-${opt.value}`}
                   checked={checked}
                   disabled={readOnly}
+                  className="mt-0.5 shrink-0"
                   onCheckedChange={(v) => {
                     const next = v === true
                       ? [...arr, opt.value]
@@ -298,7 +383,7 @@ function FieldRenderer({
                     onChange(next);
                   }}
                 />
-                <Label htmlFor={`${inputId}-${opt.value}`} className="cursor-pointer font-normal">
+                <Label htmlFor={`${inputId}-${opt.value}`} className="min-w-0 cursor-pointer break-words font-normal leading-snug">
                   {opt.label}
                 </Label>
               </div>
