@@ -208,3 +208,63 @@ Restore về trước toàn bộ:
 zcat /home/stackops/backups/pro-his/prodiab_his_20261110_080822_pre_sync_20261110.sql.gz \
   | docker exec -i pro-his-db bash -c "MYSQL_PWD=<pass> mysql -uroot prodiab_his"
 ```
+
+---
+
+## 2c. Sync bù — Luồng 2 (13/11/2026 lúc ~05:50–06:00 UTC)
+
+> Tiền điều kiện: deploy production form bệnh án SUNS (image `prod-20261113-018969f`) đã Up ổn định, `healthz` = 200.
+
+### Trước sync
+
+| Chỉ số | Nguồn (SUNS diab_his) | Đích (prodiab_his) |
+|--------|----------------------|-------------------|
+| Bệnh nhân | 398 | 397 |
+| Lượt khám | 723 | 718 |
+| Kết quả XN | 3.364 | 3.236 |
+| File CLS | 224 | 216 |
+
+Backup: `/home/stackops/backups/pro-his/prodiab_his_20261113_*_pre_sync_*.sql.gz`
+
+### Kết quả migrate_legacy_his.py (LIVE)
+
+| Thực thể | Thêm mới | Bỏ qua |
+|----------|---------|--------|
+| Bệnh nhân | +4 | 394 skipped |
+| Lượt khám | +8 | 715 skipped |
+| EMR contents | +8 | — |
+| Chẩn đoán | +9 | — |
+| Sinh hiệu | +3 | — |
+| Lab orders | +10 | — |
+| Lab results | +69 | — |
+| Prescriptions | +3 (6 items) | — |
+| Files | +3 inserted, +3 linked | — |
+
+### Sau sync
+
+| Chỉ số | Nguồn | Đích (all) | Đích (active) | Ghi chú |
+|--------|-------|-----------|--------------|---------|
+| Bệnh nhân | 398 | 402 | 344 | 402 total; 58 soft-delete từ trước; +4 BN mới từ SUNS; thêm BN tạo qua web HIS |
+| Lượt khám | 723 | 727 | 643 | 84 soft-delete từ trước; +8 lượt mới; thêm lượt tạo qua web HIS |
+| Kết quả XN | 3.364 | 3.305 | — | Chênh 59 còn lại: thuộc lượt chưa sync (mới nhất) hoặc lượt đã soft-delete |
+| File CLS | 224 | 219 | — | Chênh 5: file thuộc lượt chưa sync |
+
+### Migrations áp sau sync (idempotent)
+
+| File | Kết quả |
+|------|---------|
+| `9236_fix_leg_billing_created_at.sql` | OK |
+| `9237_close_leg_inprogress_encounters.sql` | OK |
+| `9240_seed_suns_emr_templates.sql` | OK |
+
+### Lượt mới kiểm tra ngẫu nhiên
+
+Các lượt +8 mới từ SUNS đã có: EMR content, chẩn đoán, sinh hiệu, lab orders/results, Rx, files tương ứng.
+
+---
+
+## 5. Việc user cần làm (cập nhật 13/11/2026)
+
+1. **pii-backfill** cho **36 BN mới tích lũy** (32 từ 10/11 + 4 từ 13/11): `POST /api/v1/admin/encryption/pii-backfill` (cần admin + 2FA).
+2. **Duyệt giá thuốc đa khớp** (19 thuốc): xem `/srv/apps/stg/his/migration/drug_price_match_report.json`.
+3. Kiểm tra ngẫu nhiên lượt mới trên giao diện HIS.
