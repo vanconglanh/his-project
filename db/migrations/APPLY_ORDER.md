@@ -384,9 +384,9 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
   - Idempotent qua bang log `diab_his_mig_log` (fix_key='9245_appointments_tz').
   - Dong thoi sua fix_visit_completeness_20261017.py de future run da convert VN->UTC.
 
-## Phi kham - dong hoa don phi kham (9246) - 2026-11-13
+## Phi kham - dong hoa don phi kham (9247) - 2026-11-13
 
-- `9246_exam_fee_billing_line.sql`: quy tac nghiep vu PHI KHAM - moi luot kham luon co 1 dong phi kham tren hoa don.
+- `9247_exam_fee_billing_line.sql`: quy tac nghiep vu PHI KHAM - moi luot kham luon co 1 dong phi kham tren hoa don.
   - `diab_his_enc_encounters.exam_service_id CHAR(36) NULL`: snapshot dich vu kham cua LUOT (copy tu patient.exam_service_id luc check-in). Fallback tinh dong phi kham: encounter -> patient -> KBTH.
   - `diab_his_bil_billing_items.is_exam_fee TINYINT(1) NOT NULL DEFAULT 0`: danh dau dong phi kham (cam xoa, luon hien thi).
   - `diab_his_bil_billing_items.adjust_reason VARCHAR(500) NULL`: ly do thu ngan dieu chinh dong phi kham (kem audit log).
