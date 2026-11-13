@@ -337,3 +337,10 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration quyền tài chính dashboard (9239) - 2026-11-13
 
 - `9239_dashboard_finance_permission.sql`: tạo quyền `dashboard.finance` (không cấp cho role nào → chỉ admin thấy doanh thu trên màn Tổng quan). Idempotent.
+
+## Mau benh an SUNS (9240) - 2026-11-13
+
+- `9240_seed_suns_emr_templates.sql`: mang FORM NHAP BENH AN tu SUNS sang HIS qua co che structured_json co san. Seed 2 mau he thong (tenant_id=NULL -> moi tenant):
+  - `aaaaaaaa-0003...` "Benh an Beo phi - Chuyen hoa (SUNS)" [ENDOCRINOLOGY, is_default=1] - 34 truong, 13 nhom (nguon MauBenhAnBeoPhi.html).
+  - `aaaaaaaa-0004...` "Benh an ngoai tru (TT32)" [GENERAL, is_default=0] - 15 truong, 5 nhom (nguon TT32_BenhAnNgoaiTru.html).
+  Chi them row vao diab_his_cli_emr_templates, KHONG sua code BE/FE (FE DynamicFormRenderer tu render). Phu thuoc 9181 (cot structured_json/is_default). Idempotent INSERT IGNORE theo id co dinh.
