@@ -352,3 +352,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration tạm ẩn dashboard với bác sĩ (9242) - 2026-11-13
 
 - `9242_revoke_dashboard_from_bac_si.sql`: TẠM THỜI gỡ `dashboard.read` khỏi role `bac_si`. Cấp lại qua Quản trị > Phân quyền. Idempotent.
+
+## Chinh group mau Beo phi SUNS (9243) - 2026-11-13
+
+- `9243_emr_suns_beophi_regroup.sql`: gom mau "Benh an Beo phi - Chuyen hoa (SUNS)" (9240) tu 13 -> 8 group (gop 5 nhom benh ly vao 1 card "Tien su benh ly"), bo nhan trung tieu de, de layout card/accordion dep hon. UPDATE structured_json, KHONG doi key field. (Doi so tu 9241 -> 9243 de tranh trung voi migration phan quyen 9241/9242 cua coordinator.) Idempotent.

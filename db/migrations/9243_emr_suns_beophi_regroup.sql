@@ -1,5 +1,5 @@
 -- ============================================================
--- Migration: 9241_emr_suns_beophi_regroup
+-- Migration: 9243_emr_suns_beophi_regroup
 -- Tac gia: Team Leader - 2026-11-13
 -- Muc dich: Chinh lai cach chia GROUP cua mau "Benh an Beo phi - Chuyen hoa (SUNS)"
 --   (seed o 9240) de layout dep hon khi render card/accordion:
