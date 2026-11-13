@@ -333,3 +333,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Migration dong luot LEG ket IN_PROGRESS (9237) - 2026-11-10
 
 - `9237_close_leg_inprogress_encounters.sql`: 59 luot LEG (`encounter_no LIKE 'LEG-%'`) con ket `IN_PROGRESS` -> `DONE` + `finished_at`=ngay kham; backup `diab_his_enc_encounters_leg_status_bak_9237`. CHI luot LEG, khong dung native. Idempotent. Billing LEG deu PAID (khong ket). Da ap staging (0 LEG, no-op) + production (59 dong) 2026-11-10.
+
+## Migration quyền tài chính dashboard (9239) - 2026-11-13
+
+- `9239_dashboard_finance_permission.sql`: tạo quyền `dashboard.finance` (không cấp cho role nào → chỉ admin thấy doanh thu trên màn Tổng quan). Idempotent.

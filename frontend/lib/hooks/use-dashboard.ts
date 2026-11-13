@@ -74,7 +74,7 @@ export function useTopDoctors(period: ResolvedPeriod, enabled = true) {
   });
 }
 
-// Top thuoc theo doanh thu = du lieu tai chinh -> enabled theo report.read (BM-104).
+// Top thuoc theo doanh thu = du lieu tai chinh -> enabled theo dashboard.finance (chi admin).
 export function useTopDrugs(period: ResolvedPeriod, enabled = true) {
   return useQuery({
     queryKey: ["dashboard", "top-drugs", period.key],

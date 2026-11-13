@@ -1,4 +1,4 @@
-using System.Security.Claims;
+﻿using System.Security.Claims;
 using FluentAssertions;
 using MediatR;
 using Microsoft.AspNetCore.Http;
@@ -11,9 +11,9 @@ using Xunit;
 namespace ProDiabHis.UnitTests.Dashboard;
 
 /// <summary>
-/// BM-56: endpoint /dashboard/overview dung chung quyen "dashboard.read" (cap cho moi role)
-/// nhung tra ca "today_revenue". Chi role co "report.read" moi duoc xem doanh thu.
-/// Controller phai null-hoa TodayRevenue voi role thieu report.read.
+/// Endpoint /dashboard/overview + kpi-summary dung chung quyen "dashboard.read" (cap cho moi role)
+/// nhung tra ca so lieu tai chinh. Chi admin (quyen "dashboard.finance", khong cap cho role nao)
+/// moi duoc xem; "report.read" (bac si/le tan cung co) KHONG du.
 /// </summary>
 public class DashboardControllerTests
 {
@@ -46,16 +46,30 @@ public class DashboardControllerTests
     }
 
     [Fact]
-    public async Task GetOverview_WithReportRead_KeepsTodayRevenue()
+    public async Task GetOverview_WithDashboardFinance_KeepsTodayRevenue()
     {
         var mediator = Substitute.For<IMediator>();
         mediator.Send(Arg.Any<GetDashboardOverviewQuery>(), Arg.Any<CancellationToken>())
             .Returns(SampleOverview());
-        var controller = BuildController(mediator, "dashboard.read", "report.read");
+        var controller = BuildController(mediator, "dashboard.read", "dashboard.finance");
 
         var result = await controller.GetOverview(CancellationToken.None);
 
         ExtractOverview(result).TodayRevenue.Should().Be(1_250_000m);
+    }
+
+    [Fact]
+    public async Task GetOverview_DoctorWithReportReadOnly_NullsTodayRevenue()
+    {
+        var mediator = Substitute.For<IMediator>();
+        mediator.Send(Arg.Any<GetDashboardOverviewQuery>(), Arg.Any<CancellationToken>())
+            .Returns(SampleOverview());
+        // Bac si co report.read nhung khong phai admin -> khong thay doanh thu.
+        var controller = BuildController(mediator, "dashboard.read", "report.read");
+
+        var result = await controller.GetOverview(CancellationToken.None);
+
+        ExtractOverview(result).TodayRevenue.Should().BeNull();
     }
 
     [Fact]
@@ -125,12 +139,12 @@ public class DashboardControllerTests
     }
 
     [Fact]
-    public async Task GetKpiSummary_WithReportRead_KeepsFinancialFields()
+    public async Task GetKpiSummary_WithDashboardFinance_KeepsFinancialFields()
     {
         var mediator = Substitute.For<IMediator>();
         mediator.Send(Arg.Any<GetDashboardKpiSummaryQuery>(), Arg.Any<CancellationToken>())
             .Returns(SampleKpi());
-        var controller = BuildController(mediator, "dashboard.read", "report.read");
+        var controller = BuildController(mediator, "dashboard.read", "dashboard.finance");
 
         var result = await controller.GetKpiSummary(null, null, CancellationToken.None);
 

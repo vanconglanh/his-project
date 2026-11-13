@@ -144,9 +144,9 @@ export function DashboardOverview() {
     setLastRefresh(new Date());
   }, []);
 
-  // BM-56/BM-104: chỉ role có report.read mới thấy số liệu tài chính.
+  // Số liệu tài chính trên dashboard chỉ admin thấy (quyền dashboard.finance, mặc định không cấp cho role nào).
   const { has } = usePermissions();
-  const canViewRevenue = has("report.read");
+  const canViewRevenue = has("dashboard.finance");
 
   const { data: kpi, isLoading: kpiLoading } = useKpiSummary(period);
   const { data: revenueTrend, isLoading: revLoading, isError: revError } = useRevenueTrend(period, canViewRevenue);

@@ -1,4 +1,4 @@
-using MediatR;
+﻿using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ProDiabHis.Api.Filters;
@@ -21,6 +21,11 @@ public class DashboardController : ControllerBase
 
     public DashboardController(IMediator mediator) => _mediator = mediator;
 
+    /// <summary>So lieu tai chinh tren dashboard (doanh thu, cong no, top bac si/thuoc theo doanh thu).
+    /// Khong cap cho role nao (migration 9239) -> chi admin (is_super_admin) thay; muon mo cho ke toan
+    /// thi tick quyen nay trong Quan tri > Phan quyen. Trang /reports van dung report.read.</summary>
+    private const string FinancePermission = "dashboard.finance";
+
     /// <summary>KPI tong quan hom nay</summary>
     [HttpGet("overview")]
     [RequirePermission("dashboard.read")]
@@ -29,9 +34,9 @@ public class DashboardController : ControllerBase
         var result = await _mediator.Send(new GetDashboardOverviewQuery(), ct);
 
         // BM-56: overview dung chung quyen "dashboard.read" (cap cho moi role) nhung mang ca
-        // "today_revenue". Chi role co "report.read" (nhu trang Bao cao /reports) moi duoc xem
+        // "today_revenue". Chi admin (quyen dashboard.finance) moi duoc xem
         // doanh thu -> null-hoa TodayRevenue voi role khac (vd ky_thuat_vien) de khong lo so lieu.
-        if (!CurrentUserHasPermission("report.read"))
+        if (!CurrentUserHasPermission(FinancePermission))
         {
             result = result with { TodayRevenue = null };
         }
@@ -51,7 +56,7 @@ public class DashboardController : ControllerBase
 
     /// <summary>KPI tong hop theo ky [from,to] + so sanh ky truoc (bo sung chi so BI).
     /// Mac dinh 30 ngay gan nhat. Truong tai chinh (doanh thu, doanh thu theo nhom, cong no)
-    /// bi null-hoa voi role khong co report.read (BM-104: bac si khong xem tai chinh).</summary>
+    /// bi null-hoa voi role khong co dashboard.finance (chi admin xem tai chinh).</summary>
     [HttpGet("kpi-summary")]
     [RequirePermission("dashboard.read")]
     public async Task<IActionResult> GetKpiSummary(
@@ -62,7 +67,7 @@ public class DashboardController : ControllerBase
         var f = from ?? today.AddDays(-29);
         var result = await _mediator.Send(new GetDashboardKpiSummaryQuery(f, t), ct);
 
-        if (!CurrentUserHasPermission("report.read"))
+        if (!CurrentUserHasPermission(FinancePermission))
         {
             result = result with { Revenue = null, RevenueByGroup = null, OutstandingDebt = null };
         }
@@ -72,7 +77,7 @@ public class DashboardController : ControllerBase
 
     /// <summary>Bieu do xu huong doanh thu</summary>
     [HttpGet("charts/revenue-trend")]
-    [RequirePermission("report.read")] // BM-56: du lieu doanh thu - chi role co report.read (ke toan, admin)
+    [RequirePermission(FinancePermission)] // so lieu doanh thu dashboard - chi admin (dashboard.finance)
     public async Task<IActionResult> GetRevenueTrend(
         [FromQuery] string range = "30d",
         [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,
@@ -96,7 +101,7 @@ public class DashboardController : ControllerBase
 
     /// <summary>Top bac si theo doanh thu</summary>
     [HttpGet("charts/top-doctors")]
-    [RequirePermission("report.read")] // BM-56: du lieu doanh thu theo bac si - chi role co report.read
+    [RequirePermission(FinancePermission)] // doanh thu theo bac si - chi admin (dashboard.finance)
     public async Task<IActionResult> GetTopDoctors(
         [FromQuery] string range = "30d",
         [FromQuery] int top = 5,
@@ -109,9 +114,9 @@ public class DashboardController : ControllerBase
         return Ok(new { data = new { series } });
     }
 
-    /// <summary>Top thuoc theo doanh thu — du lieu tai chinh, chi role co report.read (BM-104).</summary>
+    /// <summary>Top thuoc theo doanh thu — du lieu tai chinh, chi admin (dashboard.finance).</summary>
     [HttpGet("charts/top-drugs")]
-    [RequirePermission("report.read")]
+    [RequirePermission(FinancePermission)]
     public async Task<IActionResult> GetTopDrugs(
         [FromQuery] string range = "30d",
         [FromQuery] int top = 5,
