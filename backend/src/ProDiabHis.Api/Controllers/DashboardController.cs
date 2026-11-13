@@ -21,7 +21,8 @@ public class DashboardController : ControllerBase
 
     public DashboardController(IMediator mediator) => _mediator = mediator;
 
-    /// <summary>So lieu tai chinh tren dashboard (doanh thu, cong no, top bac si/thuoc theo doanh thu).
+    /// <summary>So lieu tai chinh/kinh doanh tren dashboard (doanh thu, cong no, top bac si/thuoc,
+    /// luot kham ky + xu huong luot kham, BN moi/tai kham).
     /// Khong cap cho role nao (migration 9239) -> chi admin (is_super_admin) thay; muon mo cho ke toan
     /// thi tick quyen nay trong Quan tri > Phan quyen. Trang /reports van dung report.read.</summary>
     private const string FinancePermission = "dashboard.finance";
@@ -69,7 +70,12 @@ public class DashboardController : ControllerBase
 
         if (!CurrentUserHasPermission(FinancePermission))
         {
-            result = result with { Revenue = null, RevenueByGroup = null, OutstandingDebt = null };
+            result = result with
+            {
+                Revenue = null, RevenueByGroup = null, OutstandingDebt = null,
+                // So lieu kinh doanh toan phong kham (luot kham, BN moi/tai kham) cung chi admin xem
+                Encounters = null, NewPatients = null, ReturningPatients = null
+            };
         }
 
         return Ok(new { data = result });
@@ -89,7 +95,7 @@ public class DashboardController : ControllerBase
 
     /// <summary>Bieu do xu huong luot kham</summary>
     [HttpGet("charts/encounters-trend")]
-    [RequirePermission("dashboard.read")]
+    [RequirePermission(FinancePermission)] // luot kham toan phong kham = so lieu kinh doanh, chi admin
     public async Task<IActionResult> GetEncountersTrend(
         [FromQuery] string range = "30d",
         [FromQuery] DateOnly? from = null, [FromQuery] DateOnly? to = null,

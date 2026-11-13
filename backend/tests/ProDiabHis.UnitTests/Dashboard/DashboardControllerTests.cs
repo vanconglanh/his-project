@@ -132,9 +132,11 @@ public class DashboardControllerTests
         kpi.Revenue.Should().BeNull();
         kpi.RevenueByGroup.Should().BeNull();
         kpi.OutstandingDebt.Should().BeNull();
-        // Chi so phi tai chinh van giu nguyen cho moi role.
-        kpi.Encounters.Current.Should().Be(120);
-        kpi.ReturningPatients.Should().Be(18);
+        // So lieu kinh doanh toan phong kham (luot kham, BN moi/tai kham) cung chi admin xem.
+        kpi.Encounters.Should().BeNull();
+        kpi.NewPatients.Should().BeNull();
+        kpi.ReturningPatients.Should().BeNull();
+        // Chi so van hanh/lam sang van giu nguyen cho moi role.
         kpi.WaitingNow.Should().Be(2);
     }
 

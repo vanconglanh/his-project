@@ -344,3 +344,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
   - `aaaaaaaa-0003...` "Benh an Beo phi - Chuyen hoa (SUNS)" [ENDOCRINOLOGY, is_default=1] - 34 truong, 13 nhom (nguon MauBenhAnBeoPhi.html).
   - `aaaaaaaa-0004...` "Benh an ngoai tru (TT32)" [GENERAL, is_default=0] - 15 truong, 5 nhom (nguon TT32_BenhAnNgoaiTru.html).
   Chi them row vao diab_his_cli_emr_templates, KHONG sua code BE/FE (FE DynamicFormRenderer tu render). Phu thuoc 9181 (cot structured_json/is_default). Idempotent INSERT IGNORE theo id co dinh.
+
+## Migration gỡ quyền báo cáo của bác sĩ (9241) - 2026-11-13
+
+- `9241_revoke_report_from_bac_si.sql`: gỡ `report.read`, `report.build`, `report.date_range.extended` khỏi role `bac_si` (bác sĩ không xem báo cáo tài chính / tự tạo báo cáo). Cập nhật mô tả `dashboard.finance`. Idempotent. Bác sĩ đăng nhập lại để JWT cập nhật.

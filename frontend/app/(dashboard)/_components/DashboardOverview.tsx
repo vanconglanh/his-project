@@ -144,13 +144,13 @@ export function DashboardOverview() {
     setLastRefresh(new Date());
   }, []);
 
-  // Số liệu tài chính trên dashboard chỉ admin thấy (quyền dashboard.finance, mặc định không cấp cho role nào).
+  // Số liệu tài chính/kinh doanh (doanh thu, công nợ, lượt khám, BN mới/tái khám) chỉ admin thấy (quyền dashboard.finance, mặc định không cấp cho role nào).
   const { has } = usePermissions();
   const canViewRevenue = has("dashboard.finance");
 
   const { data: kpi, isLoading: kpiLoading } = useKpiSummary(period);
   const { data: revenueTrend, isLoading: revLoading, isError: revError } = useRevenueTrend(period, canViewRevenue);
-  const { data: encountersTrend, isLoading: encLoading, isError: encError } = useEncountersTrend(period);
+  const { data: encountersTrend, isLoading: encLoading, isError: encError } = useEncountersTrend(period, canViewRevenue);
   const { data: topDoctors, isLoading: docLoading, isError: docError } = useTopDoctors(period, canViewRevenue);
   const { data: topDrugs, isLoading: drugLoading, isError: drugError } = useTopDrugs(period, canViewRevenue);
   const { data: hba1c, isLoading: hba1cLoading, isError: hba1cError } = useHba1cDistribution();
@@ -246,31 +246,35 @@ export function DashboardOverview() {
             loading={kpiLoading}
           />
         )}
-        <KpiCard
-          className="flex-1 min-w-[200px]"
-          title="Lượt khám kỳ"
-          value={kpi ? num(kpi.encounters.current) : "—"}
-          icon={Stethoscope}
-          delta={kpi?.encounters.change_pct ?? undefined}
-          deltaLabel="so kỳ trước"
-          loading={kpiLoading}
-        />
-        <KpiCard
-          className="flex-1 min-w-[200px]"
-          title="Bệnh nhân mới"
-          value={kpi ? num(kpi.new_patients.current) : "—"}
-          icon={UserPlus}
-          delta={kpi?.new_patients.change_pct ?? undefined}
-          deltaLabel="so kỳ trước"
-          loading={kpiLoading}
-        />
-        <KpiCard
-          className="flex-1 min-w-[200px]"
-          title="Bệnh nhân tái khám"
-          value={kpi ? num(kpi.returning_patients) : "—"}
-          icon={Repeat}
-          loading={kpiLoading}
-        />
+        {canViewRevenue && (
+          <>
+          <KpiCard
+            className="flex-1 min-w-[200px]"
+            title="Lượt khám kỳ"
+            value={kpi?.encounters ? num(kpi.encounters.current) : "—"}
+            icon={Stethoscope}
+            delta={kpi?.encounters?.change_pct ?? undefined}
+            deltaLabel="so kỳ trước"
+            loading={kpiLoading}
+          />
+          <KpiCard
+            className="flex-1 min-w-[200px]"
+            title="Bệnh nhân mới"
+            value={kpi?.new_patients ? num(kpi.new_patients.current) : "—"}
+            icon={UserPlus}
+            delta={kpi?.new_patients?.change_pct ?? undefined}
+            deltaLabel="so kỳ trước"
+            loading={kpiLoading}
+          />
+          <KpiCard
+            className="flex-1 min-w-[200px]"
+            title="Bệnh nhân tái khám"
+            value={kpi?.returning_patients != null ? num(kpi.returning_patients) : "—"}
+            icon={Repeat}
+            loading={kpiLoading}
+          />
+          </>
+        )}
       </div>
 
       {/* Chỉ số phụ — flex-wrap + flex-1 min-w để lấp đầy lưới, không để ô trống khi ẩn card */}
@@ -336,9 +340,11 @@ export function DashboardOverview() {
           </ChartCard>
         )}
 
-        <ChartCard title={t("chart.encountersTrend")} loading={encLoading} error={encError}>
-          <EncountersTrendChart data={encountersTrend?.series ?? []} />
-        </ChartCard>
+        {canViewRevenue && (
+          <ChartCard title={t("chart.encountersTrend")} loading={encLoading} error={encError}>
+            <EncountersTrendChart data={encountersTrend?.series ?? []} />
+          </ChartCard>
+        )}
 
         {canViewRevenue && (
           <ChartCard title={t("chart.topDoctors")} loading={docLoading} error={docError}>

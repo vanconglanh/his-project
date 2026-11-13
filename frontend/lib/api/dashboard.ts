@@ -52,9 +52,9 @@ export interface DashboardKpiSummary {
   from: string;
   to: string;
   revenue: KpiCompare | null;
-  encounters: KpiCompare;
-  new_patients: KpiCompare;
-  returning_patients: number;
+  encounters: KpiCompare | null;
+  new_patients: KpiCompare | null;
+  returning_patients: number | null;
   waiting_now: number;
   in_progress_now: number;
   revenue_by_group: RevenueGroupItem[] | null;

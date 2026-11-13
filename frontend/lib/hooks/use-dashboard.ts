@@ -54,10 +54,12 @@ export function useRevenueTrend(period: ResolvedPeriod, enabled = true) {
   });
 }
 
-export function useEncountersTrend(period: ResolvedPeriod) {
+// Luot kham toan phong kham = so lieu kinh doanh -> enabled theo dashboard.finance (chi admin).
+export function useEncountersTrend(period: ResolvedPeriod, enabled = true) {
   return useQuery({
     queryKey: ["dashboard", "encounters-trend", period.key],
     queryFn: () => getEncountersTrend("30d", params(period)),
+    enabled,
     refetchInterval: FIVE_MINUTES,
     retry: false,
   });

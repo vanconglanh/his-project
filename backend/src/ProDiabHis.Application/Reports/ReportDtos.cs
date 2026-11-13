@@ -1,4 +1,4 @@
-using System.Text.Json.Serialization;
+﻿using System.Text.Json.Serialization;
 
 namespace ProDiabHis.Application.Reports;
 
@@ -99,9 +99,9 @@ public record DashboardKpiSummaryResponse(
     DateOnly From,
     DateOnly To,
     KpiCompare? Revenue,
-    KpiCompare Encounters,
-    KpiCompare NewPatients,
-    int ReturningPatients,
+    KpiCompare? Encounters,
+    KpiCompare? NewPatients,
+    int? ReturningPatients,
     int WaitingNow,
     int InProgressNow,
     IReadOnlyList<RevenueGroupItem>? RevenueByGroup,
