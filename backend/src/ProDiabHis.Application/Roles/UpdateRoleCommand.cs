@@ -1,4 +1,4 @@
-using MediatR;
+﻿using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ProDiabHis.Application.Auth;
 using ProDiabHis.Application.Common;
@@ -28,8 +28,9 @@ public class UpdateRoleCommandHandler : IRequestHandler<UpdateRoleCommand, Resul
         if (role is null)
             return Result<RoleResponse>.Failure("ROLE_NOT_FOUND", "Không tìm thấy vai trò");
 
-        if (role.RoleType == RoleType.System)
-            return Result<RoleResponse>.Failure("ROLE_SYSTEM_PROTECTED", "Không thể xóa vai trò hệ thống");
+        // Vai tro he thong: admin duoc chinh quyen + mo ta; khong doi ten (xoa da chan o DeleteRoleCommand).
+        if (role.RoleType == RoleType.System && req.Name != null && req.Name != role.Name)
+            return Result<RoleResponse>.Failure("ROLE_SYSTEM_PROTECTED", "Không thể đổi tên vai trò hệ thống");
 
         if (req.Name != null) role.Name = req.Name;
         if (req.Description != null) role.Description = req.Description;

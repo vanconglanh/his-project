@@ -1,4 +1,4 @@
-using MediatR;
+﻿using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ProDiabHis.Application.Auth;
 using ProDiabHis.Application.Common;
@@ -38,6 +38,17 @@ public class AssignRolesCommandHandler : IRequestHandler<AssignRolesCommand, Res
 
         if (roles.Count != roleCodes.Count)
             return Result<UserResponse>.Failure("ROLE_NOT_FOUND", "Một hoặc nhiều vai trò không tồn tại");
+
+        if (roleCodes.Count == 0)
+            return Result<UserResponse>.Failure("ROLE_REQUIRED", "Người dùng phải có ít nhất một vai trò");
+
+        // Gan = thay the toan bo: go vai tro khong con duoc chon (truoc day chi them, bo tick khong co tac dung)
+        var keepIds = roles.Select(r => r.Id).ToHashSet();
+        foreach (var ur in user.UserRoles.Where(ur => !keepIds.Contains(ur.RoleId)).ToList())
+        {
+            user.UserRoles.Remove(ur);
+            _db.UserRoles.Remove(ur);
+        }
 
         foreach (var role in roles)
         {

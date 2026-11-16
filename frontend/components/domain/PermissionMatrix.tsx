@@ -28,7 +28,7 @@ export function PermissionMatrix({ role, onSaved }: PermissionMatrixProps) {
   const { data: permissions = [] } = usePermissions();
   const updateMutation = useUpdateRole();
 
-  // BM-107: vai trò hệ thống bị backend chặn sửa (ROLE_SYSTEM_PROTECTED) -> chỉ xem.
+  // Vai trò hệ thống: admin được chỉnh quyền (không đổi tên/mã, không xoá vai trò).
   const isSystem = role.role_type === "SYSTEM";
 
   const [selected, setSelected] = useState<string[]>(role.permission_codes ?? []);
@@ -77,8 +77,8 @@ export function PermissionMatrix({ role, onSaved }: PermissionMatrixProps) {
         <div className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
           <Lock className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
           <span>
-            Vai trò hệ thống không thể chỉnh sửa quyền. Tạo vai trò tuỳ chỉnh để
-            điều chỉnh phân quyền theo nhu cầu.
+            Vai trò hệ thống: được chỉnh quyền, không đổi tên và không xoá được.
+            Người dùng cần đăng nhập lại để quyền mới có hiệu lực.
           </span>
         </div>
       )}
@@ -97,7 +97,7 @@ export function PermissionMatrix({ role, onSaved }: PermissionMatrixProps) {
                     key={p.code}
                     htmlFor={`pm-${p.code}`}
                     className="flex items-center justify-between px-3 py-2 cursor-pointer data-[disabled=true]:cursor-default"
-                    data-disabled={isSystem}
+                    data-disabled={false}
                   >
                     <div>
                       <span className="text-sm">{p.description ?? p.code}</span>
@@ -108,7 +108,7 @@ export function PermissionMatrix({ role, onSaved }: PermissionMatrixProps) {
                     <Checkbox
                       id={`pm-${p.code}`}
                       checked={checked}
-                      disabled={isSystem}
+                      disabled={updateMutation.isPending}
                       onCheckedChange={() => toggle(p.code)}
                       aria-label={p.description ?? p.code}
                     />
@@ -123,7 +123,7 @@ export function PermissionMatrix({ role, onSaved }: PermissionMatrixProps) {
         )}
       </div>
 
-      {!isSystem && (
+      {(
         <div className="flex items-center justify-end gap-3 pt-2">
           <span className="mr-auto text-xs text-muted-foreground">
             Đã chọn {selected.length} quyền
