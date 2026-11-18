@@ -15,7 +15,6 @@ import { ReceptionQueueBoard } from "@/components/domain/ReceptionQueueBoard";
 import { ReceptionTodayAppointments } from "@/components/domain/ReceptionTodayAppointments";
 import { useReceptionStats } from "@/lib/hooks/use-reception";
 import { usePermissions } from "@/lib/hooks/use-permissions";
-import { isNursingRole } from "@/lib/utils/roles";
 import { toast } from "sonner";
 import type { AppointmentTodayResponse } from "@/lib/api/types";
 
@@ -49,7 +48,7 @@ function ReceptionCheckInPanel({
 export default function ReceptionPage() {
   const router = useRouter();
   const { data: stats, isLoading: statsLoading } = useReceptionStats();
-  const { roles } = usePermissions();
+  const { hasAny } = usePermissions();
   // BM-33: lich hen CONFIRMED duoc chon "Check-in" tu danh sach -> prefill vao form tiep don ben trai.
   const [prefillAppointment, setPrefillAppointment] = useState<PrefillAppointment | null>(null);
 
@@ -79,9 +78,10 @@ export default function ReceptionPage() {
     );
     scrollToCheckInForm();
   };
-  // BM-05: Dieu duong/KTV chi theo doi + goi benh nhan trong "Bang hang doi", KHONG lam
-  // nghiep vu tiep don (dang ky kham/tao benh nhan moi) - an han panel ben trai.
-  const isNursing = isNursingRole(roles);
+  // BM-05: role chi theo doi + goi benh nhan (Dieu duong/KTV) KHONG lam nghiep vu tiep don.
+  // Xet theo QUYEN thuc te (admin chinh trong Phan quyen), khong theo ten role: user kiem
+  // nhieu role (vd Le tan + Dieu duong) hoac role duoc cap reception.create/checkin van tiep don duoc.
+  const isNursing = !hasAny(["reception.create", "reception.checkin"]);
 
   // Keyboard shortcut F2 → navigate to /patients/new (khong ap dung cho Dieu duong/KTV,
   // dang ky benh nhan moi khong thuoc nghiep vu cua ho - BM-05).
