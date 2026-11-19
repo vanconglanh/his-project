@@ -180,6 +180,16 @@ export function ClsRoundCreateDialog({
           is_free: freeCodes.has(x.code),
         })),
     };
+    // HIS-008: khong gui dot rong - item thieu kind (bo mau cu chua chuan hoa) se bi loc
+    // het o tren -> truoc day van tao dot "0 dich vu".
+    const sent = (body.lab_tests?.length ?? 0) + (body.rad_orders?.length ?? 0);
+    if (sent === 0) {
+      toast.error("Chưa có dịch vụ hợp lệ nào trong đợt chỉ định");
+      return;
+    }
+    if (sent < cart.length) {
+      toast.warning(`Bỏ qua ${cart.length - sent} dịch vụ không xác định được loại (XN/CĐHA)`);
+    }
     onSubmit(body);
     reset();
   }
@@ -307,10 +317,12 @@ export function ClsRoundCreateDialog({
               {cart.length === 0 ? (
                 <p className="p-3 text-sm text-muted-foreground">Chưa chọn dịch vụ nào.</p>
               ) : (
-                cart.map((item) => {
+                cart.map((item, idx) => {
                   const isFree = freeCodes.has(item.code);
                   return (
                     <div key={item.code} className="flex items-center gap-2 rounded-md px-2 py-1">
+                      {/* HIS-009: so thu tu truoc moi chi dinh */}
+                      <span className="w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{idx + 1}.</span>
                       <span className="font-mono text-xs tabular-nums text-primary">{item.code}</span>
                       <span className="flex-1 line-clamp-2 text-sm">{item.name}</span>
                       <span
