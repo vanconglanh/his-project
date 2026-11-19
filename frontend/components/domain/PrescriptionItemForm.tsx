@@ -31,6 +31,26 @@ const ROUTES = [
   { value: "OTHER", label: "Khác" },
 ] as const;
 
+type RouteCode = (typeof ROUTES)[number]["value"];
+
+// HIS-012: map duong dung trong danh muc thuoc (diab_his_pha_drugs.route, migration 9180:
+// uong|tiem_bap|tiem_tinh_mach|...) sang ma FE. Khong co du lieu -> undefined (bat bac si
+// chon), KHONG mac dinh "Uống" (thuoc tiem nhu Ozempic bi ghi sai duong dung).
+const DRUG_ROUTE_MAP: Record<string, RouteCode> = {
+  uong: "ORAL", ngam: "ORAL",
+  tiem_bap: "IM", tiem_tinh_mach: "IV", truyen_tinh_mach: "IV", tiem_duoi_da: "SC",
+  boi_ngoai: "TOP", hit: "INH", xit: "INH", nho_mat: "OPH", nho_tai: "OTIC", nho_mui: "NAS",
+  dat: "REC", khac: "OTHER",
+};
+
+export function resolveDefaultRoute(drugRoute?: string | null): RouteCode | undefined {
+  if (!drugRoute) return undefined;
+  const raw = drugRoute.trim();
+  const upper = raw.toUpperCase();
+  if (ROUTES.some((r) => r.value === upper)) return upper as RouteCode;
+  return DRUG_ROUTE_MAP[raw.toLowerCase()];
+}
+
 const schema = z
   .object({
     morning_dose: z.coerce.number().min(0).default(0),
@@ -38,7 +58,9 @@ const schema = z
     afternoon_dose: z.coerce.number().min(0).default(0),
     evening_dose: z.coerce.number().min(0).default(0),
     cach_dung: z.string().optional(),
-    route: z.enum(["ORAL", "IV", "IM", "SC", "TOP", "INH", "OPH", "OTIC", "NAS", "REC", "OTHER"]),
+    route: z.enum(["ORAL", "IV", "IM", "SC", "TOP", "INH", "OPH", "OTIC", "NAS", "REC", "OTHER"], {
+      message: "Vui lòng chọn đường dùng",
+    }),
     duration_days: z.coerce.number().int().min(1, "Tối thiểu 1 ngày"),
     quantity: z.coerce.number().min(0.1, "Bắt buộc"),
     instructions: z.string().optional(),
@@ -60,6 +82,7 @@ interface Props {
 
 export function PrescriptionItemForm({ drug, onSubmit, onCancel, loading }: Props) {
   const [isManualQuantity, setIsManualQuantity] = useState(false);
+  const defaultRoute = resolveDefaultRoute(drug.route);
 
   const {
     register,
@@ -70,7 +93,7 @@ export function PrescriptionItemForm({ drug, onSubmit, onCancel, loading }: Prop
   } = useForm<FormData>({
     resolver: zodResolver(schema) as any,
     defaultValues: {
-      route: "ORAL",
+      route: defaultRoute,
       duration_days: 7,
       morning_dose: 0,
       noon_dose: 0,
@@ -148,11 +171,11 @@ export function PrescriptionItemForm({ drug, onSubmit, onCancel, loading }: Prop
             <Label htmlFor="route">Đường dùng</Label>
             <Select
               items={Object.fromEntries(ROUTES.map((r) => [r.value, r.label]))}
-              defaultValue="ORAL"
-              onValueChange={(v) => setValue("route", v as FormData["route"])}
+              defaultValue={defaultRoute ?? null}
+              onValueChange={(v) => setValue("route", v as FormData["route"], { shouldValidate: true })}
             >
-              <SelectTrigger id="route">
-                <SelectValue />
+              <SelectTrigger id="route" aria-invalid={!!errors.route}>
+                <SelectValue placeholder="Chọn đường dùng" />
               </SelectTrigger>
               <SelectContent>
                 {ROUTES.map((r) => (
@@ -162,6 +185,7 @@ export function PrescriptionItemForm({ drug, onSubmit, onCancel, loading }: Prop
                 ))}
               </SelectContent>
             </Select>
+            {errors.route && <p className="text-xs text-destructive">{errors.route.message}</p>}
           </div>
 
           <div className="space-y-1">
@@ -177,25 +201,25 @@ export function PrescriptionItemForm({ drug, onSubmit, onCancel, loading }: Prop
               <Label htmlFor="morning_dose" className="text-xs font-normal text-muted-foreground">
                 Sáng
               </Label>
-              <Input id="morning_dose" type="number" step="0.5" min={0} {...register("morning_dose")} />
+              <Input id="morning_dose" type="number" step="any" min={0} {...register("morning_dose")} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="noon_dose" className="text-xs font-normal text-muted-foreground">
                 Trưa
               </Label>
-              <Input id="noon_dose" type="number" step="0.5" min={0} {...register("noon_dose")} />
+              <Input id="noon_dose" type="number" step="any" min={0} {...register("noon_dose")} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="afternoon_dose" className="text-xs font-normal text-muted-foreground">
                 Chiều
               </Label>
-              <Input id="afternoon_dose" type="number" step="0.5" min={0} {...register("afternoon_dose")} />
+              <Input id="afternoon_dose" type="number" step="any" min={0} {...register("afternoon_dose")} />
             </div>
             <div className="space-y-1">
               <Label htmlFor="evening_dose" className="text-xs font-normal text-muted-foreground">
                 Tối
               </Label>
-              <Input id="evening_dose" type="number" step="0.5" min={0} {...register("evening_dose")} />
+              <Input id="evening_dose" type="number" step="any" min={0} {...register("evening_dose")} />
             </div>
           </div>
           {errors.morning_dose && <p className="text-xs text-destructive">{errors.morning_dose.message}</p>}
@@ -224,7 +248,7 @@ export function PrescriptionItemForm({ drug, onSubmit, onCancel, loading }: Prop
             <Input
               id="quantity"
               type="number"
-              step="0.5"
+              step="any"
               min={0}
               value={quantity ?? 0}
               onChange={handleQuantityChange}
