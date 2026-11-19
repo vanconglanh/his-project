@@ -41,7 +41,14 @@ function buildItems(vital: Record<string, unknown>, glucoseUnit: GlucoseUnit): V
   if (sys != null && dia != null)
     items.push({ label: "Huyết áp", value: `${sys}/${dia}`, abnormal: sys > 140 || dia > 90 });
   if (spo2 != null) items.push({ label: "SpO2", value: `${spo2}%`, abnormal: spo2 < 95 });
+  const height = num(vital.height_cm);
+  // HIS-003#1: man hinh bac si thieu Chieu cao
+  if (height != null) items.push({ label: "Chiều cao", value: `${height} cm`, abnormal: false });
   if (weight != null) items.push({ label: "Cân nặng", value: `${weight} kg`, abnormal: false });
+  if (height != null && weight != null && height > 0) {
+    const bmi = Math.round((weight / Math.pow(height / 100, 2)) * 10) / 10;
+    items.push({ label: "BMI", value: `${bmi}`, abnormal: bmi >= 25 || bmi < 18.5 });
+  }
   if (glucose != null)
     // Ngưỡng bất thường so trên giá trị LƯU mg/dL (>180 mg/dL ≈ 10.0 mmol/L),
     // độc lập đơn vị hiển thị để không lệch khi đổi đơn vị.

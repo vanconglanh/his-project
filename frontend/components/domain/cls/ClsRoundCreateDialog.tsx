@@ -35,6 +35,7 @@ import { useDebounce } from "@/lib/hooks/use-debounce";
 import { formatVnd } from "@/lib/utils/encounter-format";
 import type { ClsCatalogItem } from "@/lib/api/types";
 import type { CreateClsRoundRequest } from "@/lib/api/cls-rounds";
+import { searchClsCatalog } from "@/lib/api/cls-orders";
 
 export interface ClsRoundCreateDialogProps {
   open: boolean;
@@ -119,14 +120,31 @@ export function ClsRoundCreateDialog({
 
   // BM-12: nap mot bo mau da luu vao gio hien tai - CONG DON vao gio (khong thay the) de
   // bac si co the ghep nhieu mau/dich vu le trong 1 dot, tru trung ma da co san.
-  function applyTemplate(id: string) {
+  async function applyTemplate(id: string) {
     const tpl = templates?.find((t) => t.id === id);
     if (!tpl) return;
     setTemplateId(id);
+    // HIS-008#3/#4: bo mau cu chi luu {code, type} (khong co kind/name/gia) -> gio hien ma,
+    // va loc kind==="LAB"/"RAD" ra rong -> tao dot "0 dich vu". Nap lai day du tu danh muc.
+    const hydrated: ClsCatalogItem[] = await Promise.all(
+      tpl.items.map(async (raw) => {
+        const x = raw as ClsCatalogItem & { type?: string; is_free?: boolean };
+        const kind = (x.kind ?? x.type) as ClsCatalogItem["kind"];
+        if (x.name && x.kind) return x;
+        try {
+          const found = (await searchClsCatalog({ q: x.code, kind, limit: 10 }))
+            ?.find((c) => c.code === x.code);
+          if (found) return { ...found, is_free: x.is_free } as ClsCatalogItem;
+        } catch {
+          /* giu fallback ben duoi */
+        }
+        return { ...x, kind, name: x.name ?? x.code } as ClsCatalogItem;
+      })
+    );
     let addedCount = 0;
     setCart((prev) => {
       const existingCodes = new Set(prev.map((x) => x.code));
-      const toAdd = tpl.items.filter((x) => !existingCodes.has(x.code));
+      const toAdd = hydrated.filter((x) => !existingCodes.has(x.code));
       addedCount = toAdd.length;
       return [...toAdd, ...prev];
     });

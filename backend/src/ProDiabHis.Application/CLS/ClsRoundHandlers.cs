@@ -152,13 +152,6 @@ public class CreateClsRoundCommandHandler : IRequestHandler<CreateClsRoundComman
         var now = DateTime.UtcNow;
         var userId = _user.UserId?.ToString();
 
-        await conn.ExecuteAsync($@"
-            INSERT INTO {ClsRoundSql.RoundTable}
-                (id, tenant_id, encounter_id, round_no, status, payment_status, total_amount,
-                 note, created_at, created_by, updated_at, updated_by)
-            VALUES (@Id, @TId, @EId, @No, 'OPEN', 'UNPAID', 0, @Note, @Now, @Uid, @Now, @Uid)",
-            new { Id = roundId, TId = tid, EId = encId, No = roundNo, Note = cmd.Request.Note, Now = now, Uid = userId });
-
         // BUG-F02: validate truoc khi insert bat ky dong nao - ma XN/CDHA khong co trong danh
         // muc thi tra VALIDATION_ERROR, khong lang le tao chi dinh gia 0d.
         var labTests = cmd.Request.LabTests ?? new List<ClsRoundLabItemRequest>();
@@ -179,6 +172,20 @@ public class CreateClsRoundCommandHandler : IRequestHandler<CreateClsRoundComman
                 return Result<ClsRoundResponse>.Failure("VALIDATION_ERROR",
                     $"Mã dịch vụ '{o.ProcedureCode}' không tồn tại trong danh mục");
         }
+
+        // HIS-008#3: khong tao dot rong (truoc day INSERT dot truoc khi validate -> loi van de lai
+        // dot "0 dich vu"). Che do tu dong gom chi dinh cu thi cho phep dot rong.
+        var autoMergeEarly = await _settings.GetBoolAsync(AutoMergeSettingKey, false, ct);
+        if (labTests.Count == 0 && radOrdersPre.Count == 0 && !autoMergeEarly)
+            return Result<ClsRoundResponse>.Failure("CLS_ROUND_EMPTY",
+                "Đợt chỉ định chưa có dịch vụ nào");
+
+        await conn.ExecuteAsync($@"
+            INSERT INTO {ClsRoundSql.RoundTable}
+                (id, tenant_id, encounter_id, round_no, status, payment_status, total_amount,
+                 note, created_at, created_by, updated_at, updated_by)
+            VALUES (@Id, @TId, @EId, @No, 'OPEN', 'UNPAID', 0, @Note, @Now, @Uid, @Now, @Uid)",
+            new { Id = roundId, TId = tid, EId = encId, No = roundNo, Note = cmd.Request.Note, Now = now, Uid = userId });
 
         foreach (var t in labTests)
         {

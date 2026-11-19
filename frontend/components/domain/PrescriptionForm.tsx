@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { DrugAutocomplete } from "./DrugAutocomplete";
 import { PrescriptionItemForm } from "./PrescriptionItemForm";
@@ -64,6 +64,7 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
 
   // Use existing or create
   const [prescriptionId, setPrescriptionId] = useState(existingPrescriptionId ?? "");
+  const prevExistingId = useRef(existingPrescriptionId);
 
   // BUG FIX (phát hiện khi test data migrate): existingPrescriptionId đến từ
   // PrescriptionTabPanel qua React Query (usePrescriptions) — thường CHƯA có
@@ -75,7 +76,11 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
   useEffect(() => {
     if (existingPrescriptionId && existingPrescriptionId !== prescriptionId) {
       setPrescriptionId(existingPrescriptionId);
+    } else if (!existingPrescriptionId && prevExistingId.current) {
+      // HIS-015: don hien tai vua bi huy (tab panel khong con tra id) -> reset de tao don moi
+      setPrescriptionId("");
     }
+    prevExistingId.current = existingPrescriptionId;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [existingPrescriptionId]);
 
