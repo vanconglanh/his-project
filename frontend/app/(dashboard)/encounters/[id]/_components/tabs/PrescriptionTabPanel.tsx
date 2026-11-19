@@ -9,8 +9,11 @@ interface Props {
 }
 
 export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
-  const { data } = usePrescriptions({ encounter_id: encounterId, page_size: 1 });
-  const existingId = data?.data?.[0]?.id;
+  // HIS-015: uu tien don con hieu luc (khong CANCELLED) - sau khi huy va ke don moi thi
+  // tab phai mo don moi, khong quay lai don da huy.
+  const { data } = usePrescriptions({ encounter_id: encounterId, page_size: 20 });
+  const list = data?.data ?? [];
+  const existingId = (list.find((p) => p.status !== "CANCELLED") ?? list[0])?.id;
   return (
     <PrescriptionForm
       encounterId={encounterId}
