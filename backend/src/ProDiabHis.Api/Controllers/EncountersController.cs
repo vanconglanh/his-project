@@ -28,13 +28,15 @@ public class EncountersController : ControllerBase
         [FromQuery] string? encounter_type,
         [FromQuery] DateOnly? date_from,
         [FromQuery] DateOnly? date_to,
+        [FromQuery] string? q,
         [FromQuery] int page = 1,
         [FromQuery] int page_size = 20,
         CancellationToken ct = default)
     {
+        // HIS-002: q = tim theo ten benh nhan; pham vi bac si enforce trong handler.
         var result = await _mediator.Send(new ListEncountersQuery(
             patient_id, doctor_id, room_id, status, encounter_type,
-            date_from, date_to, page, Math.Min(page_size, 100)), ct);
+            date_from, date_to, page, Math.Min(page_size, 100), q), ct);
 
         if (!result.IsSuccess) return Problem(result.ErrorMessage, statusCode: 400);
         var paged = result.Value!;

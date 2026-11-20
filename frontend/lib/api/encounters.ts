@@ -20,6 +20,8 @@ export interface ListEncountersParams {
   encounter_type?: string;
   date_from?: string;
   date_to?: string;
+  /** HIS-002: tim theo ten benh nhan */
+  q?: string;
   page?: number;
   page_size?: number;
 }

@@ -13,7 +13,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Skeleton } from "@/components/ui/skeleton";
 import { PageHeader } from "@/components/ui/page-header";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { AlertTriangle, Stethoscope, Clock, RefreshCw, Plus, Users, MoreHorizontal, Activity, ClipboardList, CheckCircle } from "lucide-react";
+import { AlertTriangle, Stethoscope, Clock, RefreshCw, Plus, Users, MoreHorizontal, Activity, ClipboardList, CheckCircle, Search } from "lucide-react";
+import { useDebounce } from "@/lib/hooks/use-debounce";
+import { usePermissions } from "@/lib/hooks/use-permissions";
+import { useRooms } from "@/lib/hooks/use-reception";
+import { useUsers } from "@/lib/hooks/use-users";
+import { useAuthStore } from "@/lib/stores/auth-store";
+import { isDoctorOnlyRole } from "@/lib/utils/roles";
 import Link from "next/link";
 import {
   DropdownMenu,
@@ -34,27 +40,44 @@ const ENCOUNTER_TYPE_LABELS: Record<string, string> = {
   CONSULTATION: "Hội chẩn",
 };
 
+// HIS-002: hang 1 = tab trang thai (khong con bo loc trang thai trung lap), hang 2 = tim ten BN,
+// hang 3 = Ngay (mac dinh hom nay) / Phong kham / Bac si (BS bi co dinh = chinh minh, enforce o BE).
+type StatusTab = "WAITING" | "IN_PROGRESS" | "DONE" | "all";
+const STATUS_TABS: { value: StatusTab; label: string }[] = [
+  { value: "WAITING", label: "Chờ khám" },
+  { value: "IN_PROGRESS", label: "Đang khám" },
+  { value: "DONE", label: "Đã hoàn thành khám" },
+  { value: "all", label: "Tất cả" },
+];
+
 export function EncountersPageClient() {
   const router = useRouter();
-  const [quickFilter, setQuickFilter] = useState<"today" | "waiting" | "over12h" | "">("");
-  const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [dateFrom, setDateFrom] = useState("");
-  const [dateTo, setDateTo] = useState("");
-  const [page, setPage] = useState(1);
-  // Dialog tạo lượt khám đã chuyển sang route /encounters/new
-
   const today = format(new Date(), "yyyy-MM-dd");
+  const [tab, setTab] = useState<StatusTab>("WAITING");
+  const [search, setSearch] = useState("");
+  const debouncedSearch = useDebounce(search.trim(), 300);
+  const [date, setDate] = useState(today);
+  const [roomId, setRoomId] = useState("all");
+  const [doctorId, setDoctorId] = useState("all");
+  const [onlyOver12h, setOnlyOver12h] = useState(false);
+  const [page, setPage] = useState(1);
 
+  const { roles, isSuperAdmin } = usePermissions();
+  const doctorOnly = isDoctorOnlyRole(roles, isSuperAdmin);
+  const me = useAuthStore((s) => s.user);
+  const { data: rooms } = useRooms();
+  const { data: doctors } = useUsers(doctorOnly ? undefined : { role: "bac_si", page_size: 100 });
+
+  // BM-07: tab "Chờ khám" hien THAT CA luot dang cho (khong gioi han ngay) - benh nhan check-in
+  // tu hom truoc van dang cho khong duoc bi an.
+  const applyDate = tab !== "WAITING" && !!date;
   const params = {
-    ...(statusFilter !== "all" && { status: statusFilter }),
-    ...(quickFilter === "today" && { date_from: today, date_to: today }),
-    // BM-07: "Cho kham" phai hien THAT CA luot dang cho (status=WAITING), khong gioi han
-    // theo ngay tao - truoc day gan them date_from/date_to=today nen benh nhan check-in tu
-    // hom truoc (van dang WAITING, va co the da "Qua 12h") bi loc mat khoi tab nay du van
-    // dang thuc su cho kham, gay lech du lieu voi tab "Qua 12h" (khong gioi han ngay).
-    ...(quickFilter === "waiting" && { status: "WAITING" }),
-    ...(dateFrom && !quickFilter && { date_from: dateFrom }),
-    ...(dateTo && !quickFilter && { date_to: dateTo }),
+    ...(tab !== "all" && { status: tab }),
+    ...(applyDate && { date_from: date, date_to: date }),
+    ...(roomId !== "all" && { room_id: roomId }),
+    // BS: backend tu gioi han theo chinh BS (bo qua doctor_id). Admin chon tu do.
+    ...(!doctorOnly && doctorId !== "all" && { doctor_id: doctorId }),
+    ...(debouncedSearch && { q: debouncedSearch }),
     page,
     page_size: 20,
   };
@@ -73,11 +96,18 @@ export function EncountersPageClient() {
 
   const encounters = data?.data ?? [];
   const meta = data?.meta;
+  const displayList = onlyOver12h ? encounters.filter((e) => e.alert_over_12h) : encounters;
 
-  const displayList =
-    quickFilter === "over12h"
-      ? encounters.filter((e) => e.alert_over_12h)
-      : encounters;
+  const roomItems: Record<string, string> = {
+    all: "Tất cả phòng",
+    ...Object.fromEntries((rooms ?? []).map((r) => [r.id, r.name])),
+  };
+  const doctorItems: Record<string, string> = doctorOnly
+    ? { me: me?.fullName ?? "Bác sĩ hiện tại" }
+    : {
+        all: "Tất cả bác sĩ",
+        ...Object.fromEntries((doctors?.data ?? []).map((d) => [d.id, d.full_name])),
+      };
 
   function handleRowClick(id: string) {
     router.push(`/encounters/${id}`);
@@ -117,25 +147,90 @@ export function EncountersPageClient() {
         }
       />
 
-      {/* Quick filters */}
-      <div className="flex gap-2 flex-wrap">
+      {/* Hàng 1: tab trạng thái */}
+      <div role="tablist" aria-label="Trạng thái khám" className="flex flex-wrap gap-1 border-b" data-testid="encounter-status-tabs">
+        {STATUS_TABS.map((t) => (
+          <button
+            key={t.value}
+            role="tab"
+            type="button"
+            aria-selected={tab === t.value}
+            onClick={() => { setTab(t.value); setPage(1); }}
+            className={cn(
+              "min-h-[44px] border-b-2 px-4 text-sm font-medium transition-colors",
+              tab === t.value
+                ? "border-primary text-primary"
+                : "border-transparent text-muted-foreground hover:text-foreground"
+            )}
+          >
+            {t.label}
+            {t.value === "WAITING" && waitingCount > 0 && (
+              <Badge variant="secondary" className="ml-2 h-5 px-1.5 text-xs">{waitingCount}</Badge>
+            )}
+          </button>
+        ))}
+      </div>
+
+      {/* Hàng 2: tìm bệnh nhân */}
+      <div className="relative max-w-xl">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <Input
+          value={search}
+          onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+          placeholder="Tìm theo tên bệnh nhân..."
+          className="min-h-[44px] pl-9"
+          aria-label="Tìm tên bệnh nhân"
+        />
+      </div>
+
+      {/* Hàng 3: bộ lọc */}
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Ngày</p>
+          <Input
+            type="date"
+            value={date}
+            onChange={(e) => { setDate(e.target.value); setPage(1); }}
+            className="w-44"
+            aria-label="Ngày khám"
+            disabled={tab === "WAITING"}
+            title={tab === "WAITING" ? "Tab Chờ khám hiển thị tất cả lượt đang chờ" : undefined}
+          />
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Phòng khám</p>
+          <Select items={roomItems} value={roomId} onValueChange={(v) => { setRoomId(v ?? "all"); setPage(1); }}>
+            <SelectTrigger className="w-52" aria-label="Phòng khám">
+              <SelectValue placeholder="Phòng khám" />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(roomItems).map(([v, l]) => (
+                <SelectItem key={v} value={v}>{l}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">Bác sĩ</p>
+          <Select
+            items={doctorItems}
+            value={doctorOnly ? "me" : doctorId}
+            onValueChange={(v) => { if (!doctorOnly) { setDoctorId(v ?? "all"); setPage(1); } }}
+            disabled={doctorOnly}
+          >
+            <SelectTrigger className="w-56" aria-label="Bác sĩ" data-testid="encounter-doctor-filter">
+              <SelectValue placeholder="Bác sĩ" />
+            </SelectTrigger>
+            <SelectContent>
+              {Object.entries(doctorItems).map(([v, l]) => (
+                <SelectItem key={v} value={v}>{l}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
         <QuickFilterBtn
-          active={quickFilter === "today"}
-          onClick={() => { setQuickFilter(quickFilter === "today" ? "" : "today"); setPage(1); }}
-          icon={<Stethoscope className="h-4 w-4" />}
-        >
-          Đang khám hôm nay
-        </QuickFilterBtn>
-        <QuickFilterBtn
-          active={quickFilter === "waiting"}
-          onClick={() => { setQuickFilter(quickFilter === "waiting" ? "" : "waiting"); setPage(1); }}
-          icon={<Clock className="h-4 w-4" />}
-        >
-          Chờ khám
-        </QuickFilterBtn>
-        <QuickFilterBtn
-          active={quickFilter === "over12h"}
-          onClick={() => { setQuickFilter(quickFilter === "over12h" ? "" : "over12h"); setPage(1); }}
+          active={onlyOver12h}
+          onClick={() => setOnlyOver12h((v) => !v)}
           icon={<AlertTriangle className="h-4 w-4 text-red-500" />}
           danger
         >
@@ -143,57 +238,28 @@ export function EncountersPageClient() {
             <Badge variant="destructive" className="ml-1 h-5 px-1 text-xs">{alerts.length}</Badge>
           )}
         </QuickFilterBtn>
-      </div>
-
-      {/* Filters */}
-      <div className="flex gap-3 flex-wrap items-center">
-        <Select
-          items={{ all: "Tất cả", WAITING: "Chờ khám", IN_PROGRESS: "Đang khám", DONE: "Hoàn thành", CANCELLED: "Đã hủy" }}
-          value={statusFilter}
-          onValueChange={(v) => { setStatusFilter(v ?? "all"); setPage(1); setQuickFilter(""); }}
-        >
-          <SelectTrigger className="w-40">
-            <SelectValue placeholder="Trạng thái" />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">Tất cả</SelectItem>
-            <SelectItem value="WAITING">Chờ khám</SelectItem>
-            <SelectItem value="IN_PROGRESS">Đang khám</SelectItem>
-            <SelectItem value="DONE">Hoàn thành</SelectItem>
-            <SelectItem value="CANCELLED">Đã hủy</SelectItem>
-          </SelectContent>
-        </Select>
-        <Input
-          type="date"
-          value={dateFrom}
-          onChange={(e) => { setDateFrom(e.target.value); setQuickFilter(""); setPage(1); }}
-          className="w-40"
-          aria-label="Từ ngày"
-        />
-        <Input
-          type="date"
-          value={dateTo}
-          onChange={(e) => { setDateTo(e.target.value); setQuickFilter(""); setPage(1); }}
-          className="w-40"
-          aria-label="Đến ngày"
-        />
-        {(statusFilter !== "all" || dateFrom || dateTo || quickFilter) && (
+        {(date !== today || roomId !== "all" || doctorId !== "all" || search || onlyOver12h) && (
           <Button
             variant="ghost"
             size="sm"
             onClick={() => {
-              setStatusFilter("all");
-              setDateFrom("");
-              setDateTo("");
-              setQuickFilter("");
+              setDate(today);
+              setRoomId("all");
+              setDoctorId("all");
+              setSearch("");
+              setOnlyOver12h(false);
               setPage(1);
             }}
           >
-            Xóa bộ lọc
+            Đặt lại bộ lọc
           </Button>
         )}
       </div>
-
+      {doctorOnly && (
+        <p className="text-xs text-muted-foreground">
+          Bạn đang xem lượt khám của chính mình và bệnh nhân đang chờ chưa phân bác sĩ.
+        </p>
+      )}
       {/* Table */}
       <div className="rounded-xl border overflow-x-auto">
         <table className="w-full text-sm">

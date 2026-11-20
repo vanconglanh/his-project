@@ -798,7 +798,32 @@ public class ListEncountersQueryHandler : IRequestHandler<ListEncountersQuery, R
         var query = _db.Encounters.AsNoTracking();
 
         if (!string.IsNullOrEmpty(q.PatientId)) query = query.Where(e => e.PatientId == q.PatientId);
-        if (!string.IsNullOrEmpty(q.DoctorId))  query = query.Where(e => e.DoctorId == q.DoctorId);
+
+        // HIS-002: bac si chi xem luot cua minh (+ luot dang cho chua phan bac si). Enforce o BE,
+        // khong tin doctor_id tu client.
+        if (EncounterDoctorScope.IsDoctorOnly(_user.RoleCodes, _user.Roles) && _user.UserId.HasValue)
+        {
+            var me = _user.UserId.Value.ToString();
+            query = query.Where(e => e.DoctorId == me || (e.DoctorId == null && e.Status == "WAITING"));
+        }
+        else if (!string.IsNullOrEmpty(q.DoctorId))
+        {
+            query = query.Where(e => e.DoctorId == q.DoctorId);
+        }
+
+        if (!string.IsNullOrWhiteSpace(q.Q))
+        {
+            var term = q.Q.Trim();
+            // Patient.Id la Guid, Encounter.PatientId la chuoi -> lay danh sach id roi loc (gioi han 500).
+            var patientIds = (await _db.Patients.AsNoTracking()
+                    .Where(p => p.FullName.Contains(term))
+                    .Select(p => p.Id)
+                    .Take(500)
+                    .ToListAsync(ct))
+                .Select(id => id.ToString())
+                .ToList();
+            query = query.Where(e => patientIds.Contains(e.PatientId));
+        }
         if (!string.IsNullOrEmpty(q.RoomId))    query = query.Where(e => e.RoomId == q.RoomId);
         // BUG-11: ho tro loc nhieu trang thai (CSV, vd "WAITING,IN_PROGRESS") de hang cho
         // Dieu duong khong lam mat benh nhan da chuyen sang "Dang kham". Van tuong thich 1 gia tri.

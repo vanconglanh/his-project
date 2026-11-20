@@ -24,3 +24,12 @@ export function isReceptionistRole(roles: string[]): boolean {
     return v === "le_tan" || v === "lễ tân";
   });
 }
+// HIS-002/HIS-014: bac si (khong kiem quan tri). Danh sach luot kham bi gioi han theo chinh BS
+// (enforce o backend), va khong hien thao tac thu phi/mien phi (do le tan - thu ngan xu ly).
+export function isDoctorOnlyRole(roles: string[], isSuperAdmin: boolean): boolean {
+  if (isSuperAdmin) return false;
+  return roles.some((r) => {
+    const v = r.toLowerCase();
+    return v === "bac_si" || v === "bác sĩ";
+  });
+}
