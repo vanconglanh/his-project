@@ -90,15 +90,6 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const createAddendum = useCreateEncounterAddendum(encounterId);
   const signEmr = useSignEmr(encounterId);
   const createVital = useCreateVitalSigns(encounterId);
-  const latestVitalDefaults = useMemo(() => {
-    const v = (encounter?.vital_signs_latest ?? null) as Record<string, unknown> | null;
-    if (!v) return undefined;
-    const out: Record<string, unknown> = {};
-    for (const [k, val] of Object.entries(v)) {
-      if (val != null && k !== "id" && !k.endsWith("_at") && !k.endsWith("_by")) out[k] = val;
-    }
-    return out as Parameters<typeof VitalSignsForm>[0]["defaultValues"];
-  }, [encounter?.vital_signs_latest]);
   const reassignTicket = useReassignTicket();
   const waitClsTicket = useWaitClsTicket();
   const resumeTicket = useResumeTicket();
@@ -427,9 +418,6 @@ export function EncounterDetailClient({ encounterId }: Props) {
                     defaultValues={vitalDefaults}
                     onSubmit={handleVitalSubmit}
                     isLoading={createVital.isPending}
-                    // HIS-001#8/HIS-003#4: nap san sinh hieu gan nhat (CO/dieu duong da nhap)
-                    // de bac si chi bo sung/sua, khong phai nhap lai tu dau.
-                    defaultValues={latestVitalDefaults}
                   />
                 </TabsContent>
                 <TabsContent value="inbody" className="mt-4">
