@@ -6,6 +6,7 @@ import { GlobalKeyHandler } from "@/components/layout/GlobalKeyHandler";
 import { OnboardingTour } from "@/components/domain/OnboardingTour";
 import { TokenRefreshGuard } from "@/components/layout/TokenRefreshGuard";
 import { SessionExpiryWarning } from "@/components/layout/SessionExpiryWarning";
+import { RouteGuard } from "@/components/layout/RouteGuard";
 
 export default function DashboardLayout({
   children,
@@ -18,7 +19,7 @@ export default function DashboardLayout({
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
         <AppTopbar />
         {/* BM-79: overflow-x-hidden tránh layout vỡ ngang ở cửa sổ hẹp */}
-        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6">{children}</main>
+        <main className="flex-1 overflow-y-auto overflow-x-hidden p-4 md:p-6"><RouteGuard>{children}</RouteGuard></main>
       </div>
       {/* Global UI overlays */}
       <CommandPalette />
