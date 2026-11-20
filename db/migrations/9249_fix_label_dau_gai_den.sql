@@ -13,12 +13,15 @@
 SET NAMES utf8mb4;
 
 UPDATE diab_his_cli_emr_templates
+-- Luu y: structured_json la cot kieu JSON -> MySQL chuan hoa co khoang trang
+-- ("label": "Đau gai đen"). REPLACE theo chuoi QUOTED "Đau gai đen" (chi xuat hien o
+-- label, khong trung value nao) de robust voi spacing.
 SET structured_json = REPLACE(structured_json,
-        '"label":"Đau gai đen"', '"label":"Dấu gai đen"')
-WHERE structured_json LIKE '%"label":"Đau gai đen"%';
+        '"Đau gai đen"', '"Dấu gai đen"')
+WHERE structured_json LIKE '%Đau gai đen%';
 
 -- Rollback:
 --   UPDATE diab_his_cli_emr_templates
 --   SET structured_json = REPLACE(structured_json,
---           '"label":"Dấu gai đen"', '"label":"Đau gai đen"')
---   WHERE structured_json LIKE '%"label":"Dấu gai đen"%';
+--           '"Dấu gai đen"', '"Đau gai đen"')
+--   WHERE structured_json LIKE '%Dấu gai đen%';
