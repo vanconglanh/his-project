@@ -51,6 +51,8 @@ interface Props {
   encounterId: string;
   patientId: string;
   existingPrescriptionId?: string;
+  /** Luot kham da co don bi huy (va khong con don hieu luc) -> hien thong bao + nut "Ke don moi". */
+  hasCancelledHistory?: boolean;
 }
 
 // HIS-015: BE luu ly do huy dang chuoi ky thuat " [HUY:<ly do>]" noi vao note -> tach ra
@@ -65,7 +67,7 @@ export function splitCancelNote(note?: string | null): { note: string; cancelRea
   return { note: clean.trim(), cancelReason: reasons.length ? reasons.join("; ") : null };
 }
 
-export function PrescriptionForm({ encounterId, patientId, existingPrescriptionId }: Props) {
+export function PrescriptionForm({ encounterId, patientId, existingPrescriptionId, hasCancelledHistory }: Props) {
   const [selectedDrug, setSelectedDrug] = useState<DrugMasterResponse | null>(null);
   const [signWizardOpen, setSignWizardOpen] = useState(false);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
@@ -176,10 +178,18 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
           <CardHeader>
             <CardTitle className="text-base">Đơn thuốc</CardTitle>
           </CardHeader>
-          <CardContent>
+          <CardContent className="flex flex-wrap items-center justify-between gap-2">
             <p className="text-sm text-muted-foreground">
-              Chưa có đơn thuốc. Tìm thuốc để bắt đầu tạo đơn.
+              {hasCancelledHistory
+                ? "Đơn thuốc trước của lượt khám này đã bị hủy. Bấm “Kê đơn mới” hoặc tìm thuốc để kê lại."
+                : "Chưa có đơn thuốc. Tìm thuốc để bắt đầu tạo đơn."}
             </p>
+            {hasCancelledHistory && (
+              <Button size="sm" onClick={() => void ensurePrescription()} data-testid="new-prescription-btn">
+                <Pill className="h-4 w-4 mr-1" />
+                Kê đơn mới
+              </Button>
+            )}
           </CardContent>
         </Card>
         <DrugAutocomplete onSelect={async (drug) => {
