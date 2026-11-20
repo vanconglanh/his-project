@@ -14,6 +14,9 @@ public static class DependencyInjection
             cfg.RegisterServicesFromAssembly(typeof(DependencyInjection).Assembly);
         });
 
+        // Danh muc hanh chinh (reference data, cache 24h) - dung cho API catalog + validator dia chi BN.
+        services.AddScoped<Catalog.IAdministrativeCatalog, Catalog.AdministrativeCatalog>();
+
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
 
         // [BUG-003] Message mac dinh cua FluentValidation (NotEmpty, EmailAddress, ...)

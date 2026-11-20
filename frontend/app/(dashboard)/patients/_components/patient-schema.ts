@@ -52,9 +52,9 @@ const patientBaseSchema = z.object({
   blood_type: z
     .enum(["A_POS", "A_NEG", "B_POS", "B_NEG", "AB_POS", "AB_NEG", "O_POS", "O_NEG", "UNKNOWN"])
     .optional(),
-  province_code: z.string().optional(),
-  district_code: z.string().optional(),
-  ward_code: z.string().optional(),
+  province_code: z.string().max(100, "Tối đa 100 ký tự").optional(),
+  district_code: z.string().max(100, "Tối đa 100 ký tự").optional(),
+  ward_code: z.string().max(100, "Tối đa 100 ký tự").optional(),
   street: z.string().optional(),
   // SUNS Phase 1 fields
   id_card_issued_date: z
