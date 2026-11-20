@@ -34,6 +34,8 @@ export interface DrugMasterRequest {
   is_narcotic?: boolean;
   dtqg_drug_code?: string;
   status?: "ACTIVE" | "INACTIVE";
+  /** Duong dung chuan hoa trong danh muc (uong|tiem_duoi_da|...), co the rong. */
+  route?: string | null;
 }
 
 export interface DrugMasterResponse extends DrugMasterRequest {

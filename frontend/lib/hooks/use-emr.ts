@@ -46,7 +46,12 @@ export function useSignEmr(encounterId: string) {
       qc.invalidateQueries({ queryKey: emrKeys.versions(encounterId) });
       toast.success("Ký số bệnh án thành công");
     },
-    onError: () => toast.error("Ký số bệnh án thất bại"),
+    // HIS-004: hien thong bao cua server (vd thieu truong bat buoc) thay vi thong bao chung
+    onError: (err: unknown) => {
+      const message = (err as { response?: { data?: { error?: { message?: string } } } })?.response?.data
+        ?.error?.message;
+      toast.error(message || "Ký số bệnh án thất bại");
+    },
   });
 }
 

@@ -53,6 +53,18 @@ interface Props {
   existingPrescriptionId?: string;
 }
 
+// HIS-015: BE luu ly do huy dang chuoi ky thuat " [HUY:<ly do>]" noi vao note -> tach ra
+// de hien than thien, khong lo chuoi ky thuat len UI.
+export function splitCancelNote(note?: string | null): { note: string; cancelReason: string | null } {
+  if (!note) return { note: "", cancelReason: null };
+  const reasons: string[] = [];
+  const clean = note.replace(/\s*\[HUY:([^\]]*)\]/g, (_m, r: string) => {
+    if (r.trim()) reasons.push(r.trim());
+    return "";
+  });
+  return { note: clean.trim(), cancelReason: reasons.length ? reasons.join("; ") : null };
+}
+
 export function PrescriptionForm({ encounterId, patientId, existingPrescriptionId }: Props) {
   const [selectedDrug, setSelectedDrug] = useState<DrugMasterResponse | null>(null);
   const [signWizardOpen, setSignWizardOpen] = useState(false);
@@ -118,6 +130,16 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
   }, [prescription, cdssBlocking]);
 
   const canSign = prescription?.status === "DRAFT" && !signValidationError;
+  const isCancelled = prescription?.status === "CANCELLED";
+  const { note: displayNote, cancelReason } = splitCancelNote(prescription?.note);
+
+  // HIS-015: don da huy -> cho bac si ke don MOI (luot kham chua ket thuc). Reset ve
+  // trang thai "chua co don", lan chon thuoc dau tien se tao don moi qua ensurePrescription.
+  function startNewPrescription() {
+    setPrescriptionId("");
+    setNoteDraft(undefined);
+    setSelectedDrug(null);
+  }
 
   async function ensurePrescription(): Promise<string> {
     if (prescriptionId) return prescriptionId;
@@ -197,6 +219,12 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
             )}
           </div>
           <div className="flex gap-2">
+            {isCancelled && (
+              <Button size="sm" onClick={startNewPrescription}>
+                <Pill className="h-4 w-4 mr-1" />
+                Kê đơn mới
+              </Button>
+            )}
             {canCancel && (
               <Button
                 variant="ghost"
@@ -215,7 +243,7 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
                 disabled={updatePrescription.isPending}
                 onClick={() =>
                   updatePrescription.mutate({
-                    note: noteDraft ?? prescription?.note ?? "",
+                    note: noteDraft ?? displayNote,
                     row_version: prescription?.row_version ?? 0,
                   })
                 }
@@ -325,14 +353,23 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
         </Card>
       </div>
 
+      {isCancelled && (
+        <Alert className="border-red-600 bg-red-50 dark:border-red-800 dark:bg-red-950/40">
+          <XCircle className="h-4 w-4 text-red-700" />
+          <AlertDescription className="text-red-800 dark:text-red-200">
+            Đơn thuốc đã hủy{cancelReason ? ` — Lý do: ${cancelReason}` : ""}. Bấm “Kê đơn mới” để kê lại đơn.
+          </AlertDescription>
+        </Alert>
+      )}
+
       {/* Note */}
-      {prescription && (
+      {prescription && (!isCancelled || displayNote) && (
         <div className="space-y-1">
           <Label htmlFor="presc-note">Ghi chú đơn thuốc</Label>
           <Textarea
             id="presc-note"
             placeholder="Ghi chú thêm..."
-            value={noteDraft ?? prescription.note ?? ""}
+            value={noteDraft ?? displayNote}
             onChange={(e) => setNoteDraft(e.target.value)}
             disabled={!canEdit}
             className="resize-none h-16"
@@ -341,7 +378,8 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
       )}
 
       {/* Total */}
-      {prescription && prescription.total_amount > 0 && (
+      {/* HIS-015: don da huy khong hien tong tien nhu don hieu luc */}
+      {prescription && !isCancelled && prescription.total_amount > 0 && (
         <div className="flex justify-end text-sm font-medium">
           Tổng tiền: {prescription.total_amount.toLocaleString("vi-VN")}đ
         </div>

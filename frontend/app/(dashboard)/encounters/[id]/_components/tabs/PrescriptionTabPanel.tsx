@@ -9,7 +9,9 @@ interface Props {
 }
 
 export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
-  // HIS-015: bo qua don da huy -> sau khi Huy don bac si ke duoc don moi.
+  // HIS-015: uu tien don con hieu luc (khong bi huy) - sau khi huy va ke don moi thi tab phai
+  // mo don moi, khong quay lai don da huy; neu chi con don da huy thi coi nhu chua co don
+  // (hien nut Ke don moi) thay vi mo lai don da huy.
   const { data } = usePrescriptions({ encounter_id: encounterId, page_size: 20 });
   const existingId = data?.data?.find(
     (p) => !String(p.status ?? "").toUpperCase().startsWith("CANCEL")

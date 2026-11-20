@@ -16,7 +16,7 @@ import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Loader2, UserPlus } from "lucide-react";
+import { Loader2, Search, UserPlus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -30,11 +30,13 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { toast } from "sonner";
-import { useCreatePatient } from "@/lib/hooks/use-patients";
+import { useCreatePatient, usePatientSearch } from "@/lib/hooks/use-patients";
+import { useDebounce } from "@/lib/hooks/use-debounce";
+import { getPatient } from "@/lib/api/patients";
 import { useCheckIn, useRooms } from "@/lib/hooks/use-reception";
 import { useCreateAppointment } from "@/lib/hooks/use-appointments";
 import { isPossibleDuplicateResult } from "@/lib/api/types";
-import type { PatientResponse } from "@/lib/api/types";
+import type { PatientDuplicateCandidate, PatientResponse } from "@/lib/api/types";
 import { format } from "date-fns";
 
 const quickAddSchema = z
@@ -78,11 +80,19 @@ export function QuickAddPatientDialog({ open, onOpenChange, onCheckedIn }: Quick
   const checkIn = useCheckIn();
   const createAppointment = useCreateAppointment();
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [searchQ, setSearchQ] = useState("");
+  const debouncedQ = useDebounce(searchQ.trim(), 300);
+  const [dupCandidates, setDupCandidates] = useState<PatientDuplicateCandidate[] | null>(null);
+  const { data: searchResults, isFetching: isSearching } = usePatientSearch(
+    { q: debouncedQ, page_size: 5 },
+    open && debouncedQ.length >= 2
+  );
 
   const {
     register,
     handleSubmit,
     watch,
+    getValues,
     setValue,
     reset,
     formState: { errors },
@@ -94,66 +104,38 @@ export function QuickAddPatientDialog({ open, onOpenChange, onCheckedIn }: Quick
   const isToday = watch("visit_date") === today;
 
   function close() {
+    setSearchQ("");
+    setDupCandidates(null);
     reset({ visit_date: today });
     onOpenChange(false);
   }
 
-  async function onSubmit(values: QuickAddFormValues) {
-    setIsSubmitting(true);
-    try {
-      const patientBody = {
-        full_name: values.full_name.trim(),
-        date_of_birth: values.date_of_birth,
-        phone: values.phone.trim(),
-        gender: values.gender,
-      };
-      let result = await createPatient.mutateAsync(patientBody);
+  // Sau khi đã có hồ sơ (mới hoặc cũ): hôm nay -> vào hàng đợi; ngày tương lai -> tạo lịch hẹn.
+  async function proceedWithPatient(
+    patient: PatientResponse,
+    v: { visit_date: string; room_id?: string; reason_for_visit?: string; phone?: string },
+    isExisting: boolean
+  ) {
+    if (v.visit_date === today) {
+      await checkIn.mutateAsync({
+        patient_id: patient.id,
+        room_id: v.room_id!,
+        reason_for_visit: v.reason_for_visit || undefined,
+        priority: "NORMAL",
+      });
+      onCheckedIn?.(patient);
+    } else {
+      await createAppointment.mutateAsync({
+        patient_ref: patient.id,
+        patient_name_temp: patient.full_name,
+        patient_phone: patient.phone ?? v.phone,
+        appointment_at: `${v.visit_date}T08:00:00`,
+        note: v.reason_for_visit || undefined,
+      });
+      toast.success(`Đã tạo lịch hẹn ngày ${v.visit_date} cho ${patient.full_name}`);
+    }
 
-      // FR-101: nghi trùng - hỏi lại lễ tân truoc khi tạo thật (giống /patients/new)
-      if (isPossibleDuplicateResult(result)) {
-        const names = result.duplicate_candidates
-          .map((c) => `- ${c.full_name} (${c.code}${c.date_of_birth ? `, sinh ${c.date_of_birth}` : ""})`)
-          .join("\n");
-        const confirmed = window.confirm(
-          `Phát hiện hồ sơ có thể trùng:\n${names}\n\nBạn có chắc muốn tạo bệnh nhân mới không?`
-        );
-        if (!confirmed) {
-          setIsSubmitting(false);
-          return;
-        }
-        result = await createPatient.mutateAsync({
-          ...patientBody,
-          confirm_create_despite_duplicate: true,
-        });
-        if (isPossibleDuplicateResult(result)) {
-          setIsSubmitting(false);
-          return; // an toàn, không nên xảy ra
-        }
-      }
-
-      const patient = result;
-
-      if (values.visit_date === today) {
-        // Hôm nay -> tạo xong vào HÀNG ĐỢI tiếp đón ngay (như đăng ký thông thường).
-        await checkIn.mutateAsync({
-          patient_id: patient.id,
-          room_id: values.room_id!,
-          reason_for_visit: values.reason_for_visit || undefined,
-          priority: "NORMAL",
-        });
-        onCheckedIn?.(patient);
-      } else {
-        // Ngày tương lai -> tạo LICH HEN (Appointment), KHONG vao hang doi hom nay.
-        await createAppointment.mutateAsync({
-          patient_ref: patient.id,
-          patient_name_temp: patient.full_name,
-          patient_phone: patient.phone ?? values.phone,
-          appointment_at: `${values.visit_date}T08:00:00`,
-          note: values.reason_for_visit || undefined,
-        });
-        toast.success(`Đã tạo lịch hẹn ngày ${values.visit_date} cho ${patient.full_name}`);
-      }
-
+    if (!isExisting) {
       // Nhắc hoàn thiện hồ sơ (CCCD, địa chỉ, BHYT... chưa nhập trong đăng ký nhanh)
       toast.info("Hồ sơ mới đang thiếu thông tin — nhớ hoàn thiện hồ sơ bệnh nhân", {
         action: {
@@ -162,11 +144,54 @@ export function QuickAddPatientDialog({ open, onOpenChange, onCheckedIn }: Quick
         },
         duration: 8000,
       });
+    }
+    close();
+  }
 
-      close();
+  // HIS-001 Lỗi 1: dùng hồ sơ CŨ (từ ô tìm kiếm hoặc danh sách nghi trùng) thay vì tạo mới.
+  async function pickExistingPatient(patientId: string, known?: PatientResponse) {
+    const v = getValues();
+    if (v.visit_date === today && !v.room_id) {
+      toast.error("Chọn phòng khám bên dưới để vào hàng đợi");
+      return;
+    }
+    setIsSubmitting(true);
+    try {
+      const patient = known ?? (await getPatient(patientId));
+      await proceedWithPatient(patient, v, true);
     } finally {
       setIsSubmitting(false);
     }
+  }
+
+  async function createNew(values: QuickAddFormValues, confirmDuplicate: boolean) {
+    setIsSubmitting(true);
+    try {
+      const patientBody = {
+        full_name: values.full_name.trim(),
+        date_of_birth: values.date_of_birth,
+        phone: values.phone.trim(),
+        gender: values.gender,
+      };
+      const result = await createPatient.mutateAsync(
+        confirmDuplicate
+          ? { ...patientBody, confirm_create_despite_duplicate: true }
+          : patientBody
+      );
+
+      // FR-101: nghi trùng - cho lễ tân chọn rõ "Dùng hồ sơ cũ" hoặc "Vẫn tạo mới"
+      if (isPossibleDuplicateResult(result)) {
+        setDupCandidates(result.duplicate_candidates);
+        return;
+      }
+      await proceedWithPatient(result, values, false);
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  async function onSubmit(values: QuickAddFormValues) {
+    await createNew(values, false);
   }
 
   return (
@@ -181,6 +206,105 @@ export function QuickAddPatientDialog({ open, onOpenChange, onCheckedIn }: Quick
             Chỉ cần thông tin tối thiểu — có thể bổ sung đầy đủ hồ sơ sau.
           </DialogDescription>
         </DialogHeader>
+
+        {/* HIS-001 Lỗi 1: tìm hồ sơ cũ trước, tránh bắt tạo mới với bệnh nhân đã có hồ sơ */}
+        <div className="space-y-1">
+          <Label htmlFor="qa-search">Tìm hồ sơ bệnh nhân cũ</Label>
+          <div className="relative">
+            <Search
+              className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+              aria-hidden="true"
+            />
+            <Input
+              id="qa-search"
+              value={searchQ}
+              onChange={(e) => setSearchQ(e.target.value)}
+              placeholder="Tên, SĐT, mã BN..."
+              className="min-h-11 pl-9"
+            />
+          </div>
+          {debouncedQ.length >= 2 && (
+            <div className="max-h-40 space-y-1 overflow-y-auto rounded-lg border border-border p-1">
+              {isSearching ? (
+                <p className="p-2 text-xs text-muted-foreground">Đang tìm...</p>
+              ) : !searchResults?.data?.length ? (
+                <p className="p-2 text-xs text-muted-foreground">
+                  Không có hồ sơ khớp — nhập thông tin bên dưới để đăng ký mới.
+                </p>
+              ) : (
+                searchResults.data.map((p) => (
+                  <div key={p.id} className="flex items-center gap-2 rounded-md px-2 py-1">
+                    <div className="min-w-0 flex-1 text-sm">
+                      <p className="truncate font-medium">{p.full_name}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {p.code}
+                        {p.date_of_birth ? ` · sinh ${p.date_of_birth}` : ""}
+                        {p.phone ? ` · ${p.phone}` : ""}
+                      </p>
+                    </div>
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="min-h-11"
+                      disabled={isSubmitting}
+                      onClick={() => pickExistingPatient(p.id, p)}
+                    >
+                      Dùng hồ sơ này
+                    </Button>
+                  </div>
+                ))
+              )}
+            </div>
+          )}
+        </div>
+
+        {dupCandidates && (
+          <div
+            role="alert"
+            className="space-y-2 rounded-lg border border-amber-300 bg-amber-50 p-3 text-sm dark:bg-amber-950/30"
+          >
+            <p className="font-medium">Phát hiện hồ sơ có thể trùng. Chọn hồ sơ cũ hoặc vẫn tạo mới:</p>
+            {dupCandidates.map((c) => (
+              <div key={c.id} className="flex items-center gap-2">
+                <span className="min-w-0 flex-1 truncate">
+                  {c.full_name} ({c.code}
+                  {c.date_of_birth ? `, sinh ${c.date_of_birth}` : ""})
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  className="min-h-11"
+                  disabled={isSubmitting}
+                  onClick={() => pickExistingPatient(c.id)}
+                >
+                  Dùng hồ sơ cũ
+                </Button>
+              </div>
+            ))}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                className="min-h-11"
+                disabled={isSubmitting}
+                onClick={() => setDupCandidates(null)}
+              >
+                Quay lại sửa
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                className="min-h-11"
+                disabled={isSubmitting}
+                onClick={handleSubmit((vals) => createNew(vals, true))}
+              >
+                Vẫn tạo mới
+              </Button>
+            </div>
+          </div>
+        )}
 
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
           <div className="space-y-1">

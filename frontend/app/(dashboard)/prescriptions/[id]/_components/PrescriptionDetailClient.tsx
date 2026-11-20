@@ -17,6 +17,7 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { vi } from "date-fns/locale";
 import { printPrescriptionPdf } from "@/lib/api/prescriptions";
+import { splitCancelNote } from "@/components/domain/PrescriptionForm";
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: "Nháp",
@@ -179,7 +180,16 @@ export function PrescriptionDetailClient({ prescriptionId }: Props) {
             <Card data-size="sm">
               <CardHeader><CardTitle className="text-base">Ghi chú</CardTitle></CardHeader>
               <CardContent>
-                <p className="text-sm">{prescription.note}</p>
+                {/* HIS-015: khong lo chuoi ky thuat [HUY:...] */}
+                {(() => {
+                  const { note, cancelReason } = splitCancelNote(prescription.note);
+                  return (
+                    <>
+                      {note && <p className="text-sm">{note}</p>}
+                      {cancelReason && <p className="text-sm text-destructive">Lý do hủy: {cancelReason}</p>}
+                    </>
+                  );
+                })()}
               </CardContent>
             </Card>
           )}

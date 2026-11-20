@@ -43,7 +43,7 @@ import {
   useStartEncounter,
 } from "@/lib/hooks/use-encounters";
 import { useSignEmr } from "@/lib/hooks/use-emr";
-import { useCreateVitalSigns } from "@/lib/hooks/use-vital-signs";
+import { useCreateVitalSigns, useLatestVitalSigns } from "@/lib/hooks/use-vital-signs";
 import type { VitalSignsRequest } from "@/lib/api/types";
 import { useClsRounds } from "@/lib/hooks/use-cls-rounds";
 import { useAllergies } from "@/lib/hooks/use-patients";
@@ -107,6 +107,19 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [vitalDrawerOpen, setVitalDrawerOpen] = useState(false);
   const [vitalFormOpen, setVitalFormOpen] = useState(false);
+  // HIS-003: "Ghi sinh hieu" prefill gia tri lan do gan nhat cua luot kham (CO/dieu duong
+  // da nhap) de bac si bo sung/sua - luu thanh 1 lan do MOI (BE chi cho nguoi nhap sua
+  // ban ghi cua chinh ho), giu nguyen ban ghi goc cua CO.
+  const { data: latestVital } = useLatestVitalSigns(encounterId);
+  const vitalDefaults = useMemo<Partial<VitalSignsRequest> | undefined>(() => {
+    if (!latestVital) return undefined;
+    const { temperature_c, heart_rate_bpm, respiratory_rate, bp_systolic, bp_diastolic, spo2_percent,
+      weight_kg, height_cm, waist_cm, pain_scale, glucose_mg_dl, note } = latestVital;
+    const picked = { temperature_c, heart_rate_bpm, respiratory_rate, bp_systolic, bp_diastolic, spo2_percent,
+      weight_kg, height_cm, waist_cm, pain_scale, glucose_mg_dl, note };
+    // API co the tra null -> bo di de form khong hien "null"
+    return Object.fromEntries(Object.entries(picked).filter(([, v]) => v != null)) as Partial<VitalSignsRequest>;
+  }, [latestVital]);
 
   const handleVitalSubmit = useCallback(
     async (data: VitalSignsRequest) => {
@@ -411,6 +424,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
                 </TabsList>
                 <TabsContent value="manual" className="mt-4">
                   <VitalSignsForm
+                    defaultValues={vitalDefaults}
                     onSubmit={handleVitalSubmit}
                     isLoading={createVital.isPending}
                     // HIS-001#8/HIS-003#4: nap san sinh hieu gan nhat (CO/dieu duong da nhap)

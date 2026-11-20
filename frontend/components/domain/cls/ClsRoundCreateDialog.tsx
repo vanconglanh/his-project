@@ -37,6 +37,15 @@ import type { ClsCatalogItem } from "@/lib/api/types";
 import type { CreateClsRoundRequest } from "@/lib/api/cls-rounds";
 import { searchClsCatalog } from "@/lib/api/cls-orders";
 
+type ClsPriority = "NORMAL" | "URGENT" | "STAT";
+
+// Khớp PRIORITY_LABELS ở ClsOrderPrintClient (phiếu in CLS).
+const PRIORITY_OPTIONS: Record<ClsPriority, string> = {
+  NORMAL: "Thường",
+  URGENT: "Ưu tiên",
+  STAT: "Cấp cứu",
+};
+
 export interface ClsRoundCreateDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -63,6 +72,8 @@ export function ClsRoundCreateDialog({
   const [templateId, setTemplateId] = useState("");
   const [saveTemplateOpen, setSaveTemplateOpen] = useState(false);
   const [templateName, setTemplateName] = useState("");
+  // HIS-011: "Mức độ" áp cho cả đợt, in trên phiếu CLS (NORMAL/URGENT/STAT).
+  const [priority, setPriority] = useState<ClsPriority>("NORMAL");
 
   const { data: catalog, isLoading } = useClsCatalog({ q: debouncedQuery, limit: 20 });
   const { data: templates, isLoading: isLoadingTemplates } = useClsOrderTemplates();
@@ -116,6 +127,7 @@ export function ClsRoundCreateDialog({
     setFreeCodes(new Set());
     setNote("");
     setTemplateId("");
+    setPriority("NORMAL");
   }
 
   // BM-12: nap mot bo mau da luu vao gio hien tai - CONG DON vao gio (khong thay the) de
@@ -184,7 +196,7 @@ export function ClsRoundCreateDialog({
           test_code: x.code,
           test_name: x.name,
           sample_type: x.sample_type ?? undefined,
-          priority: "NORMAL",
+          priority,
           is_free: freeCodes.has(x.code),
         })),
       rad_orders: cart
@@ -194,10 +206,20 @@ export function ClsRoundCreateDialog({
           contrast: false,
           procedure_code: x.code,
           procedure_name: x.name,
-          priority: "NORMAL",
+          priority,
           is_free: freeCodes.has(x.code),
         })),
     };
+    // HIS-008: khong gui dot rong - item thieu kind (bo mau cu chua chuan hoa) se bi loc
+    // het o tren -> truoc day van tao dot "0 dich vu".
+    const sent = (body.lab_tests?.length ?? 0) + (body.rad_orders?.length ?? 0);
+    if (sent === 0) {
+      toast.error("Chưa có dịch vụ hợp lệ nào trong đợt chỉ định");
+      return;
+    }
+    if (sent < cart.length) {
+      toast.warning(`Bỏ qua ${cart.length - sent} dịch vụ không xác định được loại (XN/CĐHA)`);
+    }
     onSubmit(body);
     reset();
   }
@@ -325,10 +347,12 @@ export function ClsRoundCreateDialog({
               {cart.length === 0 ? (
                 <p className="p-3 text-sm text-muted-foreground">Chưa chọn dịch vụ nào.</p>
               ) : (
-                cart.map((item) => {
+                cart.map((item, idx) => {
                   const isFree = freeCodes.has(item.code);
                   return (
                     <div key={item.code} className="flex items-center gap-2 rounded-md px-2 py-1">
+                      {/* HIS-009: so thu tu truoc moi chi dinh */}
+                      <span className="w-6 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{idx + 1}.</span>
                       <span className="font-mono text-xs tabular-nums text-primary">{item.code}</span>
                       <span className="flex-1 line-clamp-2 text-sm">{item.name}</span>
                       <span
@@ -366,6 +390,25 @@ export function ClsRoundCreateDialog({
               <span className="font-mono tabular-nums">
                 {formatVnd(total)} <span aria-label="đồng">₫</span>
               </span>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="cls-round-priority">Mức độ</Label>
+              <Select
+                items={PRIORITY_OPTIONS}
+                value={priority}
+                onValueChange={(v) => { if (v) setPriority(v as ClsPriority); }}
+              >
+                <SelectTrigger id="cls-round-priority" className="min-h-[44px] w-full">
+                  <SelectValue placeholder="Chọn mức độ" />
+                </SelectTrigger>
+                <SelectContent>
+                  {Object.entries(PRIORITY_OPTIONS).map(([value, label]) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
             <div className="space-y-1">
               <Label htmlFor="cls-round-note">Ghi chú</Label>

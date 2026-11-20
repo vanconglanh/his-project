@@ -33,6 +33,7 @@ function buildItems(vital: Record<string, unknown>, glucoseUnit: GlucoseUnit): V
   const dia = num(vital.bp_diastolic);
   const spo2 = num(vital.spo2_percent);
   const weight = num(vital.weight_kg);
+  const height = num(vital.height_cm);
   const glucose = num(vital.glucose_mg_dl);
 
   const items: VitalItem[] = [];
@@ -41,8 +42,7 @@ function buildItems(vital: Record<string, unknown>, glucoseUnit: GlucoseUnit): V
   if (sys != null && dia != null)
     items.push({ label: "Huyết áp", value: `${sys}/${dia}`, abnormal: sys > 140 || dia > 90 });
   if (spo2 != null) items.push({ label: "SpO2", value: `${spo2}%`, abnormal: spo2 < 95 });
-  const height = num(vital.height_cm);
-  // HIS-003#1: man hinh bac si thieu Chieu cao
+  // HIS-003: bac si can thay Chieu cao da nhap ngay tren the tom tat
   if (height != null) items.push({ label: "Chiều cao", value: `${height} cm`, abnormal: false });
   if (weight != null) items.push({ label: "Cân nặng", value: `${weight} kg`, abnormal: false });
   if (height != null && weight != null && height > 0) {

@@ -68,7 +68,9 @@ public class ListAppointmentsQueryHandler : IRequestHandler<ListAppointmentsQuer
 
         var where = "WHERE a.tenant_id = @tenantId AND a.deleted_at IS NULL AND " + BranchSql.Condition("a");
         if (request.From.HasValue) where += " AND a.appointment_at >= @from";
-        if (request.To.HasValue) where += " AND a.appointment_at <= @to";
+        // HIS-001: @to la ngay (00:00:00) nen so <= @to loai bo moi lich hen co gio trong ngay
+        // (08:00, 09:00...) khien bo loc "Hom nay" rong. So theo NGAY, dong nhat voi BillingHandlers.
+        if (request.To.HasValue) where += " AND DATE(a.appointment_at) <= DATE(@to)";
         if (!string.IsNullOrWhiteSpace(request.DoctorRef)) where += " AND a.doctor_ref = @doctorRef";
         if (!string.IsNullOrWhiteSpace(request.Status)) where += " AND a.status = @status";
         if (!string.IsNullOrWhiteSpace(request.Q))

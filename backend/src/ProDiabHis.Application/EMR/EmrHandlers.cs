@@ -237,6 +237,22 @@ public class SignEmrCommandHandler : IRequestHandler<SignEmrCommand, Result<EmrC
         var contentJson         = latestVersion?.ContentJson ?? emr.ContentJson;
         var structuredValues    = latestVersion?.StructuredValuesJson ?? emr.StructuredValuesJson;
         var schemaSnapshot      = latestVersion?.SchemaSnapshotJson;
+
+        // HIS-004: CHAN ky so khi con truong bat buoc (required) cua mau bieu trong - truoc day
+        // FE chi validate luc bam "Luu" (BM-64), auto-save + nut "Ky so benh an" o header bo
+        // qua validate -> benh an "Da ky so, khong the chinh sua" du "Qua trinh benh ly" trong.
+        var schemaForCheck = schemaSnapshot;
+        if (string.IsNullOrWhiteSpace(schemaForCheck) && !string.IsNullOrEmpty(emr.TemplateId)
+            && Guid.TryParse(emr.TemplateId, out var tplGuid))
+        {
+            schemaForCheck = await _db.EmrTemplates.Where(t => t.Id == tplGuid)
+                .Select(t => t.StructuredJson).FirstOrDefaultAsync(ct);
+        }
+        var missingRequired = EmrRequiredFields.FindMissing(schemaForCheck, structuredValues);
+        if (missingRequired.Count > 0)
+            return Result<EmrContentResponse>.Failure("EMR_REQUIRED_FIELDS_MISSING",
+                $"Chưa thể ký số bệnh án: còn trường bắt buộc chưa nhập ({string.Join(", ", missingRequired)})");
+
         var contentBytes = EmrSignPayload.Build(contentJson, structuredValues, schemaSnapshot);
 
         var verifyResult = await _verifier.VerifyAsync(contentBytes, sigBytes, ct);
@@ -713,5 +729,53 @@ public class DeleteEmrTemplateCommandHandler : IRequestHandler<DeleteEmrTemplate
         await _db.SaveChangesAsync(ct);
 
         return Result<bool>.Success(true);
+    }
+}
+
+
+/// <summary>HIS-004: kiem truong bat buoc cua mau bieu (mirror validateRequiredFields o FE).</summary>
+public static class EmrRequiredFields
+{
+    /// <summary>Tra ve nhan (label, fallback key) cac truong required con trong.</summary>
+    public static List<string> FindMissing(string? schemaJson, string? valuesJson)
+    {
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(schemaJson)) return missing;
+        JsonDocument schema;
+        try { schema = JsonDocument.Parse(schemaJson); } catch (JsonException) { return missing; }
+        using (schema)
+        {
+            if (schema.RootElement.ValueKind != JsonValueKind.Array) return missing;
+            JsonDocument? values = null;
+            try { if (!string.IsNullOrWhiteSpace(valuesJson)) values = JsonDocument.Parse(valuesJson); }
+            catch (JsonException) { values = null; }
+            using (values)
+            {
+                foreach (var f in schema.RootElement.EnumerateArray())
+                {
+                    if (f.ValueKind != JsonValueKind.Object) continue;
+                    if (!f.TryGetProperty("required", out var req) || req.ValueKind != JsonValueKind.True) continue;
+                    if (!f.TryGetProperty("key", out var k) || k.ValueKind != JsonValueKind.String) continue;
+                    var key = k.GetString()!;
+                    var label = f.TryGetProperty("label", out var l) && l.ValueKind == JsonValueKind.String
+                        && !string.IsNullOrWhiteSpace(l.GetString()) ? l.GetString()! : key;
+                    if (IsEmpty(values, key)) missing.Add(label);
+                }
+            }
+        }
+        return missing;
+    }
+
+    private static bool IsEmpty(JsonDocument? values, string key)
+    {
+        if (values is null || values.RootElement.ValueKind != JsonValueKind.Object) return true;
+        if (!values.RootElement.TryGetProperty(key, out var v)) return true;
+        return v.ValueKind switch
+        {
+            JsonValueKind.Null or JsonValueKind.Undefined => true,
+            JsonValueKind.String => string.IsNullOrWhiteSpace(v.GetString()),
+            JsonValueKind.Array => v.GetArrayLength() == 0,
+            _ => false,
+        };
     }
 }
