@@ -14,7 +14,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -112,15 +111,6 @@ export function ClsRoundCreateDialog({
     });
   }
 
-  function toggleFree(code: string, checked: boolean) {
-    setFreeCodes((prev) => {
-      const next = new Set(prev);
-      if (checked) next.add(code);
-      else next.delete(code);
-      return next;
-    });
-  }
-
   function reset() {
     setQuery("");
     setCart([]);
@@ -160,11 +150,7 @@ export function ClsRoundCreateDialog({
       addedCount = toAdd.length;
       return [...toAdd, ...prev];
     });
-    setFreeCodes((prev) => {
-      const next = new Set(prev);
-      tpl.items.forEach((x) => { if (x.is_free) next.add(x.code); });
-      return next;
-    });
+    // HIS-014: bac si khong quyet dinh thu phi -> bo qua co is_free luu trong bo mau cu.
     if (addedCount < tpl.items.length) {
       toast.info(`Đã bỏ qua ${tpl.items.length - addedCount} dịch vụ trùng đã có trong giỏ`);
     }
@@ -363,14 +349,6 @@ export function ClsRoundCreateDialog({
                       >
                         {formatVnd(item.default_price)} ₫
                       </span>
-                      <label className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
-                        <Checkbox
-                          checked={isFree}
-                          onCheckedChange={(v) => toggleFree(item.code, v === true)}
-                          aria-label={`Không thu phí dịch vụ ${item.name}`}
-                        />
-                        Không thu phí
-                      </label>
                       <Button
                         variant="ghost"
                         size="sm"
@@ -385,8 +363,12 @@ export function ClsRoundCreateDialog({
                 })
               )}
             </div>
+            {/* HIS-014: bac si chi xem gia de tu van; thu phi/mien phi do le tan - thu ngan xu ly */}
+            <p className="text-xs text-muted-foreground">
+              Giá dịch vụ để tư vấn bệnh nhân. Việc thu phí / miễn phí do lễ tân – thu ngân xử lý.
+            </p>
             <div className="flex items-center justify-between text-sm font-semibold">
-              <span>Tổng tiền</span>
+              <span>Tổng tiền (tham khảo)</span>
               <span className="font-mono tabular-nums">
                 {formatVnd(total)} <span aria-label="đồng">₫</span>
               </span>

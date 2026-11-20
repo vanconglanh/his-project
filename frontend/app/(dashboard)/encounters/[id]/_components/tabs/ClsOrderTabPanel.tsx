@@ -28,6 +28,8 @@ import {
 } from "@/lib/hooks/use-cls-rounds";
 import { useLabOrders, useRadOrders } from "@/lib/hooks/use-cls-orders";
 import { ClsPrintDialog } from "@/components/domain/cls/ClsPrintDialog";
+import { usePermissions } from "@/lib/hooks/use-permissions";
+import { isDoctorOnlyRole } from "@/lib/utils/roles";
 import type { ClsRound } from "@/lib/api/cls-rounds";
 
 interface Props {
@@ -51,6 +53,8 @@ export function ClsOrderTabPanel({ encounterId, canEdit }: Props) {
   const assignLegacy = useAssignLegacyOrdersToRound(encounterId);
 
   const [dialogOpen, setDialogOpen] = useState(false);
+  const { roles, isSuperAdmin } = usePermissions();
+  const doctorOnly = isDoctorOnlyRole(roles, isSuperAdmin);
 
   // BM-17: "In phieu" phai in DUNG dot dang xem (truyen round.id cho BE loc theo
   // round_id), khong gop tat ca cac dot cua luot kham + khong trung dich vu giua cac dot.
@@ -184,7 +188,8 @@ export function ClsOrderTabPanel({ encounterId, canEdit }: Props) {
               onSubmit={() => submitRound.mutate(round.id)}
               onCancel={() => cancelRound.mutate({ roundId: round.id })}
               onPay={() => payRound.mutate({ roundId: round.id })}
-              onWaive={(reason) => waiveRound.mutate({ roundId: round.id, reason })}
+              // HIS-014: bac si khong quyet dinh mien phi - an nut "Miễn phí" voi role BS.
+              onWaive={doctorOnly ? undefined : (reason) => waiveRound.mutate({ roundId: round.id, reason })}
               onAddLab={(tests) => addLabToRound.mutate({ tests, roundId: round.id })}
               onAddRad={(orders) => addRadToRound.mutate({ orders, roundId: round.id })}
               onRemoveItem={(id, kind) => removeFromRound.mutate({ id, kind })}
