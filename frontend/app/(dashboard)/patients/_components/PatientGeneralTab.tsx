@@ -6,7 +6,11 @@ import type {
   UseFormWatch,
   UseFormSetValue,
 } from "react-hook-form";
+import { useMemo } from "react";
 import { Input } from "@/components/ui/input";
+import { Combobox } from "@/components/ui/combobox";
+import { useProvinces, useDistricts, useWards } from "@/lib/hooks/use-catalog";
+import type { AdministrativeUnit } from "@/lib/api/catalog";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -70,6 +74,22 @@ export function PatientGeneralTab({
       .filter((s) => (s.category as string) === "EXAM" && s.is_active)
       .map((s) => [s.id, `${s.name} — ${formatCurrency(s.price)}`]),
   );
+
+  // Dia chi hanh chinh: Tinh -> Quan/Huyen -> Phuong/Xa (luu MA, hien TEN).
+  const provinceCode = watch("province_code") ?? "";
+  const districtCode = watch("district_code") ?? "";
+  const wardCode = watch("ward_code") ?? "";
+  const provincesQ = useProvinces();
+  // Du lieu cu co the luu TEN thay vi ma -> chi goi API con khi ma cha khop danh muc.
+  const provinceKnown = !!provincesQ.data?.some((p) => p.code === provinceCode);
+  const districtsQ = useDistricts(provinceKnown ? provinceCode : undefined);
+  const districtKnown = !!districtsQ.data?.some((d) => d.code === districtCode);
+  const wardsQ = useWards(provinceKnown && districtKnown ? districtCode : undefined);
+  const toOptions = (list?: AdministrativeUnit[]) =>
+    (list ?? []).map((u) => ({ value: u.code, label: u.name_with_type || u.name }));
+  const provinceOptions = useMemo(() => toOptions(provincesQ.data), [provincesQ.data]);
+  const districtOptions = useMemo(() => toOptions(districtsQ.data), [districtsQ.data]);
+  const wardOptions = useMemo(() => toOptions(wardsQ.data), [wardsQ.data]);
 
   // Danh muc DB-driven (API /codes/{groupId}), fallback ve hang so code-labels.ts
   // khi dang tai hoac loi (offline/SSR) de UI khong vo.
@@ -443,16 +463,61 @@ export function PatientGeneralTab({
         </p>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="space-y-1">
-            <Label htmlFor="province_code">Mã tỉnh/thành</Label>
-            <Input id="province_code" {...register("province_code")} placeholder="01" />
+            <Label htmlFor="province_code">Tỉnh/Thành phố</Label>
+            <Combobox
+              id="province_code"
+              options={provinceOptions}
+              value={provinceCode}
+              loading={provincesQ.isLoading}
+              placeholder="Chọn tỉnh/thành phố"
+              searchPlaceholder="Tìm tỉnh/thành phố..."
+              invalid={!!errors.province_code}
+              onValueChange={(v) => {
+                setValue("province_code", v, { shouldDirty: true });
+                setValue("district_code", "", { shouldDirty: true });
+                setValue("ward_code", "", { shouldDirty: true });
+              }}
+            />
+            {errors.province_code && (
+              <p className="text-xs text-destructive">{errors.province_code.message}</p>
+            )}
           </div>
           <div className="space-y-1">
-            <Label htmlFor="district_code">Mã quận/huyện</Label>
-            <Input id="district_code" {...register("district_code")} placeholder="001" />
+            <Label htmlFor="district_code">Quận/Huyện</Label>
+            <Combobox
+              id="district_code"
+              options={districtOptions}
+              value={districtCode}
+              loading={districtsQ.isLoading}
+              disabled={!provinceCode}
+              placeholder={provinceCode ? "Chọn quận/huyện" : "Chọn tỉnh/thành trước"}
+              searchPlaceholder="Tìm quận/huyện..."
+              invalid={!!errors.district_code}
+              onValueChange={(v) => {
+                setValue("district_code", v, { shouldDirty: true });
+                setValue("ward_code", "", { shouldDirty: true });
+              }}
+            />
+            {errors.district_code && (
+              <p className="text-xs text-destructive">{errors.district_code.message}</p>
+            )}
           </div>
           <div className="space-y-1">
-            <Label htmlFor="ward_code">Mã phường/xã</Label>
-            <Input id="ward_code" {...register("ward_code")} placeholder="00001" />
+            <Label htmlFor="ward_code">Phường/Xã</Label>
+            <Combobox
+              id="ward_code"
+              options={wardOptions}
+              value={wardCode}
+              loading={wardsQ.isLoading}
+              disabled={!districtCode}
+              placeholder={districtCode ? "Chọn phường/xã" : "Chọn quận/huyện trước"}
+              searchPlaceholder="Tìm phường/xã..."
+              invalid={!!errors.ward_code}
+              onValueChange={(v) => setValue("ward_code", v, { shouldDirty: true })}
+            />
+            {errors.ward_code && (
+              <p className="text-xs text-destructive">{errors.ward_code.message}</p>
+            )}
           </div>
           <div className="space-y-1">
             <Label htmlFor="street">Số nhà, đường</Label>

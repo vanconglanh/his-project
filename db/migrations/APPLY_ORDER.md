@@ -407,3 +407,9 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Noi rong cot dia chi benh nhan (9251) - 2026-11-20
 
 - `9251_widen_patient_address_codes.sql`: province/district/ward_code VARCHAR(10) -> VARCHAR(100); fix tao benh nhan bao "Loi he thong" khi go ten tinh/quet CCCD (Data too long).
+
+## Danh muc don vi hanh chinh tinh/quan/phuong (9252, 9253) - 2026-11-20
+
+- `9252_create_cat_administrative_units.sql`: tao 3 bang danh muc reference (KHONG tenant_id): `diab_his_cat_provinces`, `diab_his_cat_districts`, `diab_his_cat_wards`. Chuan GSO 3 cap (province_code 2 so, district_code 3 so, ward_code 5 so) khop cot address cua benh nhan. Idempotent (CREATE TABLE IF NOT EXISTS).
+- `9253_seed_cat_administrative_units.sql`: seed 63 tinh / 705 quan-huyen / 10599 phuong-xa (tieng Viet co dau, nguon madnh/hanhchinhvn theo GSO). Idempotent (INSERT ... ON DUPLICATE KEY UPDATE). CHAY VOI `mysql --default-character-set=utf8mb4`. Chay sau 9252.
+- Muc dich: thay 3 o nhap tay "Ma tinh/quan/phuong" bang combobox cascading chon tu danh muc (luu MA, hien TEN); backend validate do dai + ma ton tai trong danh muc -> tra 400 thay vi 500.

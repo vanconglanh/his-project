@@ -1,27 +1,73 @@
+using System.Text.RegularExpressions;
 using FluentValidation;
+using ProDiabHis.Application.Catalog;
 
 namespace ProDiabHis.Application.Patients;
 
 public class CreatePatientCommandValidator : AbstractValidator<CreatePatientCommand>
 {
-    public CreatePatientCommandValidator()
+    public CreatePatientCommandValidator(IAdministrativeCatalog? catalog = null)
     {
-        RuleFor(x => x.Request).SetValidator(new CreatePatientRequestValidator());
+        RuleFor(x => x.Request).SetValidator(new CreatePatientRequestValidator(catalog));
     }
 }
 
 public class UpdatePatientCommandValidator : AbstractValidator<UpdatePatientCommand>
 {
-    public UpdatePatientCommandValidator()
+    public UpdatePatientCommandValidator(IAdministrativeCatalog? catalog = null)
     {
-        RuleFor(x => x.Request).SetValidator(new UpdatePatientRequestValidator());
+        RuleFor(x => x.Request).SetValidator(new UpdatePatientRequestValidator(catalog));
+    }
+}
+
+/// <summary>
+/// Validate dia chi benh nhan (tinh/huyen/xa). Luon gioi han 100 ky tu (khop cot DB).
+/// Chi kiem tra ton tai trong danh muc khi gia tri la chuoi toan chu so (tu dropdown moi);
+/// du lieu cu co the luu TEN tinh (vd "Ho Chi Minh") thi bo qua existence de van sua duoc ho so cu.
+/// catalog = null (unit test khong co DB) thi chi kiem tra do dai.
+/// </summary>
+public class AddressDtoValidator : AbstractValidator<AddressDto>
+{
+    private static readonly Regex DigitsOnly = new(@"^[0-9]+$", RegexOptions.Compiled);
+
+    private static bool NeedsCatalogCheck(string? v) =>
+        !string.IsNullOrWhiteSpace(v) && v.Length <= 100 && DigitsOnly.IsMatch(v);
+
+    public AddressDtoValidator(IAdministrativeCatalog? catalog)
+    {
+        RuleFor(x => x.ProvinceCode).MaximumLength(100)
+            .WithMessage("Mã tỉnh/thành không được vượt quá 100 ký tự");
+        RuleFor(x => x.DistrictCode).MaximumLength(100)
+            .WithMessage("Mã quận/huyện không được vượt quá 100 ký tự");
+        RuleFor(x => x.WardCode).MaximumLength(100)
+            .WithMessage("Mã phường/xã không được vượt quá 100 ký tự");
+
+        if (catalog == null) return;
+
+        RuleFor(x => x.ProvinceCode)
+            .MustAsync((code, ct) => catalog.ProvinceExistsAsync(code!, ct))
+            .WithMessage("Mã tỉnh/thành không hợp lệ (không có trong danh mục)")
+            .When(x => NeedsCatalogCheck(x.ProvinceCode));
+
+        RuleFor(x => x.DistrictCode)
+            .MustAsync((code, ct) => catalog.DistrictExistsAsync(code!, ct))
+            .WithMessage("Mã quận/huyện không hợp lệ (không có trong danh mục)")
+            .When(x => NeedsCatalogCheck(x.DistrictCode));
+
+        RuleFor(x => x.WardCode)
+            .MustAsync((code, ct) => catalog.WardExistsAsync(code!, ct))
+            .WithMessage("Mã phường/xã không hợp lệ (không có trong danh mục)")
+            .When(x => NeedsCatalogCheck(x.WardCode));
     }
 }
 
 public class CreatePatientRequestValidator : AbstractValidator<CreatePatientRequest>
 {
-    public CreatePatientRequestValidator()
+    public CreatePatientRequestValidator(IAdministrativeCatalog? catalog = null)
     {
+        RuleFor(x => x.Address!).SetValidator(new AddressDtoValidator(catalog))
+            .When(x => x.Address != null);
+
         RuleFor(x => x.FullName).NotEmpty().WithMessage("Họ tên không được để trống")
             .MinimumLength(2).WithMessage("Họ tên tối thiểu 2 ký tự")
             .MaximumLength(200).WithMessage("Họ tên tối đa 200 ký tự");
@@ -94,8 +140,11 @@ public class GuardianRequestValidator : AbstractValidator<GuardianRequest>
 
 public class UpdatePatientRequestValidator : AbstractValidator<UpdatePatientRequest>
 {
-    public UpdatePatientRequestValidator()
+    public UpdatePatientRequestValidator(IAdministrativeCatalog? catalog = null)
     {
+        RuleFor(x => x.Address!).SetValidator(new AddressDtoValidator(catalog))
+            .When(x => x.Address != null);
+
         RuleFor(x => x.FullName).NotEmpty().WithMessage("Họ tên không được để trống")
             .MinimumLength(2).WithMessage("Họ tên tối thiểu 2 ký tự")
             .MaximumLength(200).WithMessage("Họ tên tối đa 200 ký tự");
