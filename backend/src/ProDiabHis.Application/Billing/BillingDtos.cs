@@ -85,7 +85,14 @@ public record BillingItemDto(
     Guid? PriceOverrideId = null,
     bool IsExamFee = false,
     Guid? CoveredBySubscriptionId = null,
-    string? AdjustReason = null);
+    string? AdjustReason = null,
+    decimal DiscountAmount = 0);
+
+/// <summary>HIS-014 (bo sung): thu ngan giam gia / mien phi 1 dong. Mode: PERCENT | AMOUNT | FREE | RESET.</summary>
+public record AdjustBillingItemRequest(string Mode, decimal? Value, string Reason);
+
+/// <summary>HIS-014 (bo sung): giam gia theo NHOM danh muc (EXAM | SERVICE | LAB | RAD | DRUG). Mode: PERCENT | AMOUNT.</summary>
+public record DiscountBillingGroupRequest(string Group, string Mode, decimal Value, string Reason);
 
 public record BillingResponse(
     Guid Id,

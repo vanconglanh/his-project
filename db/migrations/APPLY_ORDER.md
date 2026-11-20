@@ -1,4 +1,4 @@
-﻿# Apply Order — DB Migrations Pro-Diab HIS
+# Apply Order — DB Migrations Pro-Diab HIS
 
 ---
 
@@ -413,3 +413,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 - `9252_create_cat_administrative_units.sql`: tao 3 bang danh muc reference (KHONG tenant_id): `diab_his_cat_provinces`, `diab_his_cat_districts`, `diab_his_cat_wards`. Chuan GSO 3 cap (province_code 2 so, district_code 3 so, ward_code 5 so) khop cot address cua benh nhan. Idempotent (CREATE TABLE IF NOT EXISTS).
 - `9253_seed_cat_administrative_units.sql`: seed 63 tinh / 705 quan-huyen / 10599 phuong-xa (tieng Viet co dau, nguon madnh/hanhchinhvn theo GSO). Idempotent (INSERT ... ON DUPLICATE KEY UPDATE). CHAY VOI `mysql --default-character-set=utf8mb4`. Chay sau 9252.
 - Muc dich: thay 3 o nhap tay "Ma tinh/quan/phuong" bang combobox cascading chon tu danh muc (luu MA, hien TEN); backend validate do dai + ma ton tai trong danh muc -> tra 400 thay vi 500.
+
+## Giam gia theo dong / nhom danh muc tren hoa don (9254) - 2026-11-21
+
+- `9254_billing_item_discount_amount.sql`: them cot `discount_amount` DECIMAL(18,2) DEFAULT 0 vao `diab_his_bil_billing_items` (giam theo so tien tren dong; giam % van dung `discount_percent`, ly do dung `adjust_reason`). Idempotent (procedure kiem tra information_schema). PHAI chay TRUOC khi deploy backend co map cot nay.

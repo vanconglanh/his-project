@@ -101,7 +101,18 @@ public class InvoicePdfService : IInvoicePdfService
                         foreach (var item in billing.Items)
                         {
                             i++;
-                            table.Cell().Element(c => ReportPdfCommon.BodyCell(c, i)).Text(item.Name).FontSize(8.5f);
+                            // HIS-014: dong duoc thu ngan giam gia / mien phi -> ghi chu ngay duoi ten.
+                            var gross = item.Quantity * item.UnitPrice;
+                            var lineDiscount = gross - item.LineTotal;
+                            table.Cell().Element(c => ReportPdfCommon.BodyCell(c, i)).Text(t =>
+                            {
+                                t.Line(item.Name).FontSize(8.5f);
+                                if (lineDiscount > 0.5m)
+                                    t.Line(item.LineTotal == 0
+                                            ? $"Miễn phí{(string.IsNullOrWhiteSpace(item.AdjustReason) ? "" : $" ({item.AdjustReason})")}"
+                                            : $"Giảm {lineDiscount:N0}{(string.IsNullOrWhiteSpace(item.AdjustReason) ? "" : $" ({item.AdjustReason})")}")
+                                        .FontSize(7.5f).FontColor(ReportPdfCommon.Muted);
+                            });
                             table.Cell().Element(c => ReportPdfCommon.BodyCell(c, i)).AlignCenter().Text(item.Quantity.ToString("N0")).FontSize(8.5f);
                             table.Cell().Element(c => ReportPdfCommon.BodyCell(c, i)).AlignRight().Text(item.UnitPrice.ToString("N0")).FontSize(8.5f);
                             table.Cell().Element(c => ReportPdfCommon.BodyCell(c, i)).AlignRight().Text(item.LineTotal.ToString("N0")).FontSize(8.5f);

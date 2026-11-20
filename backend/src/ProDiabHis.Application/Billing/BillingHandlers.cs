@@ -1,4 +1,4 @@
-﻿using Dapper;
+using Dapper;
 using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -39,7 +39,7 @@ internal static class BillingMapper
         i.Quantity, i.UnitPrice, i.VatRate, i.DiscountPercent,
         i.LineTotal, i.BhytApplicable, i.BhytAmount,
         i.BaseUnitPrice, i.PriceSource, i.PriceOverrideId,
-        i.IsExamFee, i.CoveredBySubscriptionId, i.AdjustReason);
+        i.IsExamFee, i.CoveredBySubscriptionId, i.AdjustReason, i.DiscountAmount);
 
     public static BillingResponse ToDto(Domain.Entities.Billing b, PatientSummaryDto? patient = null)
     {
@@ -594,7 +594,7 @@ public class AdjustExamFeeHandler : IRequestHandler<AdjustExamFeeCommand, Result
             item.DiscountPercent = d < 0 ? 0 : (d > 100 ? 100 : d);
         }
 
-        item.LineTotal = ExamFeeLogic.LineTotal(item.UnitPrice, item.DiscountPercent);
+        item.LineTotal = Math.Max(0, ExamFeeLogic.LineTotal(item.UnitPrice, item.DiscountPercent) - item.DiscountAmount);
         item.AdjustReason = req.Reason.Trim();
 
         BillingMapper.Recalculate(b);

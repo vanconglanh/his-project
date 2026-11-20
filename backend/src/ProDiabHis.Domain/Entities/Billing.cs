@@ -50,6 +50,9 @@ public class BillingItem
     public decimal UnitPrice { get; set; }
     public int VatRate { get; set; }
     public decimal DiscountPercent { get; set; }
+
+    /// <summary>Giam gia theo SO TIEN tren dong (thu ngan, migration 9254). line_total da tru khoan nay.</summary>
+    public decimal DiscountAmount { get; set; }
     public decimal LineTotal { get; set; }
     public bool BhytApplicable { get; set; }
     public decimal BhytAmount { get; set; }

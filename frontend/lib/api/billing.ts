@@ -37,6 +37,25 @@ export interface BillingItem {
   is_exam_fee?: boolean;
   covered_by_subscription_id?: string | null;
   adjust_reason?: string | null;
+  /** HIS-014: giam theo so tien tren dong (migration 9254). */
+  discount_amount?: number;
+}
+
+/** HIS-014: thu ngan giam gia / mien phi 1 dong. */
+export interface AdjustBillingItemBody {
+  mode: "PERCENT" | "AMOUNT" | "FREE" | "RESET";
+  value?: number | null;
+  reason: string;
+}
+
+export type BillingDiscountGroup = "EXAM" | "SERVICE" | "LAB" | "RAD" | "DRUG";
+
+/** HIS-014: giam gia theo nhom danh muc. */
+export interface DiscountBillingGroupBody {
+  group: BillingDiscountGroup;
+  mode: "PERCENT" | "AMOUNT";
+  value: number;
+  reason: string;
 }
 
 export interface AdjustExamFeeBody {
@@ -196,6 +215,16 @@ export async function applyVoucher(id: string, code: string): Promise<BillingRes
 /** Thu ngân điều chỉnh dòng phí khám (đổi loại khám / sửa đơn giá / giảm giá %) kèm lý do. */
 export async function adjustExamFee(id: string, body: AdjustExamFeeBody): Promise<BillingResponse> {
   const { data } = await apiClient.post<{ data: BillingResponse }>(`/billings/${id}/exam-fee/adjust`, body);
+  return data.data;
+}
+
+export async function adjustBillingItem(id: string, itemId: string, body: AdjustBillingItemBody): Promise<BillingResponse> {
+  const { data } = await apiClient.post<{ data: BillingResponse }>(`/billings/${id}/items/${itemId}/adjust`, body);
+  return data.data;
+}
+
+export async function discountBillingGroup(id: string, body: DiscountBillingGroupBody): Promise<BillingResponse> {
+  const { data } = await apiClient.post<{ data: BillingResponse }>(`/billings/${id}/discount-group`, body);
   return data.data;
 }
 

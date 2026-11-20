@@ -1,5 +1,11 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import {
+  adjustBillingItem,
+  discountBillingGroup,
+  type AdjustBillingItemBody,
+  type DiscountBillingGroupBody,
+} from "@/lib/api/billing";
+import {
   listBillings,
   getBilling,
   createBilling,
@@ -164,6 +170,30 @@ export function useApplyBhyt() {
       applyBhyt(id, body),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: BILLING_KEYS.detail(data.id) });
+    },
+  });
+}
+/** HIS-014: thu ngan giam gia / mien phi 1 dong hoa don. */
+export function useAdjustBillingItem() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, itemId, body }: { id: string; itemId: string; body: AdjustBillingItemBody }) =>
+      adjustBillingItem(id, itemId, body),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: BILLING_KEYS.detail(data.id) });
+      qc.invalidateQueries({ queryKey: BILLING_KEYS.all });
+    },
+  });
+}
+
+/** HIS-014: giam gia theo nhom danh muc. */
+export function useDiscountBillingGroup() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id: string; body: DiscountBillingGroupBody }) => discountBillingGroup(id, body),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: BILLING_KEYS.detail(data.id) });
+      qc.invalidateQueries({ queryKey: BILLING_KEYS.all });
     },
   });
 }

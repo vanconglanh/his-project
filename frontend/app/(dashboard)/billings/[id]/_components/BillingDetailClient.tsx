@@ -52,6 +52,8 @@ import { printBillingPdf } from "@/lib/api/billing";
 import { downloadEInvoiceXml as downloadXml } from "@/lib/api/einvoice";
 import { format } from "date-fns";
 import { cn } from "@/lib/utils";
+import { GroupDiscountCard, LineDiscountDialog, lineDiscount } from "@/components/domain/BillingDiscountControls";
+import type { BillingItem } from "@/lib/api/billing";
 
 interface Props {
   id: string;
@@ -80,6 +82,8 @@ export function BillingDetailClient({ id }: Props) {
   const [examDiscount, setExamDiscount] = useState("");
   const [examReason, setExamReason] = useState("");
   const { has } = usePermissions();
+  // HIS-014: thu ngan giam gia / mien phi tung dong (khac dong phi kham da co dialog rieng).
+  const [discountItem, setDiscountItem] = useState<BillingItem | null>(null);
 
   const payments = paymentsData?.data ?? [];
   const einvoice = einvoiceData?.data?.[0];
@@ -210,6 +214,7 @@ export function BillingDetailClient({ id }: Props) {
 
   return (
     <div className="space-y-6">
+      <LineDiscountDialog billingId={id} item={discountItem} onClose={() => setDiscountItem(null)} />
       {/* Back + header */}
       <div className="flex items-start justify-between gap-4">
         <div className="flex items-center gap-3">
@@ -275,6 +280,7 @@ export function BillingDetailClient({ id }: Props) {
                     <TableHead className="text-right">SL</TableHead>
                     <TableHead className="text-right">Đơn giá</TableHead>
                     <TableHead className="text-right">VAT</TableHead>
+                    <TableHead className="text-right">Giảm</TableHead>
                     <TableHead className="text-right">Thành tiền</TableHead>
                     <TableHead>BHYT</TableHead>
                   </TableRow>
@@ -298,14 +304,19 @@ export function BillingDetailClient({ id }: Props) {
                             )}
                           </div>
                           {item.code && <p className="text-xs text-muted-foreground">{item.code}</p>}
-                          {item.is_exam_fee && item.adjust_reason && (
-                            <p className="text-xs text-amber-600">Đã điều chỉnh: {item.adjust_reason}</p>
+                          {item.adjust_reason && (item.is_exam_fee || lineDiscount(item) > 0) && (
+                            <p className="text-xs text-amber-600">
+                              {item.line_total === 0 && lineDiscount(item) > 0 ? "Miễn phí" : "Đã điều chỉnh"}: {item.adjust_reason}
+                            </p>
                           )}
                         </div>
                       </TableCell>
                       <TableCell className="text-right">{item.quantity}</TableCell>
                       <TableCell className="text-right">{formatCurrency(item.unit_price)}</TableCell>
                       <TableCell className="text-right">{item.vat_rate}%</TableCell>
+                      <TableCell className="text-right text-green-700">
+                        {lineDiscount(item) > 0 ? `-${formatCurrency(lineDiscount(item))}` : "—"}
+                      </TableCell>
                       <TableCell className="text-right font-medium">{formatCurrency(item.line_total)}</TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
@@ -322,6 +333,17 @@ export function BillingDetailClient({ id }: Props) {
                               onClick={() => openExamAdjust(item)}
                             >
                               <Pencil className="h-3 w-3" /> Điều chỉnh
+                            </Button>
+                          )}
+                          {!item.is_exam_fee && billing.status === "DRAFT" && has("billing.update") && (
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              className="h-7 gap-1 px-2 text-xs"
+                              onClick={() => setDiscountItem(item)}
+                              data-testid="line-discount-btn"
+                            >
+                              <Pencil className="h-3 w-3" /> Giảm / Miễn
                             </Button>
                           )}
                         </div>
@@ -363,12 +385,22 @@ export function BillingDetailClient({ id }: Props) {
 
         {/* Right: summary + BHYT + eInvoice */}
         <div className="space-y-4">
+          {billing.status === "DRAFT" && has("billing.update") && (
+            <GroupDiscountCard billingId={id} items={billing.items} />
+          )}
           {/* Summary */}
           <Card data-tour="bill-summary">
             <CardHeader>
               <CardTitle className="text-base">Tổng hợp</CardTitle>
             </CardHeader>
             <CardContent className="space-y-2 text-sm">
+              {billing.items.some((it) => lineDiscount(it) > 0) && (
+                <SummaryRow
+                  label="Đã giảm trên các dòng"
+                  value={`-${formatCurrency(billing.items.reduce((s, it) => s + lineDiscount(it), 0))}`}
+                  className="text-green-600"
+                />
+              )}
               <SummaryRow label="Tạm tính" value={formatCurrency(billing.subtotal)} />
               <SummaryRow label="VAT" value={formatCurrency(billing.vat_total)} />
               {billing.discount_amount > 0 && (
