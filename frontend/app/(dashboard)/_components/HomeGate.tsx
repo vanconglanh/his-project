@@ -9,6 +9,8 @@ import { useAuthStore } from "@/lib/stores/auth-store";
 export function landingForRoles(roles: string[]): string {
   const r = roles.map((x) => x.toLowerCase());
   if (r.some((x) => x === "bac_si" || x.includes("bác sĩ"))) return "/encounters";
+  // HIS-014: vai tro Thu ngan vao thang man Thu ngan (khong co dashboard.read / reception).
+  if (r.some((x) => x === "thu_ngan" || x === "thu ngân")) return "/cashier";
   return "/reception";
 }
 

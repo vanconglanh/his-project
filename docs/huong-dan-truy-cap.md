@@ -36,6 +36,7 @@
 | Dược sĩ | `duocsi.test@diabtest.local` | `admin123` |
 | Kế toán | `ketoan.test@diabtest.local` | `admin123` |
 | Kỹ thuật viên | `ktv.test@diabtest.local` | `admin123` |
+| Thu ngân | `thungan.test@diabtest.local` | `admin123` |
 
 ---
 

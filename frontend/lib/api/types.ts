@@ -154,6 +154,7 @@ export type SystemRoleCode =
   | "le_tan"
   | "duoc_si"
   | "ke_toan"
+  | "thu_ngan"
   | "ky_thuat_vien";
 
 export interface RoleRef {

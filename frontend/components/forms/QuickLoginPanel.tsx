@@ -33,6 +33,7 @@ const QUICK_ACCOUNTS: QuickAccount[] = [
   { roleCode: "dieu_duong", roleLabel: "Điều dưỡng", email: "dieuduong.test@diabtest.local" },
   { roleCode: "duoc_si", roleLabel: "Dược sĩ", email: "duocsi.test@diabtest.local" },
   { roleCode: "ke_toan", roleLabel: "Kế toán", email: "ketoan.test@diabtest.local" },
+  { roleCode: "thu_ngan", roleLabel: "Thu ngân", email: "thungan.test@diabtest.local" },
   { roleCode: "ky_thuat_vien", roleLabel: "Kỹ thuật viên", email: "ktv.test@diabtest.local" },
 ];
 

@@ -164,3 +164,13 @@ VALUES
 --   SELECT COUNT(*) FROM diab_his_pat_patients   WHERE tenant_id = 2;  -- kỳ vọng 15
 --   SELECT drug_id, SUM(quantity) FROM diab_his_pha_stock WHERE tenant_id = 2 GROUP BY drug_id;
 -- ============================================================
+
+-- HIS-014 (21/11/2026): tai khoan test vai tro Thu ngan (role thu_ngan tao boi migration 9256).
+INSERT IGNORE INTO `diab_his_sec_users`
+    (`id`, `tenant_id`, `email`, `password_hash`, `full_name`, `phone`, `user_status`, `is_active`, `created_at`)
+VALUES
+    ('a2000000-0000-0000-0000-000000000009', 2, 'thungan.test@diabtest.local',
+     '$2a$12$p6lLXAObdFMPgDPW4l/wDuJ9Y1mh3sEWJlRHx/RgYOwhSNuQ8DhWa', 'Thu ngân Test', '0920000009', 'ACTIVE', 1, NOW());
+INSERT IGNORE INTO `diab_his_sec_user_roles` (`user_id`, `role_id`, `tenant_id`)
+SELECT 'a2000000-0000-0000-0000-000000000009', r.id, 2
+FROM `diab_his_sec_roles` r WHERE r.code = 'thu_ngan' AND r.tenant_id IS NULL;

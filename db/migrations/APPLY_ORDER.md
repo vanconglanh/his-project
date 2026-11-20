@@ -418,3 +418,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 
 - `9254_billing_item_discount_amount.sql`: them cot `discount_amount` DECIMAL(18,2) DEFAULT 0 vao `diab_his_bil_billing_items` (giam theo so tien tren dong; giam % van dung `discount_percent`, ly do dung `adjust_reason`). Idempotent (procedure kiem tra information_schema). PHAI chay TRUOC khi deploy backend co map cot nay.
 - `9255_billing_discount_permission.sql`: quyen moi `billing.discount` (giam gia / mien phi theo dong + nhom tren hoa don), gan admin, ke_toan (thu ngan), DIAB_CO va role thu_ngan/cashier neu co; KHONG gan le_tan. Idempotent. Chay sau 9254, truoc khi deploy backend enforce quyen nay.
+
+## Vai tro Thu ngan rieng (9256) - 2026-11-21
+
+- `9256_seed_role_thu_ngan.sql`: tao role he thong `thu_ngan` (Thu ngân, id ...0009) va gan quyen thu ngan (hoa don xem/lap/chot/in/giam-mien, thu tien, QR, phieu thu, mo/dong ca, cong no, HDDT xem/xuat, thu dot CLS/goi, xem toi thieu). KHONG billing.update/void/apply_bhyt, refund, report.*, dashboard.*. Ke toan giu nguyen. Idempotent. Chay sau 9255. Tai khoan test: `db/seeds/diab_test_tenant.sql` (thungan.test@diabtest.local).
