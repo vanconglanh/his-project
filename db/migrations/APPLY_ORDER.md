@@ -391,3 +391,15 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
   - `diab_his_bil_billing_items.is_exam_fee TINYINT(1) NOT NULL DEFAULT 0`: danh dau dong phi kham (cam xoa, luon hien thi).
   - `diab_his_bil_billing_items.adjust_reason VARCHAR(500) NULL`: ly do thu ngan dieu chinh dong phi kham (kem audit log).
   - Idempotent (procedure check information_schema). KHONG tao dong phi kham cho luot LEG import (chi them cot).
+
+## Grant reception.stats.read cho Dieu duong (9248) - 2026-11-20
+
+- `9248_grant_reception_stats_dieu_duong.sql`: nurse mo trang /reception bi 403 do GET /reception/stats yeu cau quyen 'reception.stats.read' ma role dieu_duong chua co (bac si/ktv da co tu 9213). Grant them cho dieu_duong. Idempotent (IF NOT EXISTS).
+
+## Sua chinh ta label "Dau gai den" -> "Dau gai den" (9249) - 2026-11-20
+
+- `9249_fix_label_dau_gai_den.sql`: HIS-010 - label field dau_gai_den trong mau benh an beo phi SUNS ghi sai "Dau gai den" (con dau), sua thanh "Dau gai den" (dau hieu da gai den / acanthosis nigricans). REPLACE tren structured_json, khong doi key. Idempotent (LIKE guard). Chay sau 9240, 9243.
+
+## Seed phong kham D1 (9250) - 2026-11-20
+
+- `9250_seed_room_d1.sql`: HIS-001 - bo sung phong 'D1' (EXAM) vao diab_his_sys_rooms cho moi tenant dang co phong nhung chua co D1; branch_id copy tu phong hien co cua tenant. Idempotent (NOT EXISTS + UNIQUE uq_rooms_code_tenant).
