@@ -173,6 +173,8 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         // structured_values vi day la co che luu duy nhat cho DynamicFormRenderer.
         initialContent={activeSchema && activeSchema.length > 0 ? emr?.content_json : (templateContent ?? emr?.content_json)}
         isSigned={isSigned || !canEdit}
+        // Luot kham moi (Cho kham) chua ai ky: chi doc vi !canEdit, KHONG duoc bao "da ky so"
+        signedBanner={isSigned}
         onSaved={setLastSaved}
         onBeforeSave={handleBeforeSave}
         templateId={selectedTemplateId}

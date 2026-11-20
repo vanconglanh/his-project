@@ -34,7 +34,10 @@ import { vi } from "date-fns/locale";
 interface Props {
   encounterId: string;
   initialContent?: Record<string, unknown>;
+  /** Chỉ đọc (đã ký số HOẶC người dùng không có quyền sửa / lượt khám chưa bắt đầu) */
   isSigned?: boolean;
+  /** Bệnh án THỰC SỰ đã ký số — chỉ khi true mới hiện dòng "đã được ký số". Mặc định = isSigned. */
+  signedBanner?: boolean;
   onSaved?: (savedAt: Date) => void;
   templateId?: string;
   /** Giá trị form có cấu trúc (structured_json của template) — gửi kèm khi lưu nháp (§5.8.1) */
@@ -50,6 +53,7 @@ export function EmrEditor({
   encounterId,
   initialContent,
   isSigned,
+  signedBanner,
   onSaved,
   templateId,
   structuredValues,
@@ -306,7 +310,9 @@ export function EmrEditor({
 
       {isSigned && (
         <p className="text-xs text-muted-foreground italic text-center">
-          Bệnh án đã được ký số — chỉ đọc
+          {(signedBanner ?? isSigned)
+            ? "Bệnh án đã được ký số — chỉ đọc"
+            : "Chỉ đọc — chưa thể chỉnh sửa bệnh án ở trạng thái/quyền hiện tại"}
         </p>
       )}
     </div>
