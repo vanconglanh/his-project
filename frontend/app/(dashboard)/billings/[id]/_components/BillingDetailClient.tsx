@@ -335,7 +335,7 @@ export function BillingDetailClient({ id }: Props) {
                               <Pencil className="h-3 w-3" /> Điều chỉnh
                             </Button>
                           )}
-                          {!item.is_exam_fee && billing.status === "DRAFT" && has("billing.update") && (
+                          {!item.is_exam_fee && billing.status === "DRAFT" && has("billing.discount") && (
                             <Button
                               variant="ghost"
                               size="sm"
@@ -385,7 +385,7 @@ export function BillingDetailClient({ id }: Props) {
 
         {/* Right: summary + BHYT + eInvoice */}
         <div className="space-y-4">
-          {billing.status === "DRAFT" && has("billing.update") && (
+          {billing.status === "DRAFT" && has("billing.discount") && (
             <GroupDiscountCard billingId={id} items={billing.items} />
           )}
           {/* Summary */}

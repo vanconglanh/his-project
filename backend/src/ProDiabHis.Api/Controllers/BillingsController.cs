@@ -148,14 +148,14 @@ public class BillingsController : ControllerBase
     /// <summary>Thu ngân giảm giá (% hoặc số tiền) / miễn phí / bỏ giảm 1 dòng hoá đơn nháp, bắt buộc lý do (ghi audit).</summary>
     // POST /api/v1/billings/{id}/items/{itemId}/adjust
     [HttpPost("{id:guid}/items/{itemId:guid}/adjust")]
-    [RequirePermission("billing.update")]
+    [RequirePermission("billing.discount")] // HIS-014: quyen rieng cho thu ngan (migration 9255)
     public async Task<IActionResult> AdjustItem(Guid id, Guid itemId, [FromBody] AdjustBillingItemRequest request, CancellationToken ct)
         => DiscountResult(await _mediator.Send(new AdjustBillingItemCommand(id, itemId, request), ct));
 
     /// <summary>Thu ngân giảm giá theo nhóm danh mục (EXAM/SERVICE/LAB/RAD/DRUG), % hoặc số tiền chia theo tỷ lệ.</summary>
     // POST /api/v1/billings/{id}/discount-group
     [HttpPost("{id:guid}/discount-group")]
-    [RequirePermission("billing.update")]
+    [RequirePermission("billing.discount")]
     public async Task<IActionResult> DiscountGroup(Guid id, [FromBody] DiscountBillingGroupRequest request, CancellationToken ct)
         => DiscountResult(await _mediator.Send(new DiscountBillingGroupCommand(id, request), ct));
 
