@@ -403,3 +403,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Seed phong kham D1 (9250) - 2026-11-20
 
 - `9250_seed_room_d1.sql`: HIS-001 - bo sung phong 'D1' (EXAM) vao diab_his_sys_rooms cho moi tenant dang co phong nhung chua co D1; branch_id copy tu phong hien co cua tenant. Idempotent (NOT EXISTS + UNIQUE uq_rooms_code_tenant).
+
+## Noi rong cot dia chi benh nhan (9251) - 2026-11-20
+
+- `9251_widen_patient_address_codes.sql`: province/district/ward_code VARCHAR(10) -> VARCHAR(100); fix tao benh nhan bao "Loi he thong" khi go ten tinh/quet CCCD (Data too long).

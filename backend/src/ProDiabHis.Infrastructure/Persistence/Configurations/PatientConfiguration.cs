@@ -38,9 +38,9 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
         builder.Property(e => e.PhoneMasked).HasColumnName("phone_masked").HasMaxLength(30);
         builder.Property(e => e.PhoneBidx).HasColumnName("phone_bidx").HasMaxLength(64);
         builder.Property(e => e.Email).HasColumnName("email").HasMaxLength(100);
-        builder.Property(e => e.ProvinceCode).HasColumnName("province_code").HasMaxLength(10);
-        builder.Property(e => e.DistrictCode).HasColumnName("district_code").HasMaxLength(10);
-        builder.Property(e => e.WardCode).HasColumnName("ward_code").HasMaxLength(10);
+        builder.Property(e => e.ProvinceCode).HasColumnName("province_code").HasMaxLength(100);
+        builder.Property(e => e.DistrictCode).HasColumnName("district_code").HasMaxLength(100);
+        builder.Property(e => e.WardCode).HasColumnName("ward_code").HasMaxLength(100);
         builder.Property(e => e.Street).HasColumnName("street_enc").HasMaxLength(1000)
             .HasConversion(PiiConverter);
         builder.Property(e => e.Occupation).HasColumnName("occupation").HasMaxLength(100);
