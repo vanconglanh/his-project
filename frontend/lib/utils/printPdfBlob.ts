@@ -6,7 +6,7 @@
  * endpoint PDF trả 401. Đọc token trực tiếp từ localStorage tại đây,
  * tương tự cách apiClient interceptor làm, để gắn Bearer header.
  */
-function getAuthHeader(): Record<string, string> {
+export function getAuthHeader(): Record<string, string> {
   if (typeof window === "undefined") return {};
   try {
     const raw = localStorage.getItem("auth-store");

@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { AlertTriangle, Plus, FolderInput } from "lucide-react";
+import { AlertTriangle, Plus, FolderInput, Printer } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -27,7 +27,7 @@ import {
   useAssignLegacyOrdersToRound,
 } from "@/lib/hooks/use-cls-rounds";
 import { useLabOrders, useRadOrders } from "@/lib/hooks/use-cls-orders";
-import { printLabOrdersPdf, printRadOrdersPdf } from "@/lib/api/cls-orders";
+import { ClsPrintDialog } from "@/components/domain/cls/ClsPrintDialog";
 import type { ClsRound } from "@/lib/api/cls-rounds";
 
 interface Props {
@@ -59,9 +59,11 @@ export function ClsOrderTabPanel({ encounterId, canEdit }: Props) {
   // LAB_ORDER_EMPTY/RAD_ORDER_EMPTY - printPdfBlob se fallback mo tab loi neu goi thua).
   // HIS-008#6: in tuan tu (await) - goi song song 2 iframe print() tranh nhau,
   // trinh duyet chi hien 1 hop thoai -> luc ra XN luc ra CDHA.
-  async function printRound(round: ClsRound) {
-    if (round.lab_orders.length > 0) await printLabOrdersPdf(encounterId, round.id);
-    if (round.rad_orders.length > 0) await printRadOrdersPdf(encounterId, round.id);
+  // HIS-008#6 (feedback 2): 2 lenh in rieng van tranh nhau -> mo hop thoai chon loai,
+  // xem truoc 1 PDF GOP moi loai chi dinh roi in 1 lan.
+  const [printRoundIds, setPrintRoundIds] = useState<string[] | null>(null);
+  function printRound(round: ClsRound) {
+    setPrintRoundIds([round.id]);
   }
 
   const rounds = useMemo(
@@ -136,6 +138,17 @@ export function ClsOrderTabPanel({ encounterId, canEdit }: Props) {
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-lg font-semibold">Đợt chỉ định cận lâm sàng</h3>
+        {rounds.length > 1 && (
+          <Button
+            variant="outline"
+            className="ml-auto min-h-[44px] gap-2"
+            onClick={() => setPrintRoundIds(rounds.map((r) => r.id))}
+            data-testid="cls-print-all-rounds"
+          >
+            <Printer className="h-4 w-4" aria-hidden="true" />
+            In phiếu nhiều đợt
+          </Button>
+        )}
         {canEdit && (
           <Button className="min-h-[44px] gap-2" onClick={() => setDialogOpen(true)}>
             <Plus className="h-4 w-4" aria-hidden="true" />
@@ -229,6 +242,14 @@ export function ClsOrderTabPanel({ encounterId, canEdit }: Props) {
           )}
         </div>
       )}
+
+      <ClsPrintDialog
+        encounterId={encounterId}
+        rounds={rounds}
+        initialRoundIds={printRoundIds ?? []}
+        open={printRoundIds !== null}
+        onOpenChange={(o) => !o && setPrintRoundIds(null)}
+      />
 
       <ClsRoundCreateDialog
         open={dialogOpen}

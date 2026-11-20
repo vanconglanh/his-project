@@ -102,3 +102,36 @@ export async function printRadOrdersPdf(encounterId: string, roundId?: string): 
   const { printPdfBlob } = await import("@/lib/utils/printPdfBlob");
   await printPdfBlob(getRadOrdersPdfUrl(encounterId, roundId));
 }
+// ─── HIS-008#6: In phieu chi dinh GOP (moi loai chi dinh da chon trong 1 PDF) ──────────
+
+export interface ClsSlipItem {
+  id: string;
+  /** LAB | US | XRAY | ECG | CT | MRI | OTHER ... */
+  group: string;
+  group_label: string;
+  name: string;
+  round_id: string | null;
+  round_no: number | null;
+}
+
+/** GET /encounters/{id}/cls-slip/items?roundIds= */
+export async function getClsSlipItems(encounterId: string, roundIds: string[]): Promise<ClsSlipItem[]> {
+  const res = await apiClient.get<ApiResponse<ClsSlipItem[]>>(`/encounters/${encounterId}/cls-slip/items`, {
+    params: roundIds.length ? { roundIds: roundIds.join(",") } : undefined,
+  });
+  return res.data.data ?? [];
+}
+
+/** GET /encounters/{id}/cls-slip/pdf?roundIds=&groups= -> Blob PDF (de xem truoc + in 1 lan). */
+export async function fetchClsSlipPdf(encounterId: string, roundIds: string[], groups: string[]): Promise<Blob> {
+  const { getAuthHeader } = await import("@/lib/utils/printPdfBlob");
+  const qs = new URLSearchParams();
+  if (roundIds.length) qs.set("roundIds", roundIds.join(","));
+  if (groups.length) qs.set("groups", groups.join(","));
+  const resp = await fetch(`${apiClient.defaults.baseURL}/encounters/${encounterId}/cls-slip/pdf?${qs}`, {
+    credentials: "include",
+    headers: getAuthHeader(),
+  });
+  if (!resp.ok) throw new Error(`Lỗi tải phiếu chỉ định: ${resp.status}`);
+  return resp.blob();
+}

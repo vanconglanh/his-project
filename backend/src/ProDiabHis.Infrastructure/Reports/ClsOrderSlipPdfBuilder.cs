@@ -16,11 +16,15 @@ public class ClsOrderSlipPdfBuilder : IClsOrderSlipPdfBuilder
         QuestPDF.Settings.License = LicenseType.Community;
     }
 
-    public byte[] BuildLabOrderSlip(ClsOrderSlipData data) => Build(data, "XÉT NGHIỆM");
+    public byte[] BuildLabOrderSlip(ClsOrderSlipData data) => Build(data, new[] { new ClsOrderSlipGroup("XÉT NGHIỆM", data.Items) });
 
-    public byte[] BuildRadOrderSlip(ClsOrderSlipData data) => Build(data, "CHẨN ĐOÁN HÌNH ẢNH");
+    public byte[] BuildRadOrderSlip(ClsOrderSlipData data) => Build(data, new[] { new ClsOrderSlipGroup("CHẨN ĐOÁN HÌNH ẢNH", data.Items) });
 
-    private static byte[] Build(ClsOrderSlipData data, string groupTitle)
+    // HIS-008#6: 1 phieu duy nhat gom MOI loai chi dinh da chon (XN, Sieu am, X-quang, Dien tim...)
+    // -> in 1 lan, khong con 2 lenh in rieng tranh nhau.
+    public byte[] BuildCombinedOrderSlip(ClsOrderSlipData data, IReadOnlyList<ClsOrderSlipGroup> groups) => Build(data, groups);
+
+    private static byte[] Build(ClsOrderSlipData data, IReadOnlyList<ClsOrderSlipGroup> groups)
     {
         return Document.Create(container =>
         {
@@ -34,11 +38,11 @@ public class ClsOrderSlipPdfBuilder : IClsOrderSlipPdfBuilder
                 {
                     col.Item().Element(c => RenderTitleBlock(c, data));
                     col.Item().PaddingTop(10).Element(c => RenderPatientInfo(c, data));
-                    col.Item().PaddingTop(10).Element(c => RenderItemsTable(c, data.Items, groupTitle));
+                    col.Item().PaddingTop(10).Element(c => RenderItemsTable(c, groups));
                     col.Item().PaddingTop(6).Text(t =>
                     {
                         t.Span("Tổng số dịch vụ chỉ định: ").FontColor(ReportPdfCommon.Muted);
-                        t.Span(data.Items.Count.ToString()).Bold();
+                        t.Span(groups.Sum(g => g.Items.Count).ToString()).Bold();
                     });
                     col.Item().PaddingTop(14).Element(c => RenderSignature(c, data));
                     col.Item().PaddingTop(14).Element(RenderNotes);
@@ -129,7 +133,7 @@ public class ClsOrderSlipPdfBuilder : IClsOrderSlipPdfBuilder
         });
     }
 
-    private static void RenderItemsTable(IContainer container, IReadOnlyList<ClsOrderSlipItemDto> items, string groupTitle)
+    private static void RenderItemsTable(IContainer container, IReadOnlyList<ClsOrderSlipGroup> groups)
     {
         container.Table(tbl =>
         {
@@ -149,13 +153,17 @@ public class ClsOrderSlipPdfBuilder : IClsOrderSlipPdfBuilder
                 ReportPdfCommon.HText(h.Cell(), "Chuẩn bị trước khi làm");
             });
 
-            tbl.Cell().ColumnSpan(4).Background(ReportPdfCommon.TintTeal).PaddingVertical(5).PaddingHorizontal(6)
-                .Text(groupTitle).Bold().FontColor(ReportPdfCommon.Brand).FontSize(10);
-
             var i = 0;
-            foreach (var it in items)
+            var stt = 0;
+            foreach (var group in groups)
             {
-                ReportPdfCommon.BodyCell(tbl.Cell(), i).Text(it.Stt.ToString()).FontSize(9);
+            tbl.Cell().ColumnSpan(4).Background(ReportPdfCommon.TintTeal).PaddingVertical(5).PaddingHorizontal(6)
+                .Text(group.Title).Bold().FontColor(ReportPdfCommon.Brand).FontSize(10);
+
+            foreach (var it in group.Items)
+            {
+                stt++;
+                ReportPdfCommon.BodyCell(tbl.Cell(), i).Text(stt.ToString()).FontSize(9);
                 ReportPdfCommon.BodyCell(tbl.Cell(), i).Text(t =>
                 {
                     t.Line(it.Name).SemiBold().FontSize(9.5f);
@@ -166,6 +174,7 @@ public class ClsOrderSlipPdfBuilder : IClsOrderSlipPdfBuilder
                 ReportPdfCommon.BodyCell(tbl.Cell(), i).AlignCenter().Text("1").FontSize(9);
                 ReportPdfCommon.BodyCell(tbl.Cell(), i).Text(it.Note ?? "").FontSize(8.5f);
                 i++;
+            }
             }
         });
     }

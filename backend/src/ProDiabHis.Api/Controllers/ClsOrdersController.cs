@@ -173,6 +173,44 @@ public class ClsOrdersController : ControllerBase
         return File(result.Value!, "application/pdf", $"phieu-chi-dinh-cdha-{encounterId:N}.pdf");
     }
 
+    // HIS-008#6: danh sach chi dinh co the in (theo loai) cho hop thoai "In phiếu chỉ định".
+    // GET /api/v1/encounters/{encounterId}/cls-slip/items?roundIds=a,b
+    [HttpGet("api/v1/encounters/{encounterId:guid}/cls-slip/items")]
+    [RequirePermission("lab_order.read")]
+    public async Task<IActionResult> ClsSlipItems(Guid encounterId, [FromQuery] string? roundIds, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new GetClsSlipItemsQuery(encounterId, ParseGuids(roundIds)), ct);
+        return Ok(new { data = result.Value });
+    }
+
+    // HIS-008#6: 1 PDF gop moi loai chi dinh da chon (XN, sieu am, X-quang, dien tim...).
+    // GET /api/v1/encounters/{encounterId}/cls-slip/pdf?roundIds=a,b&groups=LAB,US,ECG
+    [HttpGet("api/v1/encounters/{encounterId:guid}/cls-slip/pdf")]
+    [RequirePermission("lab_order.read")]
+    public async Task<IActionResult> ClsSlipPdf(Guid encounterId, [FromQuery] string? roundIds, [FromQuery] string? groups,
+        CancellationToken ct)
+    {
+        var groupList = string.IsNullOrWhiteSpace(groups)
+            ? null
+            : groups.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var result = await _mediator.Send(new GetCombinedClsSlipPdfQuery(encounterId, ParseGuids(roundIds), groupList), ct);
+        if (!result.IsSuccess)
+        {
+            var code = result.ErrorCode is "ENCOUNTER_NOT_FOUND" or "CLS_SLIP_EMPTY" ? 404 : 400;
+            return StatusCode(code, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        }
+        return File(result.Value!, "application/pdf", $"phieu-chi-dinh-cls-{encounterId:N}.pdf");
+    }
+
+    private static IReadOnlyList<Guid>? ParseGuids(string? csv)
+    {
+        if (string.IsNullOrWhiteSpace(csv)) return null;
+        var list = csv.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+            .Select(s => Guid.TryParse(s, out var g) ? g : (Guid?)null)
+            .Where(g => g.HasValue).Select(g => g!.Value).ToList();
+        return list.Count == 0 ? null : list;
+    }
+
     // GET /api/v1/lab-orders/overdue
     // FR-511 [P1]: canh bao cac chi dinh XN qua han SLA cam ket voi doi tac ma chua co ket qua
     [HttpGet("api/v1/lab-orders/overdue")]
