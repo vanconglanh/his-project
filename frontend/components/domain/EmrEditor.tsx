@@ -101,9 +101,11 @@ export function EmrEditor({
     ],
     content: initialContent ?? { type: "doc", content: [] },
     editable: !isSigned,
-    onUpdate: () => {
+    onUpdate: ({ editor: ed, transaction }) => {
       if (isSigned) return;
-      onDirtyRef.current?.();
+      // HIS-006: chi danh dau "chua luu" khi nguoi dung THUC SU sua (editor dang focus + doc doi),
+      // khong tinh lan nap noi dung tu server/mau luc mo trang.
+      if (transaction.docChanged && ed.isFocused) onDirtyRef.current?.();
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = setTimeout(() => {
         triggerAutoSaveRef.current();
