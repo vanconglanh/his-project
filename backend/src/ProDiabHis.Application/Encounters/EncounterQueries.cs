@@ -32,6 +32,15 @@ public static class EncounterDoctorScope
                                || r.Contains("Quản trị", StringComparison.OrdinalIgnoreCase));
         return isDoctor && !isAdmin;
     }
+
+    /// <summary>HIS-002: bac si chi mo duoc luot cua minh hoac luot chua phan bac si.</summary>
+    public static bool CanDoctorView(IReadOnlyList<string> roleCodes, IReadOnlyList<string> roleNames,
+        Guid? userId, string? encounterDoctorId)
+    {
+        if (!IsDoctorOnly(roleCodes, roleNames)) return true;
+        if (string.IsNullOrEmpty(encounterDoctorId)) return true;
+        return userId.HasValue && string.Equals(encounterDoctorId, userId.Value.ToString(), StringComparison.OrdinalIgnoreCase);
+    }
 }
 
 public record GetEncounterDetailQuery(Guid EncounterId)

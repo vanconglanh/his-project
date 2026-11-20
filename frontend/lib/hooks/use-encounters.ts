@@ -31,7 +31,11 @@ export function useEncounter(id: string) {
     queryFn: () => encountersApi.getEncounter(id),
     staleTime: 30_000,
     enabled: !!id,
-    retry: 2,
+    // HIS-002: 403 (luot cua bac si khac) / 404 khong thu lai
+    retry: (count, err) => {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      return status !== 403 && status !== 404 && count < 2;
+    },
   });
 }
 

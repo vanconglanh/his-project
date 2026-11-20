@@ -711,6 +711,16 @@ public class GetEncounterDetailQueryHandler : IRequestHandler<GetEncounterDetail
         if (enc is null)
             return Result<EncounterDetailResponse>.Failure("ENCOUNTER_NOT_FOUND", "Không tìm thấy lượt khám");
 
+        // HIS-002: bac si khong mo duoc luot kham da phan cho bac si KHAC (luot chua phan bac si
+        // thi moi bac si deu mo duoc). Admin khong bi chan. Ghi audit lan truy cap bi tu choi.
+        if (!EncounterDoctorScope.CanDoctorView(_user.RoleCodes, _user.Roles, _user.UserId, enc.DoctorId))
+        {
+            await _audit.LogAsync("ACCESS_DENIED", "Encounter", enc.Id.ToString(),
+                new { reason = "ENCOUNTER_OTHER_DOCTOR", doctorId = enc.DoctorId }, ct);
+            return Result<EncounterDetailResponse>.Failure("ENCOUNTER_FORBIDDEN",
+                "Lượt khám này đã được phân cho bác sĩ khác, bạn không có quyền xem.");
+        }
+
         // P0-01: ghi nhat ky truy cap (doc) benh an - yeu cau tuan thu TT 13/2025/TT-BYT
         await _audit.LogAsync(AuditAction.View, "Encounter", enc.Id.ToString(), null, ct);
 

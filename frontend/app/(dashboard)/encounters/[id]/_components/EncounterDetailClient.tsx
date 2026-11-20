@@ -3,7 +3,7 @@
 import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { AlertTriangle, ArrowLeft } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
@@ -73,7 +73,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
   // mac dinh vao thang "Chi dinh" (cls-orders) thay vi "Benh an" (emr, thuoc pham vi Bac si).
   const isNursing = isNursingRole(roles);
 
-  const { data: encounter, isLoading } = useEncounter(encounterId);
+  const { data: encounter, isLoading, error: encounterError } = useEncounter(encounterId);
   const { data: lockState } = useEncounterLockState(encounterId);
   const { data: clsRounds } = useClsRounds(encounterId);
   const { data: allergies } = useAllergies(encounter?.patient_id ?? "");
@@ -187,6 +187,26 @@ export function EncounterDetailClient({ encounterId }: Props) {
           </div>
           <Skeleton className="col-span-12 h-[520px] lg:col-span-8 xl:col-span-9" />
         </div>
+      </div>
+    );
+  }
+
+  // HIS-002: luot kham da phan cho bac si khac -> backend tra 403, hien thong bao than thien.
+  const encounterStatus = (encounterError as { response?: { status?: number } } | null)?.response?.status;
+  if (!encounter && encounterStatus === 403) {
+    return (
+      <div className="flex flex-col items-center gap-4 py-20 text-center" data-testid="encounter-forbidden">
+        <ShieldAlert className="h-12 w-12 text-amber-500" aria-hidden="true" />
+        <div className="space-y-1">
+          <p className="text-lg font-semibold">Lượt khám này đã được phân cho bác sĩ khác</p>
+          <p className="text-sm text-muted-foreground">
+            Bạn chỉ xem được lượt khám của mình hoặc bệnh nhân đang chờ chưa phân bác sĩ.
+            Nếu cần hỗ trợ ca này, vui lòng liên hệ quản trị viên hoặc bác sĩ phụ trách.
+          </p>
+        </div>
+        <Link href="/encounters">
+          <Button>Về danh sách khám bệnh</Button>
+        </Link>
       </div>
     );
   }

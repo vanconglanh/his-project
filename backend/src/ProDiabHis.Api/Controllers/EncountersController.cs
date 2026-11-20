@@ -68,6 +68,9 @@ public class EncountersController : ControllerBase
     public async Task<IActionResult> GetDetail(Guid id, CancellationToken ct)
     {
         var result = await _mediator.Send(new GetEncounterDetailQuery(id), ct);
+        // HIS-002: luot da phan cho bac si khac -> 403 (FE hien thong bao than thien).
+        if (!result.IsSuccess && result.ErrorCode == "ENCOUNTER_FORBIDDEN")
+            return StatusCode(403, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         if (!result.IsSuccess) return NotFound(new { error = new { code = "ENCOUNTER_NOT_FOUND", message = result.ErrorMessage } });
         return Ok(new { data = result.Value });
     }
