@@ -48,18 +48,34 @@ export async function printPdfBlob(url: string, method: "GET" | "POST" = "GET"):
     iframe.style.height = "1px";
     iframe.src = objectUrl;
 
-    document.body.appendChild(iframe);
-
-    iframe.onload = () => {
-      try {
-        iframe.contentWindow?.print();
-      } finally {
-        setTimeout(() => {
-          document.body.removeChild(iframe);
-          URL.revokeObjectURL(objectUrl);
-        }, 3000);
-      }
-    };
+    // HIS-008#6: chi resolve SAU KHI hop thoai in dong (window lay lai focus, toi da 2 phut)
+    // de caller in nhieu phieu tuan tu - truoc day resolve ngay nen 2 lenh in de nhau.
+    await new Promise<void>((resolve) => {
+      let done = false;
+      const finish = () => {
+        if (done) return;
+        done = true;
+        window.removeEventListener("focus", onFocus);
+        setTimeout(resolve, 300);
+      };
+      const onFocus = () => finish();
+      setTimeout(finish, 120000);
+      iframe.onload = () => {
+        try {
+          iframe.contentWindow?.print();
+        } catch {
+          finish();
+          return;
+        }
+        // Dang ky sau khi goi print(): focus quay ve trang chinh khi hop thoai dong.
+        setTimeout(() => window.addEventListener("focus", onFocus), 500);
+      };
+      document.body.appendChild(iframe);
+    });
+    setTimeout(() => {
+      iframe.remove();
+      URL.revokeObjectURL(objectUrl);
+    }, 3000);
   } catch (err) {
     // Fallback: mở tab mới để user in thủ công
     window.open(url, "_blank");

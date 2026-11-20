@@ -57,9 +57,11 @@ export function ClsOrderTabPanel({ encounterId, canEdit }: Props) {
   // Mot dot co the gom ca XN lan CDHA nen in ca 2 loai NEU dot co chi dinh loai do
   // (kiem tra qua round.lab_orders/rad_orders da co san, tranh goi API roi nhan loi
   // LAB_ORDER_EMPTY/RAD_ORDER_EMPTY - printPdfBlob se fallback mo tab loi neu goi thua).
-  function printRound(round: ClsRound) {
-    if (round.lab_orders.length > 0) void printLabOrdersPdf(encounterId, round.id);
-    if (round.rad_orders.length > 0) void printRadOrdersPdf(encounterId, round.id);
+  // HIS-008#6: in tuan tu (await) - goi song song 2 iframe print() tranh nhau,
+  // trinh duyet chi hien 1 hop thoai -> luc ra XN luc ra CDHA.
+  async function printRound(round: ClsRound) {
+    if (round.lab_orders.length > 0) await printLabOrdersPdf(encounterId, round.id);
+    if (round.rad_orders.length > 0) await printRadOrdersPdf(encounterId, round.id);
   }
 
   const rounds = useMemo(
