@@ -194,7 +194,11 @@ public class GetTodayReportHandler : IRequestHandler<GetTodayReportQuery, Result
             {
                 TenantId = tenantId,
                 ShiftDate = date,
-                ShiftStart = DateTime.UtcNow
+                ShiftStart = DateTime.UtcNow,
+                // HIS-014: chua mo ca thi KHONG duoc tra status OPEN (mac dinh entity) - truoc day man
+                // Thu ngan bao "Ca dang mo" + nut "Dong ca" (bam bao loi "Khong tim thay ca") va
+                // khong hien nut "Mo ca" cho tai khoan chua tung mo ca.
+                Status = "NONE"
             };
             return Result<CashierClosingResponse>.Success(ShiftMapper.ToDto(empty));
         }
