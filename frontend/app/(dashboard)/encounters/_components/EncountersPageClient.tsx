@@ -17,7 +17,8 @@ import { AlertTriangle, Stethoscope, Clock, RefreshCw, Plus, Users, MoreHorizont
 import { useDebounce } from "@/lib/hooks/use-debounce";
 import { usePermissions } from "@/lib/hooks/use-permissions";
 import { useRooms } from "@/lib/hooks/use-reception";
-import { useUsers } from "@/lib/hooks/use-users";
+import { useQuery } from "@tanstack/react-query";
+import { listUsers } from "@/lib/api/users";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { isDoctorOnlyRole } from "@/lib/utils/roles";
 import Link from "next/link";
@@ -62,11 +63,17 @@ export function EncountersPageClient() {
   const [onlyOver12h, setOnlyOver12h] = useState(false);
   const [page, setPage] = useState(1);
 
-  const { roles, isSuperAdmin } = usePermissions();
+  const { roles, isSuperAdmin, has } = usePermissions();
   const doctorOnly = isDoctorOnlyRole(roles, isSuperAdmin);
   const me = useAuthStore((s) => s.user);
   const { data: rooms } = useRooms();
-  const { data: doctors } = useUsers(doctorOnly ? undefined : { role: "bac_si", page_size: 100 });
+  // BS khong co quyen user.read -> chi tai danh sach bac si khi la admin/quan ly.
+  const { data: doctors } = useQuery({
+    queryKey: ["users", { role: "bac_si", page_size: 100 }],
+    queryFn: () => listUsers({ role: "bac_si", page_size: 100 }),
+    enabled: !doctorOnly && has("user.read"),
+    staleTime: 5 * 60_000,
+  });
 
   // BM-07: tab "Chờ khám" hien THAT CA luot dang cho (khong gioi han ngay) - benh nhan check-in
   // tu hom truoc van dang cho khong duoc bi an.
