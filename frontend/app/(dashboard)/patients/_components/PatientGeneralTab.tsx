@@ -6,11 +6,19 @@ import type {
   UseFormWatch,
   UseFormSetValue,
 } from "react-hook-form";
-import { useMemo } from "react";
+import { useCallback, useMemo, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Input } from "@/components/ui/input";
 import { Combobox } from "@/components/ui/combobox";
-import { useProvinces, useDistricts, useWards } from "@/lib/hooks/use-catalog";
-import type { AdministrativeUnit } from "@/lib/api/catalog";
+import {
+  CATALOG_STALE_TIME,
+  useDistricts,
+  useProvinces,
+  useWardsByProvince,
+  wardsByProvinceKey,
+} from "@/lib/hooks/use-catalog";
+import * as catalogApi from "@/lib/api/catalog";
+import { matchProvince, parseAddress } from "@/lib/utils/address-parser";
 import { Label } from "@/components/ui/label";
 import {
   Select,
@@ -75,21 +83,89 @@ export function PatientGeneralTab({
       .map((s) => [s.id, `${s.name} — ${formatCurrency(s.price)}`]),
   );
 
-  // Dia chi hanh chinh: Tinh -> Quan/Huyen -> Phuong/Xa (luu MA, hien TEN).
+  // HIS-018: Dia chi = 1 o nhap tu do + 2 cap Tinh/TP -> Phuong/Xa (luu MA, hien TEN).
+  // Quan/Huyen bo khoi form; ban ghi cu co district_code van hien read-only.
+  const queryClient = useQueryClient();
   const provinceCode = watch("province_code") ?? "";
   const districtCode = watch("district_code") ?? "";
   const wardCode = watch("ward_code") ?? "";
+  const street = watch("street") ?? "";
   const provincesQ = useProvinces();
   // Du lieu cu co the luu TEN thay vi ma -> chi goi API con khi ma cha khop danh muc.
   const provinceKnown = !!provincesQ.data?.some((p) => p.code === provinceCode);
-  const districtsQ = useDistricts(provinceKnown ? provinceCode : undefined);
-  const districtKnown = !!districtsQ.data?.some((d) => d.code === districtCode);
-  const wardsQ = useWards(provinceKnown && districtKnown ? districtCode : undefined);
-  const toOptions = (list?: AdministrativeUnit[]) =>
-    (list ?? []).map((u) => ({ value: u.code, label: u.name_with_type || u.name }));
-  const provinceOptions = useMemo(() => toOptions(provincesQ.data), [provincesQ.data]);
-  const districtOptions = useMemo(() => toOptions(districtsQ.data), [districtsQ.data]);
-  const wardOptions = useMemo(() => toOptions(wardsQ.data), [wardsQ.data]);
+  const districtsQ = useDistricts(provinceKnown && districtCode ? provinceCode : undefined);
+  const wardsQ = useWardsByProvince(provinceKnown ? provinceCode : undefined);
+  const provinceOptions = useMemo(
+    () => (provincesQ.data ?? []).map((u) => ({ value: u.code, label: u.name_with_type || u.name })),
+    [provincesQ.data],
+  );
+  const wardOptions = useMemo(() => {
+    const list = wardsQ.data ?? [];
+    // Danh muc cu co ten phuong trung nhau trong 1 tinh (vd "Phường 1") -> kem quan/huyen de phan biet.
+    const count = new Map<string, number>();
+    for (const w of list) count.set(w.name_with_type, (count.get(w.name_with_type) ?? 0) + 1);
+    return list.map((w) => ({
+      value: w.code,
+      label:
+        (count.get(w.name_with_type) ?? 0) > 1 && w.district_name
+          ? `${w.name_with_type} (${w.district_name})`
+          : w.name_with_type || w.name,
+    }));
+  }, [wardsQ.data]);
+  const provinceLabel =
+    provincesQ.data?.find((p) => p.code === provinceCode)?.name_with_type ?? provinceCode;
+  const wardLabel = wardsQ.data?.find((w) => w.code === wardCode)?.name_with_type ?? wardCode;
+  const districtLabel =
+    districtsQ.data?.find((d) => d.code === districtCode)?.name_with_type ?? districtCode;
+
+  // Noi dung o "Dia chi": null = hien dia chi ghep tu street + phuong + tinh (sau khi parse / ban ghi cu).
+  const [addressDraft, setAddressDraft] = useState<string | null>(null);
+  const composedAddress = [street, wardLabel, provinceLabel].filter((s) => s && s.trim()).join(", ");
+  const addressText = addressDraft ?? composedAddress;
+  const [parseHint, setParseHint] = useState<string | null>(null);
+
+  const applyAddressText = useCallback(
+    async (text: string) => {
+      const provinces = provincesQ.data;
+      if (!provinces || !text.trim()) {
+        setValue("street", text.trim(), { shouldDirty: true });
+        return;
+      }
+      const dirty = { shouldDirty: true };
+      const found = matchProvince(text, provinces);
+      if (!found) {
+        // Khong nhan ra tinh -> giu nguyen chuoi lam so nha/duong, giu lua chon combobox hien tai.
+        setValue("street", text.trim(), dirty);
+        setParseHint("Không nhận ra tỉnh/thành phố — vui lòng chọn ở ô bên dưới.");
+        setAddressDraft(null);
+        return;
+      }
+      const pc = found.province.code;
+      const [wards, districts] = await Promise.all([
+        queryClient.fetchQuery({
+          queryKey: wardsByProvinceKey(pc),
+          queryFn: () => catalogApi.getWardsByProvince(pc),
+          staleTime: CATALOG_STALE_TIME,
+        }),
+        queryClient.fetchQuery({
+          queryKey: ["catalog", "districts", pc],
+          queryFn: () => catalogApi.getDistricts(pc),
+          staleTime: CATALOG_STALE_TIME,
+        }),
+      ]);
+      const r = parseAddress(text, provinces, () => wards, () => districts);
+      setValue("province_code", r.provinceCode ?? "", dirty);
+      setValue("ward_code", r.wardCode ?? "", dirty);
+      // Danh muc 2 cap: khong luu quan/huyen cho dia chi nhap moi.
+      setValue("district_code", "", dirty);
+      setValue("street", r.street, dirty);
+      setParseHint(
+        r.wardCode ? null : "Đã nhận tỉnh/thành phố; chưa xác định được phường/xã — vui lòng chọn ở ô bên dưới.",
+      );
+      setAddressDraft(null);
+    },
+    [provincesQ.data, queryClient, setValue],
+  );
 
   // Danh muc DB-driven (API /codes/{groupId}), fallback ve hang so code-labels.ts
   // khi dang tai hoac loi (offline/SSR) de UI khong vo.
@@ -461,7 +537,35 @@ export function PatientGeneralTab({
         <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
           Địa chỉ
         </p>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="space-y-1">
+          <Label htmlFor="address_text">Địa chỉ</Label>
+          <Input
+            id="address_text"
+            value={addressText}
+            placeholder="Dán nguyên địa chỉ, vd: 123 Lê Lợi, Phường Bến Thành, TP. Hồ Chí Minh"
+            onChange={(e) => {
+              setAddressDraft(e.target.value);
+              setParseHint(null);
+            }}
+            onPaste={(e) => {
+              const el = e.currentTarget;
+              // Doi trinh duyet chen noi dung dan xong roi moi tach.
+              setTimeout(() => void applyAddressText(el.value), 0);
+            }}
+            onBlur={(e) => {
+              if (addressDraft !== null) void applyAddressText(e.target.value);
+            }}
+          />
+          {parseHint ? (
+            <p className="text-xs text-amber-600">{parseHint}</p>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              Hệ thống tự nhận Tỉnh/Thành phố và Phường/Xã; phần còn lại lưu là số nhà, đường
+              {street ? `: “${street}”` : ""}.
+            </p>
+          )}
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div className="space-y-1">
             <Label htmlFor="province_code">Tỉnh/Thành phố</Label>
             <Combobox
@@ -476,30 +580,12 @@ export function PatientGeneralTab({
                 setValue("province_code", v, { shouldDirty: true });
                 setValue("district_code", "", { shouldDirty: true });
                 setValue("ward_code", "", { shouldDirty: true });
+                setAddressDraft(null);
+                setParseHint(null);
               }}
             />
             {errors.province_code && (
               <p className="text-xs text-destructive">{errors.province_code.message}</p>
-            )}
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor="district_code">Quận/Huyện</Label>
-            <Combobox
-              id="district_code"
-              options={districtOptions}
-              value={districtCode}
-              loading={districtsQ.isLoading}
-              disabled={!provinceCode}
-              placeholder={provinceCode ? "Chọn quận/huyện" : "Chọn tỉnh/thành trước"}
-              searchPlaceholder="Tìm quận/huyện..."
-              invalid={!!errors.district_code}
-              onValueChange={(v) => {
-                setValue("district_code", v, { shouldDirty: true });
-                setValue("ward_code", "", { shouldDirty: true });
-              }}
-            />
-            {errors.district_code && (
-              <p className="text-xs text-destructive">{errors.district_code.message}</p>
             )}
           </div>
           <div className="space-y-1">
@@ -509,20 +595,31 @@ export function PatientGeneralTab({
               options={wardOptions}
               value={wardCode}
               loading={wardsQ.isLoading}
-              disabled={!districtCode}
-              placeholder={districtCode ? "Chọn phường/xã" : "Chọn quận/huyện trước"}
+              disabled={!provinceCode}
+              placeholder={provinceCode ? "Chọn phường/xã" : "Chọn tỉnh/thành trước"}
               searchPlaceholder="Tìm phường/xã..."
               invalid={!!errors.ward_code}
-              onValueChange={(v) => setValue("ward_code", v, { shouldDirty: true })}
+              onValueChange={(v) => {
+                setValue("ward_code", v, { shouldDirty: true });
+                // Danh muc 2 cap: doi phuong thi bo quan/huyen cu (tranh lech).
+                setValue("district_code", "", { shouldDirty: true });
+                setAddressDraft(null);
+                setParseHint(null);
+              }}
             />
             {errors.ward_code && (
               <p className="text-xs text-destructive">{errors.ward_code.message}</p>
             )}
           </div>
-          <div className="space-y-1">
-            <Label htmlFor="street">Số nhà, đường</Label>
-            <Input id="street" {...register("street")} placeholder="12 Ngõ 45 Hàng Bài" />
-          </div>
+          {districtCode && (
+            // Ban ghi cu con quan/huyen: chi hien de doi chieu, khong sua.
+            <div className="space-y-1 md:col-span-2">
+              <Label htmlFor="district_code_ro" className="text-muted-foreground">
+                Quận/Huyện (dữ liệu cũ)
+              </Label>
+              <Input id="district_code_ro" value={districtLabel} readOnly disabled />
+            </div>
+          )}
         </div>
       </div>
     </div>

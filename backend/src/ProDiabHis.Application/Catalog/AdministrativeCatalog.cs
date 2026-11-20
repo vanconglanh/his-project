@@ -15,12 +15,21 @@ public record AdministrativeUnitDto(
     [property: JsonPropertyName("name")] string Name,
     [property: JsonPropertyName("name_with_type")] string NameWithType);
 
+/// <summary>Phuong/xa loc theo tinh (bo qua cap huyen): kem ma + ten quan/huyen de phan biet ten trung.</summary>
+public record WardInProvinceDto(
+    [property: JsonPropertyName("code")] string Code,
+    [property: JsonPropertyName("name")] string Name,
+    [property: JsonPropertyName("name_with_type")] string NameWithType,
+    [property: JsonPropertyName("district_code")] string DistrictCode,
+    [property: JsonPropertyName("district_name")] string? DistrictName);
+
 /// <summary>Doc danh muc hanh chinh qua Dapper, co cache (data tinh).</summary>
 public interface IAdministrativeCatalog
 {
     Task<IReadOnlyList<AdministrativeUnitDto>> GetProvincesAsync(CancellationToken ct = default);
     Task<IReadOnlyList<AdministrativeUnitDto>> GetDistrictsAsync(string provinceCode, CancellationToken ct = default);
     Task<IReadOnlyList<AdministrativeUnitDto>> GetWardsAsync(string districtCode, CancellationToken ct = default);
+    Task<IReadOnlyList<WardInProvinceDto>> GetWardsByProvinceAsync(string provinceCode, CancellationToken ct = default);
 
     Task<bool> ProvinceExistsAsync(string code, CancellationToken ct = default);
     Task<bool> DistrictExistsAsync(string code, CancellationToken ct = default);
@@ -58,6 +67,15 @@ public class AdministrativeCatalog : IAdministrativeCatalog
             "FROM diab_his_cat_wards WHERE district_code = @p ORDER BY name",
             districtCode);
 
+    // HIS-018: loc phuong/xa truc tiep theo tinh (cot province_code da co san trong diab_his_cat_wards).
+    public Task<IReadOnlyList<WardInProvinceDto>> GetWardsByProvinceAsync(string provinceCode, CancellationToken ct = default) =>
+        ListAsync<WardInProvinceDto>($"catalog:wards-by-province:{provinceCode}",
+            "SELECT w.code AS Code, w.name AS Name, w.name_with_type AS NameWithType, " +
+            "w.district_code AS DistrictCode, d.name_with_type AS DistrictName " +
+            "FROM diab_his_cat_wards w LEFT JOIN diab_his_cat_districts d ON d.code = w.district_code " +
+            "WHERE w.province_code = @p ORDER BY w.name, d.name",
+            provinceCode);
+
     public Task<bool> ProvinceExistsAsync(string code, CancellationToken ct = default) =>
         ExistsAsync("province", "diab_his_cat_provinces", code);
 
@@ -67,14 +85,17 @@ public class AdministrativeCatalog : IAdministrativeCatalog
     public Task<bool> WardExistsAsync(string code, CancellationToken ct = default) =>
         ExistsAsync("ward", "diab_his_cat_wards", code);
 
-    private async Task<IReadOnlyList<AdministrativeUnitDto>> ListAsync(string key, string sql, string? param)
+    private Task<IReadOnlyList<AdministrativeUnitDto>> ListAsync(string key, string sql, string? param) =>
+        ListAsync<AdministrativeUnitDto>(key, sql, param);
+
+    private async Task<IReadOnlyList<T>> ListAsync<T>(string key, string sql, string? param)
     {
-        if (_cache.TryGetValue(key, out IReadOnlyList<AdministrativeUnitDto>? cached) && cached != null)
+        if (_cache.TryGetValue(key, out IReadOnlyList<T>? cached) && cached != null)
             return cached;
 
         using var conn = _db.CreateConnection();
-        var rows = await conn.QueryAsync<AdministrativeUnitDto>(sql, new { p = param });
-        IReadOnlyList<AdministrativeUnitDto> list = rows.ToList().AsReadOnly();
+        var rows = await conn.QueryAsync<T>(sql, new { p = param });
+        IReadOnlyList<T> list = rows.ToList().AsReadOnly();
 
         // Chi cache khi co du lieu, tranh "dong bang" ket qua rong (vd migration chua chay xong).
         if (list.Count > 0)
@@ -104,6 +125,16 @@ public class AdministrativeCatalog : IAdministrativeCatalog
 public record GetProvincesQuery() : IRequest<Result<IReadOnlyList<AdministrativeUnitDto>>>;
 public record GetDistrictsQuery(string ProvinceCode) : IRequest<Result<IReadOnlyList<AdministrativeUnitDto>>>;
 public record GetWardsQuery(string DistrictCode) : IRequest<Result<IReadOnlyList<AdministrativeUnitDto>>>;
+public record GetWardsByProvinceQuery(string ProvinceCode) : IRequest<Result<IReadOnlyList<WardInProvinceDto>>>;
+
+public class GetWardsByProvinceQueryHandler : IRequestHandler<GetWardsByProvinceQuery, Result<IReadOnlyList<WardInProvinceDto>>>
+{
+    private readonly IAdministrativeCatalog _catalog;
+    public GetWardsByProvinceQueryHandler(IAdministrativeCatalog catalog) => _catalog = catalog;
+
+    public async Task<Result<IReadOnlyList<WardInProvinceDto>>> Handle(GetWardsByProvinceQuery q, CancellationToken ct) =>
+        Result<IReadOnlyList<WardInProvinceDto>>.Success(await _catalog.GetWardsByProvinceAsync(q.ProvinceCode, ct));
+}
 
 public class GetProvincesQueryHandler : IRequestHandler<GetProvincesQuery, Result<IReadOnlyList<AdministrativeUnitDto>>>
 {

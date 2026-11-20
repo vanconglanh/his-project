@@ -13,6 +13,7 @@ public class PatientAddressValidatorTests
         public Task<IReadOnlyList<AdministrativeUnitDto>> GetProvincesAsync(CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<AdministrativeUnitDto>> GetDistrictsAsync(string provinceCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<IReadOnlyList<AdministrativeUnitDto>> GetWardsAsync(string districtCode, CancellationToken ct = default) => throw new NotImplementedException();
+        public Task<IReadOnlyList<WardInProvinceDto>> GetWardsByProvinceAsync(string provinceCode, CancellationToken ct = default) => throw new NotImplementedException();
         public Task<bool> ProvinceExistsAsync(string code, CancellationToken ct = default) => Task.FromResult(code == "79");
         public Task<bool> DistrictExistsAsync(string code, CancellationToken ct = default) => Task.FromResult(code == "760");
         public Task<bool> WardExistsAsync(string code, CancellationToken ct = default) => Task.FromResult(code == "26743");
@@ -36,6 +37,14 @@ public class PatientAddressValidatorTests
         r.ShouldHaveValidationErrorFor(x => x.ProvinceCode).WithErrorMessage("Mã tỉnh/thành không hợp lệ (không có trong danh mục)");
         r.ShouldHaveValidationErrorFor(x => x.DistrictCode);
         r.ShouldHaveValidationErrorFor(x => x.WardCode);
+    }
+
+    [Fact]
+    public async Task HIS018_KhongCoQuanHuyen_VanHopLe()
+    {
+        // Danh muc 2 cap: chi tinh + phuong/xa, district rong/null khong bao loi.
+        (await V.TestValidateAsync(new AddressDto("79", null, "26743", "123 Lê Lợi"))).ShouldNotHaveAnyValidationErrors();
+        (await V.TestValidateAsync(new AddressDto("79", "", "26743", "123 Lê Lợi"))).ShouldNotHaveAnyValidationErrors();
     }
 
     [Fact]

@@ -30,3 +30,17 @@ export async function getWards(districtCode: string): Promise<AdministrativeUnit
   });
   return res.data.data ?? [];
 }
+
+/** Phuong/xa loc truc tiep theo tinh (bo qua cap huyen) — kem quan/huyen de phan biet ten trung. */
+export interface WardInProvince extends AdministrativeUnit {
+  district_code: string;
+  district_name: string | null;
+}
+
+/** GET /api/v1/catalog/wards?provinceCode= (HIS-018) */
+export async function getWardsByProvince(provinceCode: string): Promise<WardInProvince[]> {
+  const res = await apiClient.get<ApiResponse<WardInProvince[]>>("/catalog/wards", {
+    params: { provinceCode },
+  });
+  return res.data.data ?? [];
+}

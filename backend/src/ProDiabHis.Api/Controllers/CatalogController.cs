@@ -33,12 +33,20 @@ public class CatalogController : ControllerBase
         return Ok(new { data = result.Value });
     }
 
-    /// <summary>Danh sách phường/xã thuộc một quận/huyện (bắt buộc districtCode)</summary>
+    /// <summary>
+    /// Danh sách phường/xã: theo quận/huyện (districtCode) hoặc trực tiếp theo tỉnh/thành (provinceCode,
+    /// bỏ qua cấp huyện — HIS-018). Kết quả theo tỉnh kèm district_code/district_name để phân biệt tên trùng.
+    /// </summary>
     [HttpGet("wards")]
-    public async Task<IActionResult> Wards([FromQuery] string? districtCode, CancellationToken ct)
+    public async Task<IActionResult> Wards([FromQuery] string? districtCode, [FromQuery] string? provinceCode, CancellationToken ct)
     {
+        if (string.IsNullOrWhiteSpace(districtCode) && !string.IsNullOrWhiteSpace(provinceCode))
+        {
+            var byProvince = await _mediator.Send(new GetWardsByProvinceQuery(provinceCode.Trim()), ct);
+            return Ok(new { data = byProvince.Value });
+        }
         if (string.IsNullOrWhiteSpace(districtCode))
-            return BadRequest(Error("Thiếu tham số districtCode"));
+            return BadRequest(Error("Thiếu tham số districtCode hoặc provinceCode"));
         var result = await _mediator.Send(new GetWardsQuery(districtCode.Trim()), ct);
         return Ok(new { data = result.Value });
     }
