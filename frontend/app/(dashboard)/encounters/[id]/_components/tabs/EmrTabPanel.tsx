@@ -17,6 +17,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useEmr } from "@/lib/hooks/use-emr";
+import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import type { EmrFormSchema, EmrTemplateResponse } from "@/lib/api/types";
 
@@ -89,8 +90,25 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
     }
   }, [structuredValues, applyTemplate]);
 
+  // HIS-006: dang ky voi nut "Lưu" chung tren header; dirty = co sua chua luu.
+  const [dirty, setDirty] = useState(false);
+  const editorSaveRef = useRef<(() => Promise<boolean>) | null>(null);
+  const markDirty = useCallback(() => setDirty(true), []);
+  const handleSaved = useCallback((d: Date) => {
+    setLastSaved(d);
+    setDirty(false);
+  }, []);
+  useEncounterSaver(
+    encounterId,
+    "emr",
+    dirty && canEdit && !isSigned,
+    async () => (editorSaveRef.current ? editorSaveRef.current() : true),
+    "Bệnh án",
+  );
+
   const handleFieldChange = useCallback((key: string, value: unknown) => {
     setStructuredValues((prev) => ({ ...prev, [key]: value }));
+    setDirty(true);
   }, []);
 
   // Bệnh án đã ký / đã lưu trước đó: LUÔN render theo schema_snapshot của
@@ -175,8 +193,10 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         isSigned={isSigned || !canEdit}
         // Luot kham moi (Cho kham) chua ai ky: chi doc vi !canEdit, KHONG duoc bao "da ky so"
         signedBanner={isSigned}
-        onSaved={setLastSaved}
+        onSaved={handleSaved}
         onBeforeSave={handleBeforeSave}
+        onDirty={markDirty}
+        saveRef={editorSaveRef}
         templateId={selectedTemplateId}
         structuredValues={activeSchema ? structuredValues : undefined}
       />

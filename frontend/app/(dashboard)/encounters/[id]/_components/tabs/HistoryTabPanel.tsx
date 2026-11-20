@@ -55,6 +55,7 @@ export function HistoryTabPanel({ encounterId, patientId, canEdit }: Props) {
           </CardHeader>
           <CardContent className="px-4 pb-4">
             <DiabetesAssessmentForm
+              encounterId={encounterId}
               defaultValues={assessment}
               isLoading={createAssessment.isPending || updateAssessment.isPending}
               onSubmit={(data) => {

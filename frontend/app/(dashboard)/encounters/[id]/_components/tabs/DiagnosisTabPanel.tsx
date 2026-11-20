@@ -19,6 +19,7 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { Icd10Picker } from "@/components/domain/Icd10Picker";
 import { getIcd10, searchIcd10 } from "@/lib/api/icd10";
 import type { DiagnosisResponse, DiagnosisType, Icd10Response } from "@/lib/api/types";
+import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 
 interface DiagnosisRow {
   icd10_code: string;
@@ -30,13 +31,14 @@ interface DiagnosisRow {
 const DIAG_EMPTY: DiagnosisRow = { icd10_code: "", icd10_name: "", type: "PRIMARY", note: "" };
 
 interface Props {
+  encounterId: string;
   diagnoses: DiagnosisResponse[];
   canEdit: boolean;
   onAddSingle: (item: Icd10Response, type: DiagnosisType) => void;
   onDelete: (id: string) => void;
 }
 
-export function DiagnosisTabPanel({ diagnoses, canEdit, onAddSingle, onDelete }: Props) {
+export function DiagnosisTabPanel({ encounterId, diagnoses, canEdit, onAddSingle, onDelete }: Props) {
   const [rows, setRows] = useState<DiagnosisRow[]>([{ ...DIAG_EMPTY }]);
 
   const updateRow = (index: number, key: keyof DiagnosisRow, value: string | DiagnosisType) => {
@@ -71,8 +73,25 @@ export function DiagnosisTabPanel({ diagnoses, canEdit, onAddSingle, onDelete }:
     }
   };
 
+  // HIS-006: dong chan doan dang nhap do (co ma ICD) duoc nut "Lưu" chung tren header luu luon.
+  const hasPending = rows.some((r) => r.icd10_code.trim() !== "");
+  useEncounterSaver(
+    encounterId,
+    "diagnosis",
+    canEdit && hasPending,
+    async () => {
+      submitRows();
+      return true;
+    },
+    "Chẩn đoán",
+  );
+
   const handleBulkSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    submitRows();
+  };
+
+  function submitRows() {
     rows
       .filter((r) => r.icd10_code.trim())
       .forEach((row) => {
@@ -88,7 +107,7 @@ export function DiagnosisTabPanel({ diagnoses, canEdit, onAddSingle, onDelete }:
         );
       });
     setRows([{ ...DIAG_EMPTY }]);
-  };
+  }
 
   return (
     <div className="space-y-6">

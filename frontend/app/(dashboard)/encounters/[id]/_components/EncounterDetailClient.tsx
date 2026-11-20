@@ -230,6 +230,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
       </div>
 
       <EncounterToolbar
+        encounterId={encounter.id}
         status={encounter.status}
         patientName={patientName}
         roomId={encounter.room_id}

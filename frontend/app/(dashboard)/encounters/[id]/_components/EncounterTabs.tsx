@@ -10,6 +10,7 @@ import {
   Pill,
   Stethoscope,
 } from "lucide-react";
+import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/lib/hooks/use-permissions";
@@ -92,6 +93,14 @@ export function EncounterTabs({
   const isNursing = isNursingRole(roles);
   const visibleTabValues = isNursing ? NURSING_VISIBLE_TABS : ENCOUNTER_TAB_VALUES;
 
+  // HIS-006: KHONG unmount tab khi chuyen tab (truoc day Radix unmount TabsContent khong active
+  // -> mat sach du lieu dang nhap). Tab chi mount lan dau khi duoc mo (tranh tai het API luc vao
+  // trang), sau do giu nguyen va chi an bang CSS.
+  const [visited, setVisited] = useState<ReadonlySet<EncounterTabValue>>(() => new Set([value]));
+  if (!visited.has(value)) setVisited(new Set(visited).add(value));
+  const keep = (tab: EncounterTabValue) =>
+    visited.has(tab) ? ({ forceMount: true as const, className: "data-[state=inactive]:hidden" }) : {};
+
   return (
     <Tabs value={value} onValueChange={(v) => onValueChange(v as EncounterTabValue)}>
       <TabsList
@@ -121,11 +130,11 @@ export function EncounterTabs({
       </TabsList>
 
       <div className="min-h-[520px] pt-4">
-        <TabsContent value="emr">
+        <TabsContent value="emr" {...keep("emr")}>
           <EmrTabPanel encounterId={encounter.id} canEdit={canEdit} />
         </TabsContent>
 
-        <TabsContent value="history">
+        <TabsContent value="history" {...keep("history")}>
           <HistoryTabPanel
             encounterId={encounter.id}
             patientId={encounter.patient_id}
@@ -133,16 +142,17 @@ export function EncounterTabs({
           />
         </TabsContent>
 
-        <TabsContent value="cls-orders">
+        <TabsContent value="cls-orders" {...keep("cls-orders")}>
           <ClsOrderTabPanel encounterId={encounter.id} canEdit={canEdit} />
         </TabsContent>
 
-        <TabsContent value="cls-results">
+        <TabsContent value="cls-results" {...keep("cls-results")}>
           <ClsResultTabPanel encounterId={encounter.id} />
         </TabsContent>
 
-        <TabsContent value="diagnosis">
+        <TabsContent value="diagnosis" {...keep("diagnosis")}>
           <DiagnosisTabPanel
+            encounterId={encounter.id}
             diagnoses={encounter.diagnoses}
             canEdit={canEdit}
             onAddSingle={onAddDiagnosis}
@@ -150,11 +160,11 @@ export function EncounterTabs({
           />
         </TabsContent>
 
-        <TabsContent value="prescription">
+        <TabsContent value="prescription" {...keep("prescription")}>
           <PrescriptionTabPanel encounterId={encounter.id} patientId={encounter.patient_id} />
         </TabsContent>
 
-        <TabsContent value="followup">
+        <TabsContent value="followup" {...keep("followup")}>
           <FollowUpTabPanel
             patientId={encounter.patient_id}
             patientName={encounter.patient_summary?.full_name ?? ""}
@@ -163,7 +173,7 @@ export function EncounterTabs({
           />
         </TabsContent>
 
-        <TabsContent value="files">
+        <TabsContent value="files" {...keep("files")}>
           <FileTabPanel patientId={encounter.patient_id} encounterId={encounter.id} />
         </TabsContent>
       </div>

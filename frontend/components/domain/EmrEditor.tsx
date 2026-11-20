@@ -27,7 +27,6 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { cn } from "@/lib/utils";
 import { useSaveEmrDraft } from "@/lib/hooks/use-emr";
-import { toast } from "sonner";
 import { format } from "date-fns";
 import { vi } from "date-fns/locale";
 
@@ -47,6 +46,10 @@ interface Props {
    * Trả về true → cho phép lưu; false → chặn và hiện lỗi.
    */
   onBeforeSave?: () => boolean;
+  /** HIS-006: goi khi nguoi dung sua noi dung editor (de danh dau "chua luu"). */
+  onDirty?: () => void;
+  /** HIS-006: editor gan ham luu vao ref nay de nut "Lưu" chung tren header goi. */
+  saveRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
 }
 
 export function EmrEditor({
@@ -58,7 +61,13 @@ export function EmrEditor({
   templateId,
   structuredValues,
   onBeforeSave,
+  onDirty,
+  saveRef,
 }: Props) {
+  const onDirtyRef = useRef(onDirty);
+  useEffect(() => {
+    onDirtyRef.current = onDirty;
+  });
   const saveDraft = useSaveEmrDraft(encounterId);
   const lastSavedRef = useRef<Date | null>(null);
   const autoSaveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -94,6 +103,7 @@ export function EmrEditor({
     editable: !isSigned,
     onUpdate: () => {
       if (isSigned) return;
+      onDirtyRef.current?.();
       if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
       autoSaveTimerRef.current = setTimeout(() => {
         triggerAutoSaveRef.current();
@@ -103,7 +113,8 @@ export function EmrEditor({
 
   useEffect(() => {
     if (editor && initialContent && !editor.isDestroyed) {
-      editor.commands.setContent(initialContent);
+      // Nap noi dung tu server/mau KHONG tinh la nguoi dung sua (khong danh dau dirty).
+      editor.commands.setContent(initialContent, { emitUpdate: false });
     }
   }, [initialContent, editor]);
 
@@ -148,29 +159,31 @@ export function EmrEditor({
   // BM-65: Trước đây gọi triggerAutoSave() + mutateAsync() đồng thời → double submit
   // → request đầu tạo record, request sau conflict → báo "thất bại" dù đã lưu được.
   // Fix: chỉ gọi 1 mutateAsync duy nhất, hủy auto-save timer trước.
-  function handleManualSave() {
+  // HIS-006: luu bệnh án theo yeu cau cua nut "Lưu" chung tren header (khong con nut
+  // "Lưu nháp" rieng trong tab). Tra ve false neu bi chan (thieu truong bat buoc) hoac loi.
+  const saveNow = useCallback(async (): Promise<boolean> => {
     if (autoSaveTimerRef.current) clearTimeout(autoSaveTimerRef.current);
-    if (!editor || isSigned) return;
+    if (!editor || isSigned) return true;
     // BM-64: chặn lưu nếu có trường required chưa điền; onBeforeSave trả false → dừng
-    if (onBeforeSave && !onBeforeSave()) return;
-    toast.promise(
-      saveDraft.mutateAsync({
+    if (onBeforeSave && !onBeforeSave()) return false;
+    try {
+      await saveDraft.mutateAsync({
         content_json: editor.getJSON() as Record<string, unknown>,
         content_html: editor.getHTML(),
         template_id: templateId,
         structured_values: structuredValues,
-      }),
-      {
-        loading: "Đang lưu...",
-        success: () => {
-          lastSavedRef.current = new Date();
-          onSaved?.(lastSavedRef.current!);
-          return "Đã lưu bệnh án";
-        },
-        error: "Lưu thất bại",
-      }
-    );
-  }
+      });
+      lastSavedRef.current = new Date();
+      onSaved?.(lastSavedRef.current);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [editor, isSigned, onBeforeSave, saveDraft, templateId, structuredValues, onSaved]);
+
+  useEffect(() => {
+    if (saveRef) saveRef.current = saveNow;
+  }, [saveRef, saveNow]);
 
   if (!editor) return null;
 
@@ -279,15 +292,9 @@ export function EmrEditor({
                 Đã lưu lúc {format(lastSavedRef.current, "HH:mm", { locale: vi })}
               </span>
             )}
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={handleManualSave}
-              disabled={saveDraft.isPending}
-              className="min-h-[32px]"
-            >
-              {saveDraft.isPending ? "Đang lưu..." : "Lưu nháp"}
-            </Button>
+            {saveDraft.isPending && (
+              <span className="text-xs text-muted-foreground">Đang lưu...</span>
+            )}
           </div>
         </div>
       )}

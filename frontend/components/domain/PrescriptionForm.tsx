@@ -24,6 +24,7 @@ import {
   useDdiCheck,
   useUpdatePrescription,
 } from "@/lib/hooks/use-prescriptions";
+import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { useAllergies, useActiveMedications } from "@/lib/hooks/use-patients";
 import type { DrugMasterResponse } from "@/lib/api/drugs";
 import type { PrescriptionItemRequest } from "@/lib/api/prescriptions";
@@ -134,6 +135,26 @@ export function PrescriptionForm({ encounterId, patientId, existingPrescriptionI
   const canSign = prescription?.status === "DRAFT" && !signValidationError;
   const isCancelled = prescription?.status === "CANCELLED";
   const { note: displayNote, cancelReason } = splitCancelNote(prescription?.note);
+
+  // HIS-006: ghi chu don thuoc dang sua do -> nut "Lưu" chung tren header luu luon.
+  useEncounterSaver(
+    encounterId,
+    "prescription-note",
+    canEdit && noteDraft !== undefined && noteDraft !== displayNote,
+    async () => {
+      try {
+        await updatePrescription.mutateAsync({
+          note: noteDraft ?? displayNote,
+          row_version: prescription?.row_version ?? 0,
+        });
+        setNoteDraft(undefined);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    "Ghi chú đơn thuốc",
+  );
 
   // HIS-015: don da huy -> cho bac si ke don MOI (luot kham chua ket thuc). Reset ve
   // trang thai "chua co don", lan chon thuoc dau tien se tao don moi qua ensurePrescription.

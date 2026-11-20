@@ -1,7 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { toast } from "sonner";
+import { saveAllEncounterDrafts, useEncounterHasUnsaved } from "@/lib/stores/encounter-draft-store";
 import {
+  Save,
   CheckCircle,
   ChevronDown,
   FileText,
@@ -26,6 +29,8 @@ import { ConfirmDialog } from "@/components/domain/ConfirmDialog";
 import type { EncounterStatus } from "@/lib/api/types";
 
 export interface EncounterToolbarProps {
+  /** HIS-006: dung cho nut "Lưu" chung (luu moi tab dang co thay doi) */
+  encounterId?: string;
   status: EncounterStatus;
   patientName: string;
   roomId?: string | null;
@@ -60,7 +65,51 @@ export interface EncounterToolbarProps {
   onViewBilling?: () => void;
 }
 
+/** HIS-006: nut "Lưu" chung + canh bao roi trang khi con du lieu chua luu. */
+function EncounterSaveAllButton({ encounterId, canEdit }: { encounterId: string; canEdit: boolean }) {
+  const hasUnsaved = useEncounterHasUnsaved(encounterId);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!hasUnsaved) return;
+    const handler = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    window.addEventListener("beforeunload", handler);
+    return () => window.removeEventListener("beforeunload", handler);
+  }, [hasUnsaved]);
+
+  async function handleSave() {
+    setSaving(true);
+    try {
+      const { saved, failed } = await saveAllEncounterDrafts(encounterId);
+      if (failed.length > 0) toast.error(`Chưa lưu được: ${failed.join(", ")}. Vui lòng kiểm tra lại.`);
+      else if (saved.length > 0) toast.success(`Đã lưu: ${saved.join(", ")}`);
+      else toast.info("Không có thay đổi cần lưu");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Button
+      variant={hasUnsaved ? "default" : "outline"}
+      className="min-h-[44px] gap-2"
+      onClick={handleSave}
+      disabled={!canEdit || saving}
+      data-testid="encounter-save-all"
+      title={hasUnsaved ? "Có thay đổi chưa lưu" : "Lưu hồ sơ khám"}
+    >
+      {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Save className="h-4 w-4" aria-hidden="true" />}
+      Lưu
+      {hasUnsaved && !saving && <span className="h-2 w-2 rounded-full bg-amber-400" aria-label="Có thay đổi chưa lưu" />}
+    </Button>
+  );
+}
+
 export function EncounterToolbar({
+  encounterId,
   status,
   patientName,
   roomId,
@@ -183,6 +232,10 @@ export function EncounterToolbar({
             )}
             {hasBilling ? "Xem hoá đơn" : "Lập hoá đơn"}
           </Button>
+        )}
+
+        {encounterId && (isInProgress || isWaiting) && (
+          <EncounterSaveAllButton encounterId={encounterId} canEdit={canEdit} />
         )}
 
         <DropdownMenu>

@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
+import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -49,6 +50,8 @@ interface Props {
   defaultValues?: Partial<DiabetesAssessmentRequest>;
   onSubmit: (data: DiabetesAssessmentRequest) => void;
   isLoading?: boolean;
+  /** HIS-006: co thi dang ky voi nut "Lưu" chung cua man kham benh. */
+  encounterId?: string;
 }
 
 const DIABETES_TYPES: { value: DiabetesType; label: string }[] = [
@@ -68,15 +71,40 @@ const COMPLICATIONS = [
   { key: "diabetic_foot", label: "Bàn chân ĐTĐ" },
 ] as const;
 
-export function DiabetesAssessmentForm({ defaultValues, onSubmit, isLoading }: Props) {
-  const { register, handleSubmit, control, reset, formState: { errors } } = useForm<FormValues>({
+export function DiabetesAssessmentForm({ defaultValues, onSubmit, isLoading, encounterId }: Props) {
+  const { register, handleSubmit, control, reset, formState: { errors, isDirty } } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: defaultValues as FormValues ?? {},
   });
 
+  // HIS-006: khong ghi de du lieu dang nhap do khi query refetch (vd refocus cua so) - chi
+  // nap lai tu server khi form chua co thay doi chua luu.
+  const isDirtyRef = useRef(isDirty);
   useEffect(() => {
-    if (defaultValues) reset(defaultValues as FormValues);
+    isDirtyRef.current = isDirty;
+  }, [isDirty]);
+  useEffect(() => {
+    if (defaultValues && !isDirtyRef.current) reset(defaultValues as FormValues);
   }, [defaultValues, reset]);
+
+  // HIS-006: nut "Lưu" chung tren header man kham benh.
+  useEncounterSaver(
+    encounterId ?? "",
+    "diabetes-assessment",
+    !!encounterId && isDirty,
+    () =>
+      new Promise<boolean>((resolve) => {
+        void handleSubmit(
+          (data) => {
+            handleFormSubmit(data);
+            reset(data);
+            resolve(true);
+          },
+          () => resolve(false),
+        )();
+      }),
+    "Đánh giá ĐTĐ",
+  );
 
   function handleFormSubmit(data: FormValues) {
     const payload: DiabetesAssessmentRequest = {
