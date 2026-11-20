@@ -35,13 +35,45 @@ interface Props {
   filterStatus?: BillingStatus[];
 }
 
+type DatePreset = "today" | "7d" | "30d" | "custom";
+
+const DATE_PRESETS: { value: DatePreset; label: string }[] = [
+  { value: "today", label: "Hôm nay" },
+  { value: "7d", label: "7 ngày" },
+  { value: "30d", label: "30 ngày" },
+  { value: "custom", label: "Tuỳ chọn" },
+];
+
+/** yyyy-MM-dd theo giờ local (tránh lệch ngày do toISOString dùng UTC). */
+function toLocalYmd(d: Date): string {
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+function resolveRange(preset: DatePreset, customFrom: string, customTo: string) {
+  const now = new Date();
+  const to = toLocalYmd(now);
+  if (preset === "today") return { fromDate: to, toDate: to };
+  if (preset === "7d" || preset === "30d") {
+    const start = new Date(now);
+    start.setDate(start.getDate() - (preset === "7d" ? 6 : 29));
+    return { fromDate: toLocalYmd(start), toDate: to };
+  }
+  return { fromDate: customFrom || undefined, toDate: customTo || undefined };
+}
+
 export function BillingsTab({ filterStatus }: Props) {
   const router = useRouter();
   const [search, setSearch] = useState("");
   const [payDialog, setPayDialog] = useState<{ billing: BillingResponse } | null>(null);
 
-  const today = new Date().toISOString().slice(0, 10);
-  const { data, isLoading } = useBillings({ from_date: today });
+  const [preset, setPreset] = useState<DatePreset>("today");
+  const [customFrom, setCustomFrom] = useState(() => toLocalYmd(new Date()));
+  const [customTo, setCustomTo] = useState(() => toLocalYmd(new Date()));
+
+  const { fromDate, toDate } = resolveRange(preset, customFrom, customTo);
+  const { data, isLoading } = useBillings({ from_date: fromDate, to_date: toDate });
 
   const rows = (data?.data ?? []).filter((b) => {
     if (filterStatus && !filterStatus.includes(b.status)) return false;
@@ -57,13 +89,48 @@ export function BillingsTab({ filterStatus }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <Input
           placeholder="Tìm số HĐ, tên bệnh nhân..."
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="max-w-sm"
         />
+        <div className="flex items-center gap-1" role="group" aria-label="Khoảng ngày">
+          {DATE_PRESETS.map((p) => (
+            <Button
+              key={p.value}
+              type="button"
+              size="sm"
+              variant={preset === p.value ? "default" : "outline"}
+              className="min-h-11"
+              onClick={() => setPreset(p.value)}
+            >
+              {p.label}
+            </Button>
+          ))}
+        </div>
+        {preset === "custom" && (
+          <div className="flex items-center gap-2">
+            <Input
+              type="date"
+              aria-label="Từ ngày"
+              value={customFrom}
+              max={customTo || undefined}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              className="w-40"
+            />
+            <span className="text-muted-foreground">–</span>
+            <Input
+              type="date"
+              aria-label="Đến ngày"
+              value={customTo}
+              min={customFrom || undefined}
+              onChange={(e) => setCustomTo(e.target.value)}
+              className="w-40"
+            />
+          </div>
+        )}
       </div>
 
       <div className="rounded-lg border">
