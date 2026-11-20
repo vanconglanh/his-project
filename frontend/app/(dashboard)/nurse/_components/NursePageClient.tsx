@@ -1,6 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { VitalSignsSummaryCard } from "@/components/domain/VitalSignsSummaryCard";
+import { VitalSignsHistoryDrawer } from "@/components/domain/VitalSignsHistoryDrawer";
+import { mergeVitals, mergedToFormDefaults } from "@/lib/utils/vital-merge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -168,8 +171,8 @@ export function NursePageClient() {
                   <TabsTrigger value="inbody">Nhập từ máy InBody (PDF)</TabsTrigger>
                 </TabsList>
                 <TabsContent value="manual" className="mt-4">
-                  <VitalSignsForm
-                    key={selectedEncounter.id}
+                  <NurseVitalEditor
+                    encounterId={selectedEncounter.id}
                     isLoading={createVital.isPending}
                     onSubmit={handleVitalSubmit}
                     onSubmitAndNext={handleVitalSubmitAndNext}
@@ -219,9 +222,51 @@ function TodayVitalsList() {
   );
 }
 
+/**
+ * HIS-003: man dieu duong hien 1 BO SINH HIEU HIEN HANH (gia tri moi nhat cua tung chi so) + link
+ * "Lịch sử chỉnh sửa"; form nap san bo hien hanh de sua/bo sung.
+ */
+function NurseVitalEditor({
+  encounterId,
+  isLoading,
+  onSubmit,
+  onSubmitAndNext,
+}: {
+  encounterId: string;
+  isLoading: boolean;
+  onSubmit: (d: VitalSignsRequest) => Promise<void>;
+  onSubmitAndNext: (d: VitalSignsRequest) => Promise<void>;
+}) {
+  const { data: vitals, isLoading: loadingVitals } = useVitalSigns(encounterId);
+  const merged = useMemo(() => mergeVitals(vitals), [vitals]);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  if (loadingVitals) return <Skeleton className="h-40 w-full" />;
+  return (
+    <div className="space-y-4">
+      <VitalSignsSummaryCard merged={merged} onViewHistory={() => setHistoryOpen(true)} />
+      <VitalSignsForm
+        key={`${encounterId}-${merged.recordCount}`}
+        defaultValues={merged.recordCount > 0 ? mergedToFormDefaults(merged) : undefined}
+        isLoading={isLoading}
+        onSubmit={onSubmit}
+        onSubmitAndNext={onSubmitAndNext}
+      />
+      <VitalSignsHistoryDrawer encounterId={encounterId} open={historyOpen} onClose={() => setHistoryOpen(false)} />
+    </div>
+  );
+}
+
 function EncounterVitalRow({ encounter }: { encounter: EncounterResponse }) {
   const { data: vitals } = useVitalSigns(encounter.id);
-  const vitalCount = vitals?.length ?? 0;
+  const merged = useMemo(() => mergeVitals(vitals), [vitals]);
+  const v = merged.values;
+  const summary = [
+    v.temperature_c != null ? `${v.temperature_c}°C` : null,
+    v.heart_rate_bpm != null ? `M ${v.heart_rate_bpm}` : null,
+    v.bp_systolic != null && v.bp_diastolic != null ? `HA ${v.bp_systolic}/${v.bp_diastolic}` : null,
+    v.spo2_percent != null ? `SpO2 ${v.spo2_percent}%` : null,
+    v.weight_kg != null ? `${v.weight_kg} kg` : null,
+  ].filter(Boolean).join(" · ");
 
   return (
     <div className="rounded-lg border bg-card p-3 flex items-center justify-between">
@@ -237,7 +282,7 @@ function EncounterVitalRow({ encounter }: { encounter: EncounterResponse }) {
       <div className="flex items-center gap-2">
         <Badge variant="outline" className="text-xs">
           <Activity className="h-3 w-3 mr-1" />
-          {vitalCount} sinh hiệu
+          {summary || "Chưa có sinh hiệu"}
         </Badge>
         <EncounterStatusBadge status={encounter.status} />
       </div>

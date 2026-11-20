@@ -1,6 +1,9 @@
 "use client";
 
+import { useMemo } from "react";
 import { cn } from "@/lib/utils";
+import { useVitalSigns } from "@/lib/hooks/use-vital-signs";
+import { mergeVitals } from "@/lib/utils/vital-merge";
 import { PatientIdentityCard } from "@/components/domain/PatientIdentityCard";
 import { VitalSignsSummaryCard } from "@/components/domain/VitalSignsSummaryCard";
 import { AllergyAlertCard } from "@/components/domain/AllergyAlertCard";
@@ -37,11 +40,16 @@ export function EncounterPatientSidebar({
   const isLeTan = roles.some((r) => r === "le_tan" || r.toLowerCase().includes("letan") || r.toLowerCase().includes("le tan"));
   const canViewClinical = !isLeTan || has("encounter.clinical_view");
 
-  const latestVital = (encounter.vital_signs_latest ?? null) as Record<string, unknown> | null;
-  const measuredAt =
-    (latestVital?.created_at as string | undefined) ??
-    (encounter.vital_signs?.[0]?.created_at as string | undefined) ??
-    null;
+  // HIS-003: hien 1 bo sinh hieu hien hanh = gia tri moi nhat cua TUNG chi so (gop tat ca lan
+  // nhap/sua), khong chi lan nhap cuoi cung (lan cuoi co the chi sua 1-2 chi so).
+  const { data: vitalList } = useVitalSigns(canViewClinical ? encounter.id : "");
+  const merged = useMemo(() => {
+    const fallback: object[] = [
+      ...((encounter.vital_signs ?? []) as object[]),
+      ...(encounter.vital_signs_latest ? [encounter.vital_signs_latest as object] : []),
+    ];
+    return mergeVitals(vitalList ?? fallback);
+  }, [vitalList, encounter.vital_signs, encounter.vital_signs_latest]);
 
   return (
     <div className={cn("space-y-4", variant === "drawer" && "pt-2")}>
@@ -63,9 +71,8 @@ export function EncounterPatientSidebar({
       {/* BM-61: ẩn sinh hiệu với lễ tân không có quyền xem lâm sàng */}
       {canViewClinical && (
         <VitalSignsSummaryCard
-          vital={latestVital}
-          measuredAt={measuredAt}
-          onViewAll={onOpenVitalDrawer}
+          merged={merged}
+          onViewHistory={onOpenVitalDrawer}
           onAddNew={canEdit ? onOpenVitalForm : undefined}
         />
       )}

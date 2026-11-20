@@ -32,9 +32,14 @@ export function VitalSignsHistoryDrawer({ encounterId, open, onClose, onEdit }: 
         <SheetHeader>
           <SheetTitle className="flex items-center gap-2">
             <Activity className="h-5 w-5 text-primary" />
-            Nhật ký sinh hiệu
+            Lịch sử chỉnh sửa sinh hiệu
           </SheetTitle>
         </SheetHeader>
+        {/* HIS-003: man kham chi hien bo sinh hieu hien hanh; day la nhat ky ai nhap/sua gi, luc nao */}
+        <p className="mt-1 text-xs text-muted-foreground">
+          Mỗi dòng là một lần nhập/sửa (mới nhất ở trên). Bộ sinh hiệu đang hiển thị ở màn khám là giá trị
+          mới nhất của từng chỉ số.
+        </p>
         {/* BM-69: bộ chọn đơn vị đường huyết dùng chung, đồng bộ với các màn khác */}
         <div className="mt-2 flex justify-end">
           <GlucoseUnitToggle label="Đường huyết:" />
@@ -90,6 +95,15 @@ function VitalCard({ record, onEdit }: { record: VitalSignsResponse; onEdit?: ()
         )}
         {record.spo2_percent != null && (
           <VitalItem label="SpO2" value={`${record.spo2_percent}%`} />
+        )}
+        {record.respiratory_rate != null && (
+          <VitalItem label="Nhịp thở" value={`${record.respiratory_rate} lần/phút`} />
+        )}
+        {record.height_cm != null && (
+          <VitalItem label="Chiều cao" value={`${record.height_cm} cm`} />
+        )}
+        {record.waist_cm != null && (
+          <VitalItem label="Vòng eo" value={`${record.waist_cm} cm`} />
         )}
         {record.weight_kg != null && (
           <VitalItem label="Cân nặng" value={`${record.weight_kg} kg`} />
