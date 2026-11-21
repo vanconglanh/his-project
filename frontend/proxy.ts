@@ -14,7 +14,9 @@ import { NextRequest, NextResponse } from "next/server";
  */
 const AUTH_COOKIE = "his-access-token";
 
-const PUBLIC_PATHS = ["/login", "/session", "/sso"];
+// Các trang dành cho người CHƯA đăng nhập: quên/đặt lại mật khẩu, nhận lời mời tài khoản.
+// Thiếu ở đây thì proxy đẩy về /login, người dùng không tự lấy lại mật khẩu/kích hoạt được.
+const PUBLIC_PATHS = ["/login", "/session", "/sso", "/forgot-password", "/reset-password", "/accept-invite"];
 
 const BYPASS_PREFIXES = ["/_next/", "/favicon", "/icons/", "/manifest", "/session/", "/brand/", "/images/", "/assets/"];
 
