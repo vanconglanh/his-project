@@ -321,6 +321,8 @@ public static class DependencyInjection
         // EMR services
         services.AddScoped<IEmrSignatureVerifier, EmrSignatureVerifierAdapter>();
         services.AddScoped<IEmrPdfExporter, QuestPdfEmrExporter>();
+        services.AddHttpClient(QuestPdfOutpatientRecordExporter.LogoHttpClient, c => c.Timeout = TimeSpan.FromSeconds(4));
+        services.AddScoped<IOutpatientRecordPdfExporter, QuestPdfOutpatientRecordExporter>();
 
         // Hangfire (MySQL storage)
         services.AddHangfire(cfg => cfg

@@ -24,7 +24,8 @@ public record BranchDto(
     bool BhytEnabled,
     bool DtqgEnabled,
     DateTime CreatedAt,
-    DateTime UpdatedAt);
+    DateTime UpdatedAt,
+    string? LogoUrl = null);
 
 public record CreateBranchRequest(
     string Code,
@@ -61,7 +62,8 @@ public record UpdateBranchRequest(
     DateTime? BhytContractValidFrom = null,
     DateTime? BhytContractValidTo = null,
     bool? BhytEnabled = null,
-    bool? DtqgEnabled = null);
+    bool? DtqgEnabled = null,
+    string? LogoUrl = null);
 
 public record AssignUsersToBranchRequest(List<Guid> UserIds, bool? IsPrimary);
 

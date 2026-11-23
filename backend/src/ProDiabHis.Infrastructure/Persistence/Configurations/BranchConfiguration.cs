@@ -21,6 +21,7 @@ public class BranchConfiguration : IEntityTypeConfiguration<Branch>
         builder.Property(b => b.Phone).HasColumnName("phone").HasMaxLength(30);
         builder.Property(b => b.Email).HasColumnName("email").HasMaxLength(255);
         builder.Property(b => b.WorkingHours).HasColumnName("working_hours").HasMaxLength(255);
+        builder.Property(b => b.LogoUrl).HasColumnName("logo_url").HasMaxLength(500);
         builder.Property(b => b.Timezone).HasColumnName("timezone").HasMaxLength(50).HasDefaultValue("Asia/Ho_Chi_Minh");
         builder.Property(b => b.IsActive).HasColumnName("is_active").HasDefaultValue(true);
         builder.Property(b => b.IsDefault).HasColumnName("is_default").HasDefaultValue(false);

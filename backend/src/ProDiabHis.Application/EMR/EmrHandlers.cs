@@ -345,136 +345,199 @@ public class UnsignEmrCommandHandler : IRequestHandler<UnsignEmrCommand, Result<
 public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, Result<byte[]>>
 {
     private readonly IApplicationDbContext _db;
-    private readonly IEmrPdfExporter _exporter;
+    private readonly IOutpatientRecordPdfExporter _exporter;
     private readonly IDapperConnectionFactory _dapper;
 
-    public ExportEmrPdfCommandHandler(IApplicationDbContext db, IEmrPdfExporter exporter, IDapperConnectionFactory dapper)
+    public ExportEmrPdfCommandHandler(IApplicationDbContext db, IOutpatientRecordPdfExporter exporter, IDapperConnectionFactory dapper)
     { _db = db; _exporter = exporter; _dapper = dapper; }
 
+    /// <summary>
+    /// Ban in Benh an ngoai tru DiaB (MS 15/BV-01) dot 1. Chi dung du lieu HIS dang co; o chua tach
+    /// (benh su, tien su gia dinh, kham bo phan...) de trong dong ke cham, se tach o dot 2.
+    /// </summary>
     public async Task<Result<byte[]>> Handle(ExportEmrPdfCommand cmd, CancellationToken ct)
     {
         var encIdStr = cmd.EncounterId.ToString();
-        var emr = await _db.EmrContents.FirstOrDefaultAsync(e => e.EncounterId == encIdStr, ct);
-        if (emr is null)
-            return Result<byte[]>.Failure("EMR_NOT_FOUND", "Không tìm thấy bệnh án");
-
         var encounter = await _db.Encounters.FirstOrDefaultAsync(e => e.Id.ToString() == encIdStr, ct);
-        var sig       = await _db.EmrSignatures.FirstOrDefaultAsync(s => s.EmrId == emr.Id.ToString(), ct);
+        if (encounter is null)
+            return Result<byte[]>.Failure("ENCOUNTER_NOT_FOUND", "Không tìm thấy lượt khám");
 
-        string? patientName = null;
-        string? doctorName  = null;
-        string? signerName  = null;
-        Domain.Entities.Patient? patient = null;
+        var patient = await _db.Patients
+            .FirstOrDefaultAsync(p => p.Id.ToString() == encounter.PatientId && p.TenantId == encounter.TenantId, ct);
+        if (patient is null)
+            return Result<byte[]>.Failure("PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân của lượt khám");
 
-        if (encounter is not null)
+        // Chan in khi thieu truong bat buoc — neu ro tung truong
+        var missing = OutpatientPrintRules.MissingRequiredFields(patient.FullName, patient.DateOfBirth, patient.Phone, patient.Gender);
+        if (missing.Count > 0)
+            return Result<byte[]>.Failure(OutpatientPrintRules.MissingFieldsCode,
+                "Chưa đủ thông tin bắt buộc để in bệnh án. Vui lòng bổ sung: " + string.Join(", ", missing) + ".",
+                new { missing_fields = missing, patient_id = patient.Id });
+
+        var emr = await _db.EmrContents.FirstOrDefaultAsync(e => e.EncounterId == encIdStr, ct);
+
+        string? doctorName = null;
+        if (encounter.DoctorId is not null)
+            doctorName = (await _db.Users.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(u => u.Id.ToString() == encounter.DoctorId, ct))?.FullName;
+        if (doctorName is null && emr?.SignedBy is not null)
+            doctorName = (await _db.Users.IgnoreQueryFilters()
+                .FirstOrDefaultAsync(u => u.Id.ToString() == emr.SignedBy, ct))?.FullName;
+
+        // Header theo chi nhanh, fallback tenant
+        using var conn = (System.Data.IDbConnection)_dapper.CreateConnection();
+        var tenant = await conn.QueryFirstOrDefaultAsync<OrgRow>(
+            "SELECT name AS Name, address AS Address, logo_url AS LogoUrl FROM diab_his_sys_tenants WHERE id = @tenantId",
+            new { tenantId = encounter.TenantId }) ?? new OrgRow();
+        var branch = new OrgRow();
+        if (encounter.BranchId is not null)
+            branch = await conn.QueryFirstOrDefaultAsync<OrgRow>(
+                @"SELECT name AS Name, address AS Address, logo_url AS LogoUrl FROM diab_his_sys_branches
+                  WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
+                new { id = encounter.BranchId, tenantId = encounter.TenantId }) ?? new OrgRow();
+        var header = new OutpatientPrintHeader(
+            OutpatientPrintRules.Line1,
+            FirstNonEmpty(branch.Name, tenant.Name) ?? "Phòng khám",
+            OutpatientPrintRules.Line3,
+            FirstNonEmpty(branch.Address, tenant.Address),
+            FirstNonEmpty(branch.LogoUrl, tenant.LogoUrl));
+
+        // Dia chi: so nha/duong + ten phuong/quan/tinh (in nhu nguoi benh nhap, khong chuan hoa)
+        var addrParts = new List<string>();
+        if (!string.IsNullOrWhiteSpace(patient.Street)) addrParts.Add(patient.Street.Trim());
+        try
         {
-            patient = await _db.Patients.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(p => p.Id.ToString() == encounter.PatientId, ct);
-            patientName = patient?.FullName;
-
-            if (encounter.DoctorId is not null)
+            foreach (var (table, code) in new[] {
+                ("diab_his_cat_wards", patient.WardCode),
+                ("diab_his_cat_districts", patient.DistrictCode),
+                ("diab_his_cat_provinces", patient.ProvinceCode) })
             {
-                var doctor = await _db.Users.IgnoreQueryFilters()
-                    .FirstOrDefaultAsync(u => u.Id.ToString() == encounter.DoctorId, ct);
-                doctorName = doctor?.FullName;
+                if (string.IsNullOrWhiteSpace(code)) continue;
+                var n = await conn.QueryFirstOrDefaultAsync<string?>(
+                    $"SELECT name_with_type FROM {table} WHERE code = @code", new { code });
+                if (!string.IsNullOrWhiteSpace(n)) addrParts.Add(n!);
             }
         }
+        catch (Exception) { /* danh muc chua co tren moi truong cu -> chi in phan so nha */ }
 
-        if (emr.SignedBy is not null)
+        var relative = await _db.EmergencyContacts
+            .Where(c => c.PatientId == encounter.PatientId && c.TenantId == encounter.TenantId && c.DeletedAt == null)
+            .OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+
+        var diagnoses = await _db.EncounterDiagnoses
+            .Where(d => d.EncounterId == encIdStr && d.TenantId == encounter.TenantId && d.DeletedAt == null)
+            .OrderBy(d => d.CreatedAt).ToListAsync(ct);
+        var primary = diagnoses.FirstOrDefault(d => d.Type == DiagnosisType.Primary) ?? diagnoses.FirstOrDefault();
+        var secondary = diagnoses.Where(d => d != primary)
+            .Select(d => new OutpatientIcdLine(d.Name, d.Icd10Code)).ToList();
+
+        var lastVitals = await _db.VitalSigns
+            .Where(v => v.EncounterId == encIdStr && v.DeletedAt == null)
+            .OrderByDescending(v => v.RecordedAt).ThenByDescending(v => v.RecordSequence)
+            .FirstOrDefaultAsync(ct);
+        EmrVitalsDto? vitals = lastVitals is null ? null : new EmrVitalsDto(
+            lastVitals.TemperatureC, lastVitals.HeartRateBpm, lastVitals.RespiratoryRate,
+            lastVitals.BpSystolic, lastVitals.BpDiastolic, lastVitals.Spo2Percent,
+            lastVitals.WeightKg, lastVitals.HeightCm, lastVitals.GlucoseMgDl);
+
+        // Form EMR co cau truc (o gop hien co)
+        var sv = ParseValues(emr?.StructuredValuesJson);
+        string? V(params string[] keys) => keys.Select(k => sv.TryGetValue(k, out var x) ? x : null)
+            .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
+
+        var cls = new List<string>();
+        if (V("can_lam_sang") is { } clsText) cls.Add(clsText);
+        foreach (var (key, label, unit) in new[] {
+            ("hba1c", "HbA1c", "%"), ("duong_huyet", "Đường huyết", "mmol/L"),
+            ("egfr", "eGFR", "mL/ph/1,73 m²"), ("acr", "ACR", "mg/g") })
         {
-            var signer = await _db.Users.IgnoreQueryFilters()
-                .FirstOrDefaultAsync(u => u.Id.ToString() == emr.SignedBy, ct);
-            signerName = signer?.FullName;
+            if (V(key) is { } x) cls.Add($"{label} {x.Replace('.', ',')} {unit}");
         }
+        var clsSummary = cls.Count == 0 ? null : string.Join(" · ", cls);
 
-        // Nang cap phieu kham: letterhead + chan doan ICD-10 + sinh hieu (Sprint bieu mau in)
-        Reports.LetterheadDto? letterhead = null;
-        EmrDiagnosisLine? primaryDx = null;
-        List<EmrDiagnosisLine> secondaryDx = new();
-        EmrVitalsDto? vitals = null;
+        var contentText = OutpatientPrintRules.HtmlToText(emr?.ContentHtml);
+        var treatment = string.Join("\n", new[] { V("huong_xu_tri", "muc_tieu_dieu_tri"), contentText }
+            .Where(x => !string.IsNullOrWhiteSpace(x)));
 
-        if (encounter is not null)
-        {
-            using var conn = (System.Data.IDbConnection)_dapper.CreateConnection();
-            letterhead = await conn.QueryFirstOrDefaultAsync<Reports.LetterheadDto>(
-                @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName, address AS Address,
-                         phone AS Phone, email AS Email, email_support AS EmailSupport, logo_url AS LogoUrl,
-                         slogan AS Slogan, website AS Website
-                  FROM diab_his_sys_tenants
-                  WHERE id = @tenantId",
-                new { tenantId = encounter.TenantId });
-            letterhead ??= new Reports.LetterheadDto("Pro-Diab HIS", null, null, null, null, null, null, null);
+        var arrivedLocal = OutpatientPrintRules.ToVietnamTime(encounter.StartedAt ?? encounter.CreatedAt);
+        DateOnly? finishedLocal = encounter.FinishedAt is { } f
+            ? DateOnly.FromDateTime(OutpatientPrintRules.ToVietnamTime(f)) : null;
 
-            var diagnoses = await _db.EncounterDiagnoses.IgnoreQueryFilters()
-                .Where(d => d.EncounterId == encIdStr && d.DeletedAt == null)
-                .OrderBy(d => d.CreatedAt)
-                .ToListAsync(ct);
-            var primary = diagnoses.FirstOrDefault(d => d.Type == DiagnosisType.Primary);
-            if (primary is not null)
-                primaryDx = new EmrDiagnosisLine(primary.Icd10Code, primary.Name);
-            secondaryDx = diagnoses.Where(d => d.Type != DiagnosisType.Primary)
-                .Select(d => new EmrDiagnosisLine(d.Icd10Code, d.Name)).ToList();
-
-            var lastVitals = await _db.VitalSigns.IgnoreQueryFilters()
-                .Where(v => v.EncounterId == encIdStr && v.DeletedAt == null)
-                .OrderByDescending(v => v.RecordedAt).ThenByDescending(v => v.RecordSequence)
-                .FirstOrDefaultAsync(ct);
-            if (lastVitals is not null)
-            {
-                vitals = new EmrVitalsDto(
-                    lastVitals.TemperatureC, lastVitals.HeartRateBpm, lastVitals.RespiratoryRate,
-                    lastVitals.BpSystolic, lastVitals.BpDiastolic, lastVitals.Spo2Percent,
-                    lastVitals.WeightKg, lastVitals.HeightCm, lastVitals.GlucoseMgDl);
-            }
-        }
-
-        // Form co cau truc: gia tri = working copy; schema = snapshot cua version moi nhat, fallback template hien tai.
-        string? structuredValues = string.IsNullOrWhiteSpace(emr.StructuredValuesJson) ? null : emr.StructuredValuesJson;
-        string? structuredSchema = null;
-        if (structuredValues is not null)
-        {
-            var emrIdStr = emr.Id.ToString();
-            structuredSchema = await _db.EmrVersions
-                .Where(v => v.EmrId == emrIdStr && v.SchemaSnapshotJson != null)
-                .OrderByDescending(v => v.Version)
-                .Select(v => v.SchemaSnapshotJson)
-                .FirstOrDefaultAsync(ct);
-            if (string.IsNullOrWhiteSpace(structuredSchema)
-                && !string.IsNullOrEmpty(emr.TemplateId) && Guid.TryParse(emr.TemplateId, out var tplGuid))
-            {
-                structuredSchema = await _db.EmrTemplates
-                    .Where(t => t.Id == tplGuid)
-                    .Select(t => t.StructuredJson)
-                    .FirstOrDefaultAsync(ct);
-            }
-            if (string.IsNullOrWhiteSpace(structuredSchema)) { structuredSchema = null; structuredValues = null; }
-        }
-
-        var ctx = new EmrPdfContext(
-            cmd.EncounterId,
-            patientName ?? "",
-            doctorName,
-            encounter?.CreatedAt ?? emr.CreatedAt,
-            emr.ContentHtml ?? emr.ContentJson,
-            emr.SignedAt is not null,
-            emr.SignedAt,
-            signerName,
-            sig?.CertificateSerial,
-            Letterhead: letterhead,
-            PatientCode: patient?.Code,
-            PatientGender: patient?.Gender,
-            PatientDob: patient?.DateOfBirth,
-            PatientAddress: patient?.Street,
-            ChiefComplaint: encounter?.ChiefComplaint,
-            ReasonForVisit: encounter?.ReasonForVisit,
-            PrimaryDiagnosis: primaryDx,
-            SecondaryDiagnoses: secondaryDx,
+        var ctx = new OutpatientRecordPdfContext(
+            Header: header,
+            PatientCode: patient.Code,
+            PatientName: patient.FullName.Trim(),
+            Gender: patient.Gender!.Trim().ToUpperInvariant(),
+            DateOfBirth: patient.DateOfBirth!.Value,
+            PrintDate: DateOnly.FromDateTime(arrivedLocal),
+            Ethnicity: patient.Ethnicity,
+            Nationality: OutpatientPrintRules.Nationality(patient.Nationality),
+            Occupation: patient.Occupation,
+            Phone: OutpatientPrintRules.Phone(patient.Phone),
+            Email: patient.Email,
+            Address: addrParts.Count == 0 ? null : string.Join(", ", addrParts),
+            RelativeName: relative is null ? null
+                : string.IsNullOrWhiteSpace(relative.Relationship) ? relative.FullName : $"{relative.FullName} ({relative.Relationship})",
+            RelativePhone: relative is null ? null : OutpatientPrintRules.Phone(relative.Phone),
+            ArrivedAtLocal: arrivedLocal,
+            ReferredByMedical: false, // dot 1: chua co truong noi gioi thieu -> mac dinh "Tu den"
+            ReferralDiagnosis: null,
+            ReasonForVisit: FirstNonEmpty(encounter.ChiefComplaint, encounter.ReasonForVisit, V("ly_do_kham")),
+            MedicalHistory: V("benh_su", "qua_trinh_benh_ly"),
+            PersonalHistory: V("tien_su_ban_than", "tien_su", "tien_su_dtd"),
+            FamilyHistory: V("tien_su_gia_dinh"),
+            GeneralExam: V("kham_toan_than", "kham_lam_sang"),
+            OrganExam: V("kham_bo_phan"),
+            ClsSummary: clsSummary,
+            InitialDiagnosis: V("chan_doan_ban_dau", "chan_doan", "chan_doan_bien_chung"),
+            Treatment: string.IsNullOrWhiteSpace(treatment) ? null : treatment,
+            PrimaryDiagnosis: primary is null ? null : new OutpatientIcdLine(primary.Name, primary.Icd10Code),
+            SecondaryDiagnoses: secondary,
+            TreatmentFrom: DateOnly.FromDateTime(arrivedLocal),
+            TreatmentTo: finishedLocal,
             Vitals: vitals,
-            StructuredValuesJson: structuredValues,
-            StructuredSchemaJson: structuredSchema);
+            SignedAtLocal: emr?.SignedAt is { } s ? OutpatientPrintRules.ToVietnamTime(s) : null,
+            DoctorTitleName: OutpatientPrintRules.DoctorTitle(doctorName),
+            DischargeCondition: V("tinh_trang_ra_vien"),
+            FollowUpPlan: V("huong_dieu_tri_tiep", "hen_tai_kham"));
 
         var pdfBytes = await _exporter.ExportAsync(ctx, ct);
         return Result<byte[]>.Success(pdfBytes);
+    }
+
+    private sealed class OrgRow
+    {
+        public string? Name { get; set; }
+        public string? Address { get; set; }
+        public string? LogoUrl { get; set; }
+    }
+
+    private static string? FirstNonEmpty(params string?[] xs) => xs.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();
+
+    private static Dictionary<string, string> ParseValues(string? json)
+    {
+        var d = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        if (string.IsNullOrWhiteSpace(json)) return d;
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return d;
+            foreach (var p in doc.RootElement.EnumerateObject())
+            {
+                var v = p.Value.ValueKind switch
+                {
+                    JsonValueKind.String => p.Value.GetString(),
+                    JsonValueKind.Number => p.Value.GetRawText(),
+                    JsonValueKind.True => "Có",
+                    JsonValueKind.Array => string.Join(", ", p.Value.EnumerateArray()
+                        .Select(e => e.ValueKind == JsonValueKind.String ? e.GetString() : e.GetRawText())),
+                    _ => null
+                };
+                if (!string.IsNullOrWhiteSpace(v)) d[p.Name] = v!.Trim();
+            }
+        }
+        catch (JsonException) { }
+        return d;
     }
 }
 

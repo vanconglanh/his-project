@@ -46,7 +46,7 @@ file static class BranchSql
                b.working_hours, b.timezone, b.is_active, b.is_default, b.sort_order,
                b.status, b.hospital_rank, b.kcb_tuyen, b.bhyt_contract_code,
                b.bhyt_contract_valid_from, b.bhyt_contract_valid_to, b.bhyt_enabled, b.dtqg_enabled,
-               b.created_at, b.updated_at,
+               b.created_at, b.updated_at, b.logo_url,
                (SELECT COUNT(*) FROM diab_his_sec_user_branches ub
                  WHERE ub.branch_id = b.id AND ub.deleted_at IS NULL) AS user_count
           FROM diab_his_sys_branches b";
@@ -78,7 +78,8 @@ internal static class BranchMapper
         ToBool(r.bhyt_enabled),
         ToBool(r.dtqg_enabled),
         (DateTime)r.created_at,
-        (DateTime)r.updated_at);
+        (DateTime)r.updated_at,
+        (string?)r.logo_url);
 
     public static bool ToBool(dynamic val)
     {
@@ -324,6 +325,7 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 bhyt_contract_valid_to = COALESCE(@bhytContractValidTo, bhyt_contract_valid_to),
                 bhyt_enabled = COALESCE(@bhytEnabled, bhyt_enabled),
                 dtqg_enabled = COALESCE(@dtqgEnabled, dtqg_enabled),
+                logo_url = CASE WHEN @logoUrl IS NULL THEN logo_url WHEN @logoUrl = '' THEN NULL ELSE @logoUrl END,
                 updated_at = NOW()
               WHERE id = @id AND tenant_id = @tenantId",
             new
@@ -335,7 +337,8 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 hospitalRank = req.HospitalRank, kcbTuyen = req.KcbTuyen, bhytContractCode = req.BhytContractCode,
                 bhytContractValidFrom = req.BhytContractValidFrom, bhytContractValidTo = req.BhytContractValidTo,
                 bhytEnabled = req.BhytEnabled.HasValue ? (req.BhytEnabled.Value ? 1 : 0) : (int?)null,
-                dtqgEnabled = req.DtqgEnabled.HasValue ? (req.DtqgEnabled.Value ? 1 : 0) : (int?)null
+                dtqgEnabled = req.DtqgEnabled.HasValue ? (req.DtqgEnabled.Value ? 1 : 0) : (int?)null,
+                logoUrl = req.LogoUrl?.Trim()
             });
 
         var r = await conn.QueryFirstAsync<dynamic>($"{BranchSql.Select} WHERE b.id = @id", new { id = cmd.Id });

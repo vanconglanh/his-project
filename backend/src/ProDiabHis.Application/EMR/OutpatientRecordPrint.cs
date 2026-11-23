@@ -1,0 +1,171 @@
+using System.Globalization;
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace ProDiabHis.Application.EMR;
+
+/// <summary>
+/// Ban in Benh an ngoai tru DiaB (MS 15/BV-01) - dot 1. Du lieu da duoc chuan hoa san de in
+/// (gio Viet Nam, chuoi da format), exporter chi lo bo cuc.
+/// </summary>
+public interface IOutpatientRecordPdfExporter
+{
+    Task<byte[]> ExportAsync(OutpatientRecordPdfContext context, CancellationToken ct = default);
+}
+
+public record OutpatientPrintHeader(
+    string Line1,
+    string Line2,
+    string Line3,
+    string? Address,
+    string? LogoUrl);
+
+public record OutpatientIcdLine(string Name, string? IcdCode);
+
+public record OutpatientRecordPdfContext(
+    OutpatientPrintHeader Header,
+    string PatientCode,
+    string PatientName,
+    string Gender,                 // MALE | FEMALE (da validate)
+    DateOnly DateOfBirth,
+    DateOnly PrintDate,            // ngay tham chieu tinh tuoi (gio VN)
+    string? Ethnicity,
+    string? Nationality,
+    string? Occupation,
+    string Phone,
+    string? Email,
+    string? Address,
+    string? RelativeName,
+    string? RelativePhone,
+    DateTime ArrivedAtLocal,
+    bool ReferredByMedical,
+    string? ReferralDiagnosis,
+    string? ReasonForVisit,
+    // III. Hoi benh
+    string? MedicalHistory,
+    string? PersonalHistory,
+    string? FamilyHistory,
+    // IV. Kham benh
+    string? GeneralExam,
+    string? OrganExam,
+    string? ClsSummary,
+    string? InitialDiagnosis,
+    string? Treatment,
+    OutpatientIcdLine? PrimaryDiagnosis,
+    IReadOnlyList<OutpatientIcdLine> SecondaryDiagnoses,
+    DateOnly? TreatmentFrom,
+    DateOnly? TreatmentTo,
+    EmrVitalsDto? Vitals,
+    DateTime? SignedAtLocal,
+    string? DoctorTitleName,
+    // Tong ket
+    string? DischargeCondition,
+    string? FollowUpPlan);
+
+/// <summary>Ham thuan (khong I/O) dung cho ban in BV-01 — co unit test.</summary>
+public static class OutpatientPrintRules
+{
+    public const string MissingFieldsCode = "PRINT_REQUIRED_FIELDS_MISSING";
+    public const string Line1 = "Trung tâm điều trị tích hợp cân nặng và bệnh mạn tính";
+    public const string Line3 = "Công ty TNHH Công nghệ Y tế DIA-B";
+    public const string FooterContact = "lienhe@diab.com.vn · 0931 888 832 · diab.com.vn";
+
+    private static readonly TimeZoneInfo VnTz = ResolveVnTz();
+
+    private static TimeZoneInfo ResolveVnTz()
+    {
+        foreach (var id in new[] { "Asia/Ho_Chi_Minh", "SE Asia Standard Time" })
+        {
+            try { return TimeZoneInfo.FindSystemTimeZoneById(id); } catch { /* thu id khac */ }
+        }
+        return TimeZoneInfo.CreateCustomTimeZone("VN", TimeSpan.FromHours(7), "VN", "VN");
+    }
+
+    /// <summary>Doi gio UTC (luu DB) sang gio Viet Nam.</summary>
+    public static DateTime ToVietnamTime(DateTime utc)
+    {
+        var u = utc.Kind == DateTimeKind.Utc ? utc : DateTime.SpecifyKind(utc, DateTimeKind.Utc);
+        return TimeZoneInfo.ConvertTimeFromUtc(u, VnTz);
+    }
+
+    /// <summary>Danh sach ten truong bat buoc dang thieu (rong = du dieu kien in).</summary>
+    public static List<string> MissingRequiredFields(string? fullName, DateOnly? dob, string? phone, string? gender)
+    {
+        var missing = new List<string>();
+        if (string.IsNullOrWhiteSpace(fullName)) missing.Add("Họ và tên");
+        if (dob is null) missing.Add("Ngày sinh");
+        if (string.IsNullOrWhiteSpace(phone)) missing.Add("Số điện thoại");
+        var g = gender?.Trim().ToUpperInvariant();
+        if (g != "MALE" && g != "FEMALE") missing.Add("Giới tính (chọn Nam hoặc Nữ)");
+        return missing;
+    }
+
+    /// <summary>Ma ICD in 4 o: bo dau cham, toi da 4 ky tu. E11.9 -> E119.</summary>
+    public static string IcdBoxes(string? code)
+    {
+        if (string.IsNullOrWhiteSpace(code)) return "";
+        var c = code.Replace(".", "").Replace(" ", "").ToUpperInvariant();
+        return c.Length > 4 ? c[..4] : c;
+    }
+
+    /// <summary>HTML -> text giu xuong dong (&lt;br&gt;, &lt;/p&gt;, &lt;/li&gt;, &lt;/div&gt;).</summary>
+    public static string HtmlToText(string? html)
+    {
+        if (string.IsNullOrWhiteSpace(html)) return "";
+        var s = html.Replace("\r\n", "\n");
+        s = Regex.Replace(s, @"<\s*br\s*/?\s*>", "\n", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"<\s*li[^>]*>", "• ", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"</\s*(p|div|li|h[1-6]|tr|ul|ol|blockquote)\s*>", "\n", RegexOptions.IgnoreCase);
+        s = Regex.Replace(s, @"<[^>]+>", "");
+        s = WebUtility.HtmlDecode(s).Replace(' ', ' ');
+        var lines = s.Split('\n').Select(l => Regex.Replace(l, @"[ \t]+", " ").Trim());
+        s = string.Join("\n", lines);
+        s = Regex.Replace(s, @"\n{3,}", "\n\n");
+        return s.Trim();
+    }
+
+    /// <summary>So thap phan dau phay: 36.8 -> "36,8"; 62.00 -> "62".</summary>
+    public static string Num(decimal? v, int decimals = 1)
+    {
+        if (v is null) return "";
+        var r = Math.Round(v.Value, decimals);
+        return r.ToString(r == Math.Truncate(r) ? "0" : "0." + new string('#', decimals), CultureInfo.GetCultureInfo("vi-VN"));
+    }
+
+    public static decimal? Bmi(decimal? weightKg, decimal? heightCm)
+    {
+        if (weightKg is not > 0 || heightCm is not > 0) return null;
+        var m = heightCm.Value / 100m;
+        return Math.Round(weightKg.Value / (m * m), 1);
+    }
+
+    public static int AgeAt(DateOnly dob, DateOnly at)
+    {
+        var age = at.Year - dob.Year;
+        if (at < dob.AddYears(age)) age--;
+        return Math.Max(age, 0);
+    }
+
+    /// <summary>Chuc danh bac si: "BS. " + ho ten (khong lap neu ten da co BS).</summary>
+    public static string? DoctorTitle(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name)) return null;
+        var n = name.Trim();
+        return Regex.IsMatch(n, @"^(BS|ThS|TS|PGS|GS|BSCK)[\.\s]", RegexOptions.IgnoreCase) ? n : "BS. " + n;
+    }
+
+    /// <summary>SDT 10 so co khoang cach: 0901234567 -> "0901 234 567".</summary>
+    public static string Phone(string? phone)
+    {
+        if (string.IsNullOrWhiteSpace(phone)) return "";
+        var d = new string(phone.Where(char.IsDigit).ToArray());
+        return d.Length == 10 ? $"{d[..4]} {d[4..7]} {d[7..]}" : phone.Trim();
+    }
+
+    public static string Nationality(string? code) => (code ?? "").Trim().ToUpperInvariant() switch
+    {
+        "" => "",
+        "VN" or "VNM" => "Việt Nam",
+        var c => c
+    };
+}

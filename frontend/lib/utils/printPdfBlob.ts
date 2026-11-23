@@ -37,7 +37,51 @@ export async function printPdfBlob(url: string, method: "GET" | "POST" = "GET"):
     if (!resp.ok) {
       throw new Error(`Lỗi tải PDF: ${resp.status}`);
     }
-    const blob = await resp.blob();
+    await printBlob(await resp.blob());
+  } catch (err) {
+    // Fallback: mở tab mới để user in thủ công
+    window.open(url, "_blank");
+    console.warn("[printPdfBlob] Fallback to window.open:", err);
+  }
+}
+
+/** Lỗi nghiệp vụ trả về từ endpoint PDF (vd 422 thiếu trường bắt buộc). */
+export class PdfApiError extends Error {
+  constructor(
+    public status: number,
+    public code: string | undefined,
+    message: string,
+    public details?: Record<string, unknown>,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Như printPdfBlob nhưng KHÔNG fallback mở tab: lỗi API (4xx/5xx) ném PdfApiError
+ * kèm code/message/details để màn gọi hiển thị rõ (vd danh sách trường thiếu).
+ */
+export async function printPdfBlobChecked(url: string): Promise<void> {
+  const resp = await fetch(url, { credentials: "include", headers: getAuthHeader() });
+  if (!resp.ok) {
+    let code: string | undefined;
+    let message = `Lỗi tải PDF: ${resp.status}`;
+    let details: Record<string, unknown> | undefined;
+    try {
+      const body = await resp.json();
+      code = body?.error?.code;
+      message = body?.error?.message ?? message;
+      details = body?.error?.details ?? undefined;
+    } catch {
+      /* body không phải JSON */
+    }
+    throw new PdfApiError(resp.status, code, message, details);
+  }
+  await printBlob(await resp.blob());
+}
+
+async function printBlob(blob: Blob): Promise<void> {
+  {
     const objectUrl = URL.createObjectURL(blob);
 
     const iframe = document.createElement("iframe");
@@ -76,9 +120,5 @@ export async function printPdfBlob(url: string, method: "GET" | "POST" = "GET"):
       iframe.remove();
       URL.revokeObjectURL(objectUrl);
     }, 3000);
-  } catch (err) {
-    // Fallback: mở tab mới để user in thủ công
-    window.open(url, "_blank");
-    console.warn("[printPdfBlob] Fallback to window.open:", err);
   }
 }

@@ -12,6 +12,15 @@ import { vi } from "date-fns/locale";
 import { Printer, Download, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { useState } from "react";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 const ENCOUNTER_TYPE_LABELS: Record<string, string> = {
   FIRST_VISIT: "Khám mới",
@@ -31,6 +40,27 @@ interface Props {
 
 export default function EncounterPrintClient({ encounterId }: Props) {
   const { data: encounter, isLoading } = useEncounter(encounterId);
+  const [missingFields, setMissingFields] = useState<string[] | null>(null);
+  const [printing, setPrinting] = useState(false);
+
+  // In Bệnh án ngoại trú (MS 15/BV-01) từ PDF backend. Thiếu trường bắt buộc -> 422, hiện rõ từng trường.
+  const printOutpatientRecord = async () => {
+    const { printPdfBlobChecked, PdfApiError } = await import("@/lib/utils/printPdfBlob");
+    const url = `${apiClient.defaults.baseURL}/encounters/${encounterId}/emr/pdf`;
+    setPrinting(true);
+    try {
+      await printPdfBlobChecked(url);
+    } catch (err) {
+      if (err instanceof PdfApiError && err.code === "PRINT_REQUIRED_FIELDS_MISSING") {
+        const fields = (err.details?.missing_fields as string[] | undefined) ?? [];
+        setMissingFields(fields.length ? fields : [err.message]);
+      } else {
+        toast.error(err instanceof Error ? err.message : "Tải bệnh án PDF thất bại");
+      }
+    } finally {
+      setPrinting(false);
+    }
+  };
   // Letterhead chuẩn diaB (logo/tên/địa chỉ phòng khám) — GET /tenants/me/letterhead
   const { data: letterhead } = useQuery({
     queryKey: ["tenant", "letterhead"],
@@ -76,30 +106,13 @@ export default function EncounterPrintClient({ encounterId }: Props) {
             Quay lại
           </Button>
         </Link>
-        <Button
-          size="sm"
-          className="gap-2"
-          onClick={() => window.print()}
-        >
+        <Button size="sm" className="gap-2" disabled={printing} onClick={printOutpatientRecord}>
           <Printer className="h-4 w-4" />
-          In phiếu khám
+          {printing ? "Đang tạo bản in..." : "In bệnh án ngoại trú"}
         </Button>
-        <Button
-          variant="outline"
-          size="sm"
-          className="gap-2"
-          onClick={async () => {
-            const { printPdfBlob } = await import("@/lib/utils/printPdfBlob");
-            const url = `${apiClient.defaults.baseURL}/encounters/${encounterId}/emr/pdf`;
-            try {
-              await printPdfBlob(url);
-            } catch {
-              toast.error("Tải phiếu khám PDF thất bại");
-            }
-          }}
-        >
+        <Button variant="outline" size="sm" className="gap-2" onClick={() => window.print()}>
           <Download className="h-4 w-4" />
-          Tải PDF
+          In nhanh trang này
         </Button>
       </div>
 
@@ -167,23 +180,23 @@ export default function EncounterPrintClient({ encounterId }: Props) {
               Sinh hiệu
             </h2>
             <div className="grid grid-cols-3 gap-x-8 gap-y-1">
-              {vital.heart_rate != null && (
-                <InfoRow label="Mạch" value={`${vital.heart_rate} lần/phút`} />
+              {vital.heart_rate_bpm != null && (
+                <InfoRow label="Mạch" value={`${vital.heart_rate_bpm} lần/phút`} />
               )}
-              {vital.systolic_bp != null && vital.diastolic_bp != null && (
-                <InfoRow label="Huyết áp" value={`${vital.systolic_bp}/${vital.diastolic_bp} mmHg`} />
+              {vital.bp_systolic != null && vital.bp_diastolic != null && (
+                <InfoRow label="Huyết áp" value={`${vital.bp_systolic}/${vital.bp_diastolic} mmHg`} />
               )}
-              {vital.temperature != null && (
-                <InfoRow label="Nhiệt độ" value={`${vital.temperature} °C`} />
+              {vital.temperature_c != null && (
+                <InfoRow label="Nhiệt độ" value={`${vital.temperature_c} °C`} />
               )}
-              {vital.weight != null && (
-                <InfoRow label="Cân nặng" value={`${vital.weight} kg`} />
+              {vital.weight_kg != null && (
+                <InfoRow label="Cân nặng" value={`${vital.weight_kg} kg`} />
               )}
-              {vital.height != null && (
-                <InfoRow label="Chiều cao" value={`${vital.height} cm`} />
+              {vital.height_cm != null && (
+                <InfoRow label="Chiều cao" value={`${vital.height_cm} cm`} />
               )}
-              {vital.spo2 != null && (
-                <InfoRow label="SpO2" value={`${vital.spo2}%`} />
+              {vital.spo2_percent != null && (
+                <InfoRow label="SpO2" value={`${vital.spo2_percent}%`} />
               )}
             </div>
           </section>
@@ -238,6 +251,32 @@ export default function EncounterPrintClient({ encounterId }: Props) {
           body { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
         }
       `}</style>
+      <Dialog open={missingFields !== null} onOpenChange={(o) => !o && setMissingFields(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Chưa thể in bệnh án</DialogTitle>
+            <DialogDescription>
+              Hồ sơ bệnh nhân còn thiếu các trường bắt buộc dưới đây. Vui lòng bổ sung rồi in lại.
+            </DialogDescription>
+          </DialogHeader>
+          <ul className="list-disc pl-5 text-sm space-y-1">
+            {missingFields?.map((f) => (
+              <li key={f} className="font-medium text-destructive">{f}</li>
+            ))}
+          </ul>
+          {missingFields?.some((f) => f.startsWith("Giới tính")) && (
+            <p className="text-xs text-muted-foreground">
+              Bệnh án theo mẫu MS 15/BV-01 chỉ có ô Nam / Nữ: hãy chọn Nam hoặc Nữ trong hồ sơ bệnh nhân.
+            </p>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setMissingFields(null)}>Đóng</Button>
+            <Link href={`/patients/${encounter.patient_id}/edit`}>
+              <Button>Mở hồ sơ bệnh nhân</Button>
+            </Link>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -246,7 +285,7 @@ function InfoRow({ label, value }: { label: string; value?: string | null }) {
   return (
     <div className="flex gap-2 py-0.5">
       <span className="text-gray-500 min-w-[110px] flex-shrink-0">{label}:</span>
-      <span className="font-medium">{value ?? "—"}</span>
+      <span className="font-medium whitespace-pre-wrap">{value ?? "—"}</span>
     </div>
   );
 }

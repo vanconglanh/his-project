@@ -38,6 +38,11 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Font nhung cho ban in Benh an ngoai tru (Nunito, Roboto, Viga - OFL) -->
+    <EmbeddedResource Include="Assets\Fonts\*.ttf" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ProDiabHis.Application\ProDiabHis.Application.csproj" />
   </ItemGroup>
 </Project>

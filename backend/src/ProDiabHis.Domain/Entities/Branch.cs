@@ -48,6 +48,9 @@ public class Branch : IAuditTimestamps
     public bool BhytEnabled { get; set; }
     public bool DtqgEnabled { get; set; }
 
+    /// <summary>Logo chi nhanh cho ban in (migration 9257). Trong thi dung logo_url cua tenant.</summary>
+    public string? LogoUrl { get; set; }
+
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
     public Guid? CreatedBy { get; set; }
     public DateTime UpdatedAt { get; set; } = DateTime.UtcNow;

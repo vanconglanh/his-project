@@ -422,3 +422,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Vai tro Thu ngan rieng (9256) - 2026-11-21
 
 - `9256_seed_role_thu_ngan.sql`: tao role he thong `thu_ngan` (Thu ngân, id ...0009) va gan quyen thu ngan (hoa don xem/lap/chot/in/giam-mien, thu tien, QR, phieu thu, mo/dong ca, cong no, HDDT xem/xuat, thu dot CLS/goi, xem toi thieu). KHONG billing.update/void/apply_bhyt, refund, report.*, dashboard.*. Ke toan giu nguyen. Idempotent. Chay sau 9255. Tai khoan test: `db/seeds/diab_test_tenant.sql` (thungan.test@diabtest.local).
+
+## Ban in Benh an ngoai tru BV-01 dot 1 (9257) - 2026-11-23
+
+- `9257_branch_logo_url.sql`: them cot `logo_url VARCHAR(500) NULL` cho `diab_his_sys_branches` (header ban in lay logo theo chi nhanh, trong thi dung logo tenant). Idempotent. Chay truoc khi deploy backend (EF map cot nay).

@@ -66,8 +66,11 @@ public class EmrController : ControllerBase
     {
         var result = await _mediator.Send(new ExportEmrPdfCommand(encounterId), ct);
         if (!result.IsSuccess)
-            return NotFound(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
-        return File(result.Value!, "application/pdf", $"emr_{encounterId:N}.pdf");
+        {
+            var status = result.ErrorCode == OutpatientPrintRules.MissingFieldsCode ? 422 : 404;
+            return StatusCode(status, new { error = new { code = result.ErrorCode, message = result.ErrorMessage, details = result.ErrorDetails } });
+        }
+        return File(result.Value!, "application/pdf", $"benh-an-ngoai-tru_{encounterId:N}.pdf");
     }
 
     // GET /api/v1/encounters/{encounterId}/emr/versions
