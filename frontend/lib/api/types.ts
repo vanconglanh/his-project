@@ -321,6 +321,7 @@ export interface PatientResponse {
   customer_source?: CustomerSource | null;
   customer_source_detail?: string | null;
   exam_service_id?: string | null;
+  guardians?: { full_name: string; relationship?: string; phone?: string | null }[] | null;
   created_at: string;
   updated_at: string;
 }

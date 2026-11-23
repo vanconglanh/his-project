@@ -5,12 +5,13 @@ import { DynamicFormRenderer } from "@/components/emr/DynamicFormRenderer";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { usePatient } from "@/lib/hooks/use-patients";
+import { useEmergencyContacts, usePatient } from "@/lib/hooks/use-patients";
+import { useProvinces, useWardsByProvince } from "@/lib/hooks/use-catalog";
 import { useEncounter } from "@/lib/hooks/use-encounters";
 import { useCodeItems } from "@/lib/hooks/use-codes";
 import { useIcd10Search } from "@/lib/hooks/use-icd10";
 import { CUSTOMER_SOURCE_LABELS } from "@/lib/constants/code-labels";
-import { formatDob } from "@/lib/utils/format";
+import { formatDateTime, formatDob } from "@/lib/utils/format";
 import type { EmrFormSchema, EmrFormValues } from "@/lib/api/types";
 
 /**
@@ -70,6 +71,17 @@ export function Bv01Section({ encounterId, activeSchema, values, onChange, readO
   const { data: patient } = usePatient(encounter?.patient_id ?? "");
   const sources = useCodeItems("CUSTOMER_SOURCE", CUSTOMER_SOURCE_LABELS);
 
+  const { data: contacts } = useEmergencyContacts(encounter?.patient_id ?? "");
+  const { data: provinces } = useProvinces();
+  const province = provinces?.find((p) => p.code === patient?.address?.province_code);
+  const { data: wards } = useWardsByProvince(province?.code);
+  // Cùng quy tắc bản in: giữ nguyên ô nhập, chỉ nối đơn vị hành chính chưa có
+  const address = [wards?.find((w) => w.code === patient?.address?.ward_code)?.name_with_type, province?.name_with_type].reduce<string>(
+    (line, u) => (!u || line.toLowerCase().includes(u.toLowerCase()) ? line : line ? `${line}, ${u}` : u),
+    patient?.address?.street ?? "",
+  );
+  const relative = contacts?.[0] ?? patient?.guardians?.[0];
+
   const inTemplate = new Set((activeSchema ?? []).map((f) => f.key));
   const schema = BV01_FIELDS.filter((f) => !inTemplate.has(f.key));
   // Tự điền từ lượt khám, bác sĩ sửa được; chỉ lưu khi bác sĩ sửa (bản in dùng cùng quy tắc)
@@ -87,7 +99,13 @@ export function Bv01Section({ encounterId, activeSchema, values, onChange, readO
     ["Email", patient?.email],
     ["Dân tộc", patient?.ethnicity],
     ["Nghề nghiệp", patient?.occupation],
-    ["Địa chỉ", patient?.address?.street],
+    ["Địa chỉ", address],
+    ["Người nhà báo tin", relative?.full_name],
+    ["SĐT người nhà", relative?.phone],
+    ["Đến khám lúc", encounter ? formatDateTime(encounter.started_at ?? encounter.created_at) : ""],
+    ["Lý do đến khám", encounter?.chief_complaint || encounter?.reason_for_visit],
+    ["Bác sĩ", encounter?.doctor_name],
+    ["Quốc tịch", patient?.nationality === "VN" ? "Việt Nam" : patient?.nationality],
     ["Nguồn khách (quyết định ô Nơi giới thiệu)", patient?.customer_source ? (sources[patient.customer_source] ?? patient.customer_source) : "Chưa chọn, in là Tự đến"],
   ];
 

@@ -159,6 +159,16 @@ public static class OutpatientPrintRules
         catch (System.Text.Json.JsonException) { return false; }
     }
 
+    /// <summary>Dia chi mot dong: giu nguyen o nhap, chi noi them don vi hanh chinh chua co trong o nhap (tranh lap tinh/thanh).</summary>
+    public static string? AddressLine(string? street, IEnumerable<string> units)
+    {
+        var line = street?.Trim() ?? "";
+        foreach (var u in units.Where(u => !string.IsNullOrWhiteSpace(u)))
+            if (line.IndexOf(u, StringComparison.OrdinalIgnoreCase) < 0)
+                line = line.Length == 0 ? u : $"{line}, {u}";
+        return line.Length == 0 ? null : line;
+    }
+
     public static string? Relationship(string? code) => string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant() switch
     {
         "CHA" or "FATHER" => "cha", "ME" or "MOTHER" => "mẹ", "SPOUSE" or "VO_CHONG" => "vợ/chồng",

@@ -79,6 +79,16 @@ public class OutpatientRecordPrintTests
     }
 
     [Fact]
+    public void AddressLine_khong_lap_don_vi_hanh_chinh()
+    {
+        OutpatientPrintRules.AddressLine("114 Đ 51 Phường Bình Trưng, Thành phố Hồ Chí Minh", new[] { "Thành phố Hồ Chí Minh" })
+            .Should().Be("114 Đ 51 Phường Bình Trưng, Thành phố Hồ Chí Minh");
+        OutpatientPrintRules.AddressLine("25 Nguyễn Huệ", new[] { "Phường Bến Nghé", "Thành phố Hồ Chí Minh" })
+            .Should().Be("25 Nguyễn Huệ, Phường Bến Nghé, Thành phố Hồ Chí Minh");
+        OutpatientPrintRules.AddressLine(null, Array.Empty<string>()).Should().BeNull();
+    }
+
+    [Fact]
     public void Chi_biet_nam_sinh()
     {
         ProDiabHis.Application.Patients.PatientMappingHelper.NormalizeDob(new DateOnly(1960, 7, 9), true).Should().Be(new DateOnly(1960, 1, 1));

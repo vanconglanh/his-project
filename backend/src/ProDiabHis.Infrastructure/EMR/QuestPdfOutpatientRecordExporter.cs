@@ -304,7 +304,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
     private static void IcdBoxes(IContainer c, string? code)
     {
         var s = OutpatientPrintRules.IcdBoxes(code);
-        c.Row(r =>
+        c.Height(12).Row(r =>
         {
             r.AutoItem().AlignMiddle().PaddingRight(4).Text("Mã").Bold().FontSize(8).FontColor(Cari);
             for (var i = 0; i < 4; i++)

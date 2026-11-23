@@ -421,8 +421,7 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             FirstNonEmpty(branch.LogoUrl, tenant.LogoUrl));
 
         // Dia chi: so nha/duong + ten phuong/quan/tinh (in nhu nguoi benh nhap, khong chuan hoa)
-        var addrParts = new List<string>();
-        if (!string.IsNullOrWhiteSpace(patient.Street)) addrParts.Add(patient.Street.Trim());
+        var units = new List<string>();
         try
         {
             foreach (var (table, code) in new[] {
@@ -433,7 +432,9 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
                 if (string.IsNullOrWhiteSpace(code)) continue;
                 var n = await conn.QueryFirstOrDefaultAsync<string?>(
                     $"SELECT name_with_type FROM {table} WHERE code = @code", new { code });
-                if (!string.IsNullOrWhiteSpace(n)) addrParts.Add(n!);
+                // Ho so cu luu TEN thay vi ma -> in nguyen gia tri; ma so khong co trong danh muc thi bo qua
+                if (!string.IsNullOrWhiteSpace(n)) units.Add(n!);
+                else if (code.Any(char.IsLetter)) units.Add(code.Trim());
             }
         }
         catch (Exception) { /* danh muc chua co tren moi truong cu -> chi in phan so nha */ }
@@ -518,7 +519,7 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             Occupation: patient.Occupation,
             Phone: OutpatientPrintRules.Phone(patient.Phone),
             Email: patient.Email,
-            Address: addrParts.Count == 0 ? null : string.Join(", ", addrParts),
+            Address: OutpatientPrintRules.AddressLine(patient.Street, units),
             RelativeName: relName is null ? null : relRole is null ? relName : $"{relName} ({relRole})",
             RelativePhone: relName is null ? null : OutpatientPrintRules.Phone(relative?.Phone ?? guardian?.Phone),
             ArrivedAtLocal: arrivedLocal,
