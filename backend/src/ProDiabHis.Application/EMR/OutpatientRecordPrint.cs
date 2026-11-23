@@ -146,13 +146,17 @@ public static class OutpatientPrintRules
         return Math.Max(age, 0);
     }
 
-    /// <summary>Chuc danh bac si: "BS. " + ho ten (khong lap neu ten da co BS).</summary>
-    public static string? DoctorTitle(string? name)
+    /// <summary>Cam chot: chuc danh da nam trong ten user, in nguyen van, khong ghep "BS.".</summary>
+    public static string? DoctorTitle(string? name) => string.IsNullOrWhiteSpace(name) ? null : name.Trim();
+
+    private static readonly HashSet<string> SkeletonHeadings = new(StringComparer.OrdinalIgnoreCase)
     {
-        if (string.IsNullOrWhiteSpace(name)) return null;
-        var n = name.Trim();
-        return Regex.IsMatch(n, @"^(BS|ThS|TS|PGS|GS|BSCK)[\.\s]", RegexOptions.IgnoreCase) ? n : "BS. " + n;
-    }
+        "Lý do khám", "Bệnh sử", "Tiền sử", "Khám lâm sàng", "Cận lâm sàng", "Chẩn đoán", "Hướng xử trí"
+    };
+
+    /// <summary>content_html chi gom tieu de mau rong (chua nhap noi dung) -> coi nhu trong. Co noi dung that -> giu nguyen.</summary>
+    public static string DropEmptySkeleton(string text) =>
+        text.Split('\n').Select(l => l.Trim().TrimEnd(':')).All(l => l.Length == 0 || SkeletonHeadings.Contains(l)) ? "" : text;
 
     /// <summary>SDT 10 so co khoang cach: 0901234567 -> "0901 234 567".</summary>
     public static string Phone(string? phone)

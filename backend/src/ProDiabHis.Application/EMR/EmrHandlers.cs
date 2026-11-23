@@ -455,7 +455,7 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         }
         var clsSummary = cls.Count == 0 ? null : string.Join(" · ", cls);
 
-        var contentText = OutpatientPrintRules.HtmlToText(emr?.ContentHtml);
+        var contentText = OutpatientPrintRules.DropEmptySkeleton(OutpatientPrintRules.HtmlToText(emr?.ContentHtml));
         var treatment = string.Join("\n", new[] { V("huong_xu_tri", "muc_tieu_dieu_tri"), contentText }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 

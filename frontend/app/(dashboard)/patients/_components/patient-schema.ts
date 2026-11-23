@@ -15,6 +15,18 @@ export type PatientType = string;
 export type MaritalStatus = string;
 export type VisitType = string;
 
+export const BLOOD_TYPES = ["A_POS", "A_NEG", "B_POS", "B_NEG", "AB_POS", "AB_NEG", "O_POS", "O_NEG", "UNKNOWN"] as const;
+
+/**
+ * API trả null / mã cũ dạng "A+" cho nhóm máu -> z.enum().optional() không nhận, form bị chặn lưu
+ * mà không hiện lỗi. Chuẩn hoá trước khi đổ vào form.
+ */
+export function normalizeBloodType(v?: string | null): (typeof BLOOD_TYPES)[number] | undefined {
+  if (!v) return undefined;
+  const code = v.trim().toUpperCase().replace(/\+$/, "_POS").replace(/-$/, "_NEG");
+  return BLOOD_TYPES.find((b) => b === code);
+}
+
 const patientBaseSchema = z.object({
   full_name: z.string().min(2, "Họ tên tối thiểu 2 ký tự").max(200),
   gender: z.enum(["MALE", "FEMALE", "OTHER"]).optional(),
@@ -50,7 +62,7 @@ const patientBaseSchema = z.object({
   occupation: z.string().optional(),
   ethnicity: z.string().optional(),
   blood_type: z
-    .enum(["A_POS", "A_NEG", "B_POS", "B_NEG", "AB_POS", "AB_NEG", "O_POS", "O_NEG", "UNKNOWN"])
+    .enum(BLOOD_TYPES)
     .optional(),
   province_code: z.string().max(100, "Tối đa 100 ký tự").optional(),
   district_code: z.string().max(100, "Tối đa 100 ký tự").optional(),

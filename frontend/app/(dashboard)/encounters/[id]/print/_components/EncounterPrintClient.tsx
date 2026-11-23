@@ -9,7 +9,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { format } from "date-fns";
 import { vi } from "date-fns/locale";
-import { Printer, Download, ArrowLeft } from "lucide-react";
+import { Printer, ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useState } from "react";
@@ -110,10 +110,7 @@ export default function EncounterPrintClient({ encounterId }: Props) {
           <Printer className="h-4 w-4" />
           {printing ? "Đang tạo bản in..." : "In bệnh án ngoại trú"}
         </Button>
-        <Button variant="outline" size="sm" className="gap-2" onClick={() => window.print()}>
-          <Download className="h-4 w-4" />
-          In nhanh trang này
-        </Button>
+
       </div>
 
       {/* A4 print content */}

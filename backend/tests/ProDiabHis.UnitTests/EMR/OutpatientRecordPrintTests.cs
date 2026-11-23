@@ -46,9 +46,16 @@ public class OutpatientRecordPrintTests
         OutpatientPrintRules.Num(62.00m).Should().Be("62");
         OutpatientPrintRules.Bmi(62m, 165m).Should().Be(22.8m);
         OutpatientPrintRules.Phone("0901234567").Should().Be("0901 234 567");
-        OutpatientPrintRules.DoctorTitle("Trần Minh Khang").Should().Be("BS. Trần Minh Khang");
+        OutpatientPrintRules.DoctorTitle(" Trần Minh Khang ").Should().Be("Trần Minh Khang");
         OutpatientPrintRules.DoctorTitle("BS. Khang").Should().Be("BS. Khang");
         OutpatientPrintRules.AgeAt(new DateOnly(1978, 9, 20), new DateOnly(2026, 11, 20)).Should().Be(48);
+    }
+
+    [Fact]
+    public void DropEmptySkeleton_chi_bo_khi_toan_tieu_de()
+    {
+        OutpatientPrintRules.DropEmptySkeleton("Lý do khám\n\nTiền sử:\nChẩn đoán").Should().BeEmpty();
+        OutpatientPrintRules.DropEmptySkeleton("Chẩn đoán\nUống thuốc đều").Should().Be("Chẩn đoán\nUống thuốc đều");
     }
 
     public static OutpatientRecordPdfContext Sample(int repeatLong = 0)
@@ -91,12 +98,31 @@ public class OutpatientRecordPrintTests
         Pages(shortPdf).Should().Be(2);
         Pages(longPdf).Should().BeGreaterThan(2);
 
+        // Hon 3 trang -> tu them trang 4, 5...; Tong ket o cuoi; chan trang dung x/y; khong mat dong nao
+        var veryLong = await exporter.ExportAsync(Sample(repeatLong: 45));
+        using (var d = UglyToad.PdfPig.PdfDocument.Open(veryLong))
+        {
+            var pages = d.GetPages().Select(p => string.Concat(p.Letters.Select(l => l.Value)).Replace(" ", "")).ToList();
+            pages.Count.Should().BeGreaterThanOrEqualTo(5);
+            for (var i = 0; i < pages.Count; i++)
+                pages[i].Should().Contain($"Trang{i + 1}/{pages.Count}");
+            var first = pages.FindIndex(p => p.Contains("TỔNGKẾTBỆNHÁN"));
+            first.Should().BeGreaterThanOrEqualTo(3);
+            pages.Skip(first).Should().OnlyContain(p => p.Contains("TỔNGKẾTBỆNHÁN"));
+            pages[first - 1].Should().Contain("Bácsĩkhámbệnh").And.NotContain("Xemtiếp");
+            pages.Take(first - 1).Should().OnlyContain(p => p.Contains("Xemtiếptrangsau"));
+            var body = string.Concat(pages.Take(first));
+            System.Text.RegularExpressions.Regex.Matches(body, "Hẹntáikhámsau4tuần").Count.Should().Be(45);
+            System.Text.RegularExpressions.Regex.Matches(body, "pháthiệncáchđây").Count.Should().Be(45);
+        }
+
         var outDir = Environment.GetEnvironmentVariable("BV01_PDF_OUT");
         if (!string.IsNullOrWhiteSpace(outDir))
         {
             Directory.CreateDirectory(outDir);
             await File.WriteAllBytesAsync(Path.Combine(outDir, "bv01-2-trang.pdf"), shortPdf);
             await File.WriteAllBytesAsync(Path.Combine(outDir, "bv01-nhieu-trang.pdf"), longPdf);
+            await File.WriteAllBytesAsync(Path.Combine(outDir, "bv01-rat-dai.pdf"), veryLong);
         }
     }
 }

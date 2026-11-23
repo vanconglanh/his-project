@@ -74,20 +74,19 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         var logo = await LoadLogoAsync(ctx.Header.LogoUrl, ct);
 
         // Luot 1: ban 2 trang. Neu than trang tran (>1 trang than) -> ban nhieu trang.
-        var pdf = Build(ctx, logo, multiPage: false).GeneratePdf();
-        if (CountPages(pdf) > 2)
-            pdf = Build(ctx, logo, multiPage: true).GeneratePdf();
-        return pdf;
+        var pdf = Build(ctx, logo, multiPage: false, 0).GeneratePdf();
+        if (BodyPages(ctx, logo, false) <= 1) return pdf;
+        // Than khong gioi han 3 trang: tran tiep thi tu them trang 4, 5...
+        var bodyPages = BodyPages(ctx, logo, true);
+        return Build(ctx, logo, multiPage: true, bodyPages).GeneratePdf();
     }
 
-    private static int CountPages(byte[] pdf)
+    /// <summary>So trang than (I–IV + chu ky), khong tinh trang Tong ket.</summary>
+    private static int BodyPages(OutpatientRecordPdfContext ctx, byte[]? logo, bool multiPage)
     {
-        try
-        {
-            using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
-            return doc.NumberOfPages;
-        }
-        catch { return 2; }
+        var pdf = Document.Create(d => BodySection(d, ctx, logo, multiPage, 0)).GeneratePdf();
+        using var doc = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        return doc.NumberOfPages;
     }
 
     // ───────────────────────── Logo ─────────────────────────
@@ -109,7 +108,9 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                 var bytes = await client.GetByteArrayAsync(url, ct);
                 return bytes.Length > 0 ? bytes : ReportPdfCommon.DefaultLogo;
             }
-            var local = Path.Combine(AppContext.BaseDirectory, "wwwroot", url.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+            var root = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "wwwroot")) + Path.DirectorySeparatorChar;
+            var local = Path.GetFullPath(Path.Combine(root, url.TrimStart('/')));
+            if (!local.StartsWith(root, StringComparison.Ordinal)) return ReportPdfCommon.DefaultLogo;
             return File.Exists(local) ? await File.ReadAllBytesAsync(local, ct) : ReportPdfCommon.DefaultLogo;
         }
         catch (Exception ex)
@@ -126,45 +127,52 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
     }
 
     // ───────────────────────── Document ─────────────────────────
-    private static IDocument Build(OutpatientRecordPdfContext ctx, byte[]? logo, bool multiPage)
+    private static IDocument Build(OutpatientRecordPdfContext ctx, byte[]? logo, bool multiPage, int bodyPages)
     {
         return Document.Create(doc =>
         {
+            BodySection(doc, ctx, logo, multiPage, bodyPages);
             doc.Page(page =>
             {
-                ConfigurePage(page, ctx, logo, "BỆNH ÁN NGOẠI TRÚ");
+                ConfigurePage(page, ctx, logo, "TỔNG KẾT BỆNH ÁN", 0);
+                page.Content().PaddingHorizontal(SideMargin).PaddingTop(10).Column(col => col.Item().Element(c => SummaryPage(c, ctx)));
+            });
+        });
+    }
+
+    private static void BodySection(IDocumentContainer doc, OutpatientRecordPdfContext ctx, byte[]? logo, bool multiPage, int bodyPages)
+    {
+            doc.Page(page =>
+            {
+                ConfigurePage(page, ctx, logo, "BỆNH ÁN NGOẠI TRÚ", multiPage ? Math.Max(bodyPages, 1) : 0);
                 page.Content().PaddingHorizontal(SideMargin).PaddingTop(8).Column(col =>
                 {
                     col.Item().Element(c => SectionAdmin(c, ctx));
                     col.Item().PaddingTop(6).Element(c => SectionHeader(c, "II. Lý do đến khám"));
                     col.Item().PaddingTop(3).Element(c => Para(c, ctx.ReasonForVisit));
                     col.Item().PaddingTop(6).Element(c => SectionHistory(c, ctx));
-                    if (multiPage)
-                    {
-                        col.Item().PaddingTop(4).AlignRight().Text("Xem tiếp trang sau →")
-                            .FontFamily(FRoboto).Italic().FontSize(8).FontColor(Muted);
-                        col.Item().PageBreak();
-                    }
+                    if (multiPage) col.Item().PageBreak();
                     col.Item().PaddingTop(6).Element(c => SectionExam(c, ctx));
                 });
             });
-
-            doc.Page(page =>
-            {
-                ConfigurePage(page, ctx, logo, "TỔNG KẾT BỆNH ÁN");
-                page.Content().PaddingHorizontal(SideMargin).PaddingTop(10).Element(c => SummaryPage(c, ctx));
-            });
-        });
     }
 
-    private static void ConfigurePage(PageDescriptor page, OutpatientRecordPdfContext ctx, byte[]? logo, string title)
+    private static void ConfigurePage(PageDescriptor page, OutpatientRecordPdfContext ctx, byte[]? logo, string title, int continueUntil)
     {
         page.Size(PageSizes.A4);
         page.Margin(0);
         page.PageColor(Colors.White);
         page.DefaultTextStyle(x => x.FontFamily(FRoboto).FontSize(BodyFont).FontColor(Ink));
         page.Header().Element(c => Header(c, ctx.Header, logo, title));
-        page.Footer().Element(c => Footer(c, ctx.PatientCode));
+        page.Footer().Column(f =>
+        {
+            // Moi trang than, tru trang than cuoi, ghi "Xem tiep trang sau"
+            if (continueUntil > 0)
+                f.Item().Height(14).PaddingHorizontal(SideMargin).AlignRight()
+                    .ShowIf(x => x.PageNumber < continueUntil)
+                    .Text("Xem tiếp trang sau →").Italic().FontSize(8).FontColor(Muted);
+            f.Item().Element(c => Footer(c, ctx.PatientCode));
+        });
     }
 
     private static void Header(IContainer c, OutpatientPrintHeader h, byte[]? logo, string title)
@@ -215,8 +223,24 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
     // ───────────────────────── Primitives ─────────────────────────
     private static void SectionHeader(IContainer c, string text)
     {
-        c.Background(Mint).BorderLeft(2.25f).BorderColor(Amber).PaddingVertical(3).PaddingHorizontal(6)
-            .Text(text.ToUpper(new CultureInfo("vi-VN"))).FontFamily(FNunito).ExtraBold().FontSize(8.5f).FontColor(Cari);
+        c.Background(Mint).Row(r =>
+        {
+            r.ConstantItem(2.25f).Background(Amber);
+            r.RelativeItem().PaddingVertical(3).PaddingHorizontal(6).Text(text.ToUpper(new CultureInfo("vi-VN"))).FontFamily(FNunito).ExtraBold().FontSize(8.5f).FontColor(Cari);
+        });
+    }
+
+    /// <summary>Khung vien bo goc (QuestPDF 2024.12 chua co CornerRadius) — ve bang SVG. radius: px Figma.</summary>
+    private static void RoundedBox(IContainer c, float radiusPx, Action<IContainer> content)
+    {
+        var rad = radiusPx * 0.75f;
+        c.Layers(l =>
+        {
+            l.Layer().Svg(size => string.Format(Inv,
+                "<svg xmlns='http://www.w3.org/2000/svg' width='{0:0.##}' height='{1:0.##}' viewBox='0 0 {0:0.##} {1:0.##}'><rect x='0.5' y='0.5' width='{2:0.##}' height='{3:0.##}' rx='{4:0.##}' ry='{4:0.##}' fill='none' stroke='{5}' stroke-width='0.9'/></svg>",
+                size.Width, size.Height, size.Width - 1, size.Height - 1, rad, Cari));
+            content(l.PrimaryLayer());
+        });
     }
 
     /// <summary>Dong ke cham nhat bam theo tung dong chu (nen SVG, cao = so dong that).</summary>
@@ -225,7 +249,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         var sb = new StringBuilder();
         sb.Append(string.Format(Inv, "<svg xmlns='http://www.w3.org/2000/svg' width='{0:0.##}' height='{1:0.##}' viewBox='0 0 {0:0.##} {1:0.##}'>", size.Width, size.Height));
         for (var y = LineH - 1.5f; y <= size.Height + 0.1f; y += LineH)
-            sb.Append(string.Format(Inv, "<line x1='0' y1='{0:0.##}' x2='{1:0.##}' y2='{0:0.##}' stroke='{2}' stroke-width='0.6' stroke-dasharray='0.8 1.6'/>", y, size.Width, Line));
+            sb.Append(string.Format(Inv, "<line x1='0' y1='{0:0.##}' x2='{1:0.##}' y2='{0:0.##}' stroke='{2}' stroke-width='0.6' stroke-dasharray='1.5,1.5'/>", y, size.Width, Line));
         sb.Append("</svg>");
         return sb.ToString();
     }
@@ -291,7 +315,8 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         c.Column(col =>
         {
             col.Item().Element(x => SectionHeader(x, "I. Hành chính"));
-            col.Item().PaddingTop(5).Border(0.75f).BorderColor(Cari).Padding(9).Column(box =>
+            // Figma: corner radius khung hanh chinh = 12 px
+            col.Item().PaddingTop(5).Element(o => RoundedBox(o, 12, x => x.Padding(9).Column(box =>
             {
                 box.Item().Row(r =>
                 {
@@ -328,7 +353,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                     r.ConstantItem(250).Element(x => KeyValue(x, "Email", ctx.Email));
                 });
                 box.Item().PaddingTop(4).Element(x => KeyValue(x, "Địa chỉ", ctx.Address));
-            });
+            })));
 
             col.Item().PaddingTop(5).PaddingHorizontal(9).Column(outer =>
             {
@@ -424,7 +449,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
             ("Chiều cao", OutpatientPrintRules.Num(v?.HeightCm), "cm", true),
             ("BMI", OutpatientPrintRules.Num(bmi), "kg/m²", true),
         };
-        c.Border(0.75f).BorderColor(Cari).PaddingVertical(5).PaddingHorizontal(7).Column(col =>
+        RoundedBox(c, 8, b => b.PaddingVertical(5).PaddingHorizontal(7).Column(col =>
         {
             foreach (var (label, value, unit, vigaUnit) in rows)
             {
@@ -439,7 +464,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                     });
                 });
             }
-        });
+        }));
     }
 
     private static void SignatureBlock(IContainer c, OutpatientRecordPdfContext ctx)
@@ -477,7 +502,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         var course = string.Join("\n", new[] { ctx.MedicalHistory, ctx.GeneralExam is null ? null : "Khám: " + ctx.GeneralExam }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
-        c.Border(0.75f).BorderColor(Cari).Column(col =>
+        RoundedBox(c, 8, b => b.Column(col =>
         {
             col.Item().Padding(10).Column(body =>
             {
@@ -528,7 +553,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                 });
                 r.RelativeItem().Padding(8).Element(x => DoctorSign(x, ctx, "Bác sĩ điều trị"));
             });
-        });
+        }));
     }
 
     private static void RecordsTable(IContainer c)

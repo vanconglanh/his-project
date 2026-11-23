@@ -2,13 +2,13 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { useForm, type SubmitHandler } from "react-hook-form";
+import { useForm, type FieldErrors, type SubmitHandler } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ArrowLeft, Save, X, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { patientSchema, createPatientSchema, type PatientFormValues } from "./patient-schema";
+import { patientSchema, createPatientSchema, normalizeBloodType, CUSTOMER_SOURCES, type PatientFormValues } from "./patient-schema";
 import { PatientGeneralTab } from "./PatientGeneralTab";
 import { PatientBhytTab } from "./PatientBhytTab";
 import { PatientEmergencyTab } from "./PatientEmergencyTab";
@@ -35,6 +35,13 @@ const EDITOR_TABS = [
   { id: "bhyt", label: "Bảo hiểm y tế", fields: [] as (keyof PatientFormValues)[] },
   { id: "allergies", label: "Dị ứng", fields: [] as (keyof PatientFormValues)[] },
 ];
+
+const FIELD_LABELS: Record<string, string> = {
+  full_name: "Họ và tên", gender: "Giới tính", date_of_birth: "Ngày sinh", phone: "Số điện thoại",
+  email: "Email", id_number: "CMND/CCCD", blood_type: "Nhóm máu", customer_source: "Nguồn khách",
+  customer_source_detail: "Chi tiết nguồn khách", guardian_full_name: "Họ tên người liên hệ",
+  guardian_phone: "SĐT người liên hệ", guardian_id_number: "CMND/CCCD người liên hệ",
+};
 
 export interface PatientEditorLayoutProps {
   mode: "create" | "edit";
@@ -90,12 +97,12 @@ function buildDefaultValues(src?: Partial<PatientResponse>): Partial<PatientForm
   if (!src) return {};
   return {
     full_name: src.full_name ?? "",
-    gender: src.gender,
+    gender: src.gender ?? undefined,
     date_of_birth: src.date_of_birth ?? "",
     phone: src.phone ?? "",
     email: src.email ?? "",
     id_number: src.id_number ?? "",
-    blood_type: src.blood_type,
+    blood_type: normalizeBloodType(src.blood_type),
     occupation: src.occupation ?? "",
     ethnicity: src.ethnicity ?? "",
     province_code: src.address?.province_code ?? "",
@@ -108,7 +115,7 @@ function buildDefaultValues(src?: Partial<PatientResponse>): Partial<PatientForm
     patient_type: src.patient_type ?? "SERVICE",
     marital_status: src.marital_status ?? undefined,
     visit_type: src.visit_type ?? "FIRST_VISIT",
-    customer_source: src.customer_source ?? undefined,
+    customer_source: CUSTOMER_SOURCES.find((c) => c === src.customer_source),
     exam_service_id: src.exam_service_id ?? undefined,
     customer_source_detail: src.customer_source_detail ?? "",
   };
@@ -178,7 +185,7 @@ export function PatientEditorLayout({
     const handler = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key === "s") {
         e.preventDefault();
-        handleSubmit(handleFormSubmit)();
+        handleSubmit(handleFormSubmit, onInvalid)();
       }
       if (e.key === "Escape") {
         handleCancel();
@@ -273,7 +280,10 @@ export function PatientEditorLayout({
   };
 
   // Khi submit thất bại validation → nhảy tab có lỗi đầu tiên
-  const onInvalid = () => {
+  const onInvalid = (errs: FieldErrors<PatientFormValues>) => {
+    // Luôn báo rõ lỗi: có ô không hiện thông báo dưới ô -> trước đây bấm Lưu không thấy gì xảy ra
+    const msgs = Object.entries(errs).map(([f, e]) => (FIELD_LABELS[f] ? `${FIELD_LABELS[f]}: ` : "") + (e?.message ?? "không hợp lệ"));
+    toast.error("Chưa lưu được hồ sơ", { description: msgs.join("; ") });
     for (const tab of EDITOR_TABS) {
       const hasError = tab.fields.some((f) => !!errors[f]);
       if (hasError) {
