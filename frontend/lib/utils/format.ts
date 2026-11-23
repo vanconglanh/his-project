@@ -12,6 +12,12 @@ export function formatCurrency(amount: number): string {
   }).format(amount);
 }
 
+/** Ngày sinh: chỉ biết năm -> "yyyy", ngược lại dd/MM/yyyy */
+export function formatDob(dob?: string | null, yearOnly?: boolean | null): string {
+  if (!dob) return "";
+  return yearOnly ? dob.slice(0, 4) : formatDate(dob);
+}
+
 /**
  * Format date as dd/MM/yyyy
  * @example formatDate(new Date()) → "23/05/2026"

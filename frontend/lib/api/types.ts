@@ -296,6 +296,8 @@ export interface PatientResponse {
   full_name: string;
   gender?: Gender;
   date_of_birth?: string;
+  /** Chỉ biết năm sinh: date_of_birth = yyyy-01-01 */
+  dob_year_only?: boolean;
   age?: number;
   id_number?: string;
   phone?: string;
@@ -323,7 +325,8 @@ export interface PatientResponse {
   updated_at: string;
 }
 
-export type CustomerSource = "WALK_IN" | "REFERRAL" | "B2B" | "MKT";
+/** Mã thuộc danh mục CUSTOMER_SOURCE (phòng khám tự thêm được) */
+export type CustomerSource = string;
 
 export interface GuardianRequest {
   full_name: string;
@@ -336,6 +339,7 @@ export interface CreatePatientRequest {
   full_name: string;
   gender?: Gender;
   date_of_birth?: string;
+  dob_year_only?: boolean;
   id_number?: string;
   phone?: string;
   email?: string;

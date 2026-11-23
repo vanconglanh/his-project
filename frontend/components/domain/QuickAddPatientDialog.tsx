@@ -47,7 +47,7 @@ const quickAddSchema = z
       .string()
       .min(9, "Số điện thoại không hợp lệ")
       .regex(/^[0-9+][0-9 ]*$/, "Số điện thoại không hợp lệ"),
-    gender: z.enum(["MALE", "FEMALE", "OTHER"], { message: "Chọn giới tính" }),
+    gender: z.enum(["MALE", "FEMALE"], { message: "Chọn giới tính" }),
     visit_date: z.string().min(1),
     room_id: z.string().optional(),
     reason_for_visit: z.string().optional(),
@@ -339,7 +339,7 @@ export function QuickAddPatientDialog({ open, onOpenChange, onCheckedIn }: Quick
               Giới tính <span className="text-destructive">*</span>
             </Label>
             <Select
-              items={{ MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác" }}
+              items={{ MALE: "Nam", FEMALE: "Nữ" }}
               value={watch("gender")}
               onValueChange={(v) => v && setValue("gender", v as QuickAddFormValues["gender"])}
             >
@@ -349,7 +349,6 @@ export function QuickAddPatientDialog({ open, onOpenChange, onCheckedIn }: Quick
               <SelectContent>
                 <SelectItem value="MALE">Nam</SelectItem>
                 <SelectItem value="FEMALE">Nữ</SelectItem>
-                <SelectItem value="OTHER">Khác</SelectItem>
               </SelectContent>
             </Select>
             {errors.gender && <p className="text-xs text-destructive">{errors.gender.message}</p>}

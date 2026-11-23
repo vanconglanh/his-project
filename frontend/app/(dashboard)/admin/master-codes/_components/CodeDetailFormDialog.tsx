@@ -23,14 +23,26 @@ const schema = z.object({
   name: z.string().min(1, "Bắt buộc nhập tên").max(255),
   name_en: z.string().optional(),
   sort_order: z.coerce.number().int().optional(),
+  referral_group: z.enum(["Y_TE", "TU_DEN"]).optional(),
 });
 
 type FormValues = z.infer<typeof schema>;
+
+/** extra trả về dạng chuỗi JSON hoặc object */
+export function referralGroupOf(extra: unknown): "Y_TE" | "TU_DEN" {
+  try {
+    const o = typeof extra === "string" ? JSON.parse(extra) : extra;
+    return (o as { referral_group?: string } | null)?.referral_group === "Y_TE" ? "Y_TE" : "TU_DEN";
+  } catch {
+    return "TU_DEN";
+  }
+}
 
 interface CodeDetailFormDialogProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   groupLabel: string;
+  groupId?: string | null;
   editTarget: AdminCodeDetail | null;
   isSaving?: boolean;
   onCreate: (values: FormValues) => void;
@@ -41,6 +53,7 @@ export function CodeDetailFormDialog({
   open,
   onOpenChange,
   groupLabel,
+  groupId,
   editTarget,
   isSaving,
   onCreate,
@@ -67,15 +80,16 @@ export function CodeDetailFormDialog({
         name: editTarget.name,
         name_en: editTarget.name_en ?? "",
         sort_order: editTarget.sort_order ?? 0,
+        referral_group: referralGroupOf(editTarget.extra),
       });
     } else {
-      reset({ code: "", name: "", name_en: "", sort_order: 0 });
+      reset({ code: "", name: "", name_en: "", sort_order: 0, referral_group: "TU_DEN" });
     }
   }, [open, editTarget, reset]);
 
   function handleFormSubmit(values: FormValues) {
     if (isEdit) {
-      onUpdate({ name: values.name, name_en: values.name_en, sort_order: values.sort_order });
+      onUpdate({ name: values.name, name_en: values.name_en, sort_order: values.sort_order, referral_group: values.referral_group });
     } else {
       onCreate(values);
     }
@@ -125,6 +139,21 @@ export function CodeDetailFormDialog({
             <Label htmlFor="sort_order">Thứ tự hiển thị</Label>
             <Input id="sort_order" type="number" {...register("sort_order")} />
           </div>
+
+          {groupId === "CUSTOMER_SOURCE" && (
+            <div className="space-y-1.5">
+              <Label htmlFor="referral_group">Nơi giới thiệu trên bệnh án</Label>
+              <select
+                id="referral_group"
+                {...register("referral_group")}
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="TU_DEN">Tự đến</option>
+                <option value="Y_TE">Y tế (giới thiệu, chuyển bệnh…)</option>
+              </select>
+              <p className="text-xs text-muted-foreground">Mã nguồn: chữ hoa, số, gạch dưới, tối đa 20 ký tự.</p>
+            </div>
+          )}
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>

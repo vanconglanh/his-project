@@ -29,7 +29,9 @@ export function normalizeBloodType(v?: string | null): (typeof BLOOD_TYPES)[numb
 
 const patientBaseSchema = z.object({
   full_name: z.string().min(2, "Họ tên tối thiểu 2 ký tự").max(200),
-  gender: z.enum(["MALE", "FEMALE", "OTHER"]).optional(),
+  // Cam chốt: chỉ Nam/Nữ. Hồ sơ cũ lưu OTHER được chặn lưu tới khi chọn lại (PatientEditorLayout)
+  gender: z.enum(["MALE", "FEMALE"]).optional(),
+  dob_year_only: z.boolean().optional(),
   date_of_birth: z
     .string()
     .optional()
@@ -81,7 +83,7 @@ const patientBaseSchema = z.object({
   marital_status: z.string().optional(),
   visit_type: z.string().min(1, "Vui lòng chọn hình thức đến khám").optional().default("FIRST_VISIT"),
   // BM-91: nguồn khách
-  customer_source: z.enum(CUSTOMER_SOURCES).optional(),
+  customer_source: z.string().max(20).optional(),
   customer_source_detail: z.string().max(255).optional().nullable(),
   // BM-94: dịch vụ khám (category EXAM), không bắt buộc
   exam_service_id: z.string().optional().nullable(),
@@ -101,6 +103,9 @@ const patientBaseSchema = z.object({
 const filled = (v?: string) => !!v && v.trim() !== "";
 
 export const patientSchema = patientBaseSchema.superRefine((v, ctx) => {
+  if (v.dob_year_only && !filled(v.date_of_birth)) {
+    ctx.addIssue({ code: "custom", path: ["date_of_birth"], message: "Nhập năm sinh gồm 4 chữ số" });
+  }
   // BM-91: REFERRAL/B2B bắt buộc nhập chi tiết nguồn khách
   if ((v.customer_source === "REFERRAL" || v.customer_source === "B2B") && !filled(v.customer_source_detail ?? undefined)) {
     ctx.addIssue({

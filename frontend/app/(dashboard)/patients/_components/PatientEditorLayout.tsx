@@ -8,7 +8,7 @@ import { ArrowLeft, Save, X, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
-import { patientSchema, createPatientSchema, normalizeBloodType, CUSTOMER_SOURCES, type PatientFormValues } from "./patient-schema";
+import { patientSchema, createPatientSchema, normalizeBloodType, type PatientFormValues } from "./patient-schema";
 import { PatientGeneralTab } from "./PatientGeneralTab";
 import { PatientBhytTab } from "./PatientBhytTab";
 import { PatientEmergencyTab } from "./PatientEmergencyTab";
@@ -31,7 +31,7 @@ import { toast } from "sonner";
 
 // Tab định nghĩa
 const EDITOR_TABS = [
-  { id: "general", label: "Thông tin chung", fields: ["full_name", "gender", "date_of_birth", "phone", "email", "id_number", "blood_type", "occupation", "ethnicity", "province_code", "district_code", "ward_code", "street", "id_card_issued_date", "id_card_issued_place", "nationality", "patient_type", "marital_status", "visit_type", "customer_source", "customer_source_detail", "exam_service_id", "guardian_full_name", "guardian_relationship", "guardian_phone", "guardian_id_number"] as (keyof PatientFormValues)[] },
+  { id: "general", label: "Thông tin chung", fields: ["full_name", "gender", "date_of_birth", "dob_year_only", "phone", "email", "id_number", "blood_type", "occupation", "ethnicity", "province_code", "district_code", "ward_code", "street", "id_card_issued_date", "id_card_issued_place", "nationality", "patient_type", "marital_status", "visit_type", "customer_source", "customer_source_detail", "exam_service_id", "guardian_full_name", "guardian_relationship", "guardian_phone", "guardian_id_number"] as (keyof PatientFormValues)[] },
   { id: "bhyt", label: "Bảo hiểm y tế", fields: [] as (keyof PatientFormValues)[] },
   { id: "allergies", label: "Dị ứng", fields: [] as (keyof PatientFormValues)[] },
 ];
@@ -97,7 +97,8 @@ function buildDefaultValues(src?: Partial<PatientResponse>): Partial<PatientForm
   if (!src) return {};
   return {
     full_name: src.full_name ?? "",
-    gender: src.gender ?? undefined,
+    gender: src.gender === "MALE" || src.gender === "FEMALE" ? src.gender : undefined,
+    dob_year_only: src.dob_year_only ?? false,
     date_of_birth: src.date_of_birth ?? "",
     phone: src.phone ?? "",
     email: src.email ?? "",
@@ -115,7 +116,7 @@ function buildDefaultValues(src?: Partial<PatientResponse>): Partial<PatientForm
     patient_type: src.patient_type ?? "SERVICE",
     marital_status: src.marital_status ?? undefined,
     visit_type: src.visit_type ?? "FIRST_VISIT",
-    customer_source: CUSTOMER_SOURCES.find((c) => c === src.customer_source),
+    customer_source: src.customer_source ?? undefined,
     exam_service_id: src.exam_service_id ?? undefined,
     customer_source_detail: src.customer_source_detail ?? "",
   };
@@ -200,8 +201,11 @@ export function PatientEditorLayout({
   const handleCccdScanned = useCallback(
     async (data: CccdQrData) => {
       if (data.full_name) setValue("full_name", data.full_name, { shouldDirty: true });
-      if (data.gender) setValue("gender", data.gender, { shouldDirty: true });
-      if (data.date_of_birth) setValue("date_of_birth", data.date_of_birth, { shouldDirty: true });
+      if (data.gender === "MALE" || data.gender === "FEMALE") setValue("gender", data.gender, { shouldDirty: true });
+      if (data.date_of_birth) {
+        setValue("date_of_birth", data.date_of_birth, { shouldDirty: true });
+        setValue("dob_year_only", false);
+      }
       if (data.id_number) setValue("id_number", data.id_number, { shouldDirty: true });
       if (data.address) setValue("street", data.address, { shouldDirty: true });
       if (data.issued_date) setValue("id_card_issued_date", data.issued_date, { shouldDirty: true });
@@ -262,6 +266,22 @@ export function PatientEditorLayout({
 
   const handleFormSubmit = async (values: PatientFormValues) => {
     setSubmitError(null);
+    // Không để mất ngày sinh đang có (vd bỏ tick "Chỉ biết năm sinh" rồi quên nhập ngày)
+    if (mode === "edit" && defaultValues?.date_of_birth && !values.date_of_birth) {
+      const msg = "Vui lòng nhập lại ngày sinh trước khi lưu.";
+      setSubmitError(msg);
+      toast.error(msg);
+      setActiveTab("general");
+      return;
+    }
+    // Hồ sơ cũ "Khác": bắt chọn lại, không âm thầm xoá giá trị cũ
+    if (mode === "edit" && defaultValues?.gender === "OTHER" && !values.gender) {
+      const msg = "Hồ sơ cũ đang lưu giới tính “Khác”. Vui lòng chọn Nam hoặc Nữ rồi lưu.";
+      setSubmitError(msg);
+      toast.error(msg);
+      setActiveTab("general");
+      return;
+    }
     try {
       await onSubmit(buildPayload(values));
     } catch (err: unknown) {

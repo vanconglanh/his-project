@@ -20,7 +20,7 @@ export interface AdminCodeDetail {
   is_hidden: boolean;
   is_system: boolean;
   tenant_id: number | null;
-  extra: Record<string, unknown> | null;
+  extra: string | Record<string, unknown> | null;
   /** Mã riêng của tenant (override/thêm mới) — không phải mã hệ thống dùng chung. */
   is_override: boolean;
   is_default: boolean;
@@ -31,7 +31,8 @@ export interface CreateCodeDetailRequest {
   name: string;
   name_en?: string;
   sort_order?: number;
-  extra?: Record<string, unknown>;
+  /** Chuỗi JSON (backend nhận string) */
+  extra?: string;
 }
 
 export interface UpdateCodeDetailRequest {
@@ -39,7 +40,8 @@ export interface UpdateCodeDetailRequest {
   name_en?: string;
   sort_order?: number;
   is_active?: boolean;
-  extra?: Record<string, unknown>;
+  /** Chuỗi JSON (backend nhận string) */
+  extra?: string;
 }
 
 /** Danh sách nhóm mã: GET /api/v1/admin/codes */

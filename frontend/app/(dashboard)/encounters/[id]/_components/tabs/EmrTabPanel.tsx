@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { CheckCircle } from "lucide-react";
+import { Bv01Section, BV01_KEYS } from "./Bv01Section";
 import { EmrEditor } from "@/components/domain/EmrEditor";
 import { EmrTemplateSelector } from "@/components/domain/EmrTemplateSelector";
 import { DynamicFormRenderer, validateRequiredFields } from "@/components/emr/DynamicFormRenderer";
@@ -75,7 +76,8 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
     setSelectedTemplateId(template.id);
     setSelectedTemplateSchema(template.structured_json ?? null);
     setPickedTemplateThisSession(true);
-    setStructuredValues({});
+    // Ô BV-01 không phụ thuộc mẫu: đổi mẫu không làm mất
+    setStructuredValues((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => BV01_KEYS.has(k))));
     setShowRequiredErrors(false); // reset lỗi khi chọn mẫu mới
   }, []);
 
@@ -180,6 +182,14 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         </div>
       )}
 
+      <Bv01Section
+        encounterId={encounterId}
+        activeSchema={activeSchema}
+        values={structuredValues}
+        onChange={handleFieldChange}
+        readOnly={isSigned || !canEdit}
+      />
+
       <EmrEditor
         encounterId={encounterId}
         // BM-35 (Lark Bug-Feedback): khi da co form co cau truc (activeSchema), truoc day
@@ -198,7 +208,7 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         onDirty={markDirty}
         saveRef={editorSaveRef}
         templateId={selectedTemplateId}
-        structuredValues={activeSchema ? structuredValues : undefined}
+        structuredValues={activeSchema || Object.keys(structuredValues).length > 0 ? structuredValues : undefined}
       />
 
       {/* UX-01: xác nhận trước khi đổi mẫu khi form đã có dữ liệu */}

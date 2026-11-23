@@ -169,7 +169,16 @@ export function PatientGeneralTab({
 
   // Danh muc DB-driven (API /codes/{groupId}), fallback ve hang so code-labels.ts
   // khi dang tai hoac loi (offline/SSR) de UI khong vo.
-  const genderItems = useCodeItems("GENDER", GENDER);
+  const genderItems = Object.fromEntries(
+    Object.entries(useCodeItems("GENDER", GENDER)).filter(([k]) => k === "MALE" || k === "FEMALE"),
+  );
+  const sourceCatalog = useCodeItems("CUSTOMER_SOURCE", CUSTOMER_SOURCE_LABELS);
+  // Nguồn cũ đã ngừng dùng vẫn phải hiện để không mất giá trị đang lưu
+  const sourceItems: Record<string, string> =
+    customerSource && !sourceCatalog[customerSource]
+      ? { ...sourceCatalog, [customerSource]: `${customerSource} (ngừng dùng)` }
+      : sourceCatalog;
+  const yearOnly = !!watch("dob_year_only");
   const bloodTypeItems = useCodeItems("BLOOD_TYPE", BLOOD_TYPE);
   const nationalityItems = useCodeItems("NATIONALITY", NATIONALITY);
   const maritalStatusItems = useCodeItems("MARITAL_STATUS", MARITAL_STATUS);
@@ -208,7 +217,7 @@ export function PatientGeneralTab({
               items={genderItems}
               value={watch("gender") ?? ""}
               onValueChange={(v) =>
-                setValue("gender", v as "MALE" | "FEMALE" | "OTHER", { shouldDirty: true })
+                setValue("gender", v as "MALE" | "FEMALE", { shouldDirty: true })
               }
             >
               <SelectTrigger id="gender">
@@ -232,13 +241,41 @@ export function PatientGeneralTab({
                 </span>
               )}
             </Label>
-            <Input
-              id="date_of_birth"
-              type="date"
-              {...register("date_of_birth")}
-              max={new Date().toISOString().split("T")[0]}
-              aria-invalid={!!errors.date_of_birth}
-            />
+            {yearOnly ? (
+              <Input
+                id="date_of_birth"
+                inputMode="numeric"
+                maxLength={4}
+                placeholder="Năm sinh, ví dụ 1960"
+                defaultValue={dob?.slice(0, 4) ?? ""}
+                onChange={(e) => {
+                  const y = e.target.value.trim();
+                  setValue("date_of_birth", /^\d{4}$/.test(y) ? `${y}-01-01` : "", { shouldDirty: true });
+                }}
+                aria-invalid={!!errors.date_of_birth}
+              />
+            ) : (
+              <Input
+                id="date_of_birth"
+                type="date"
+                {...register("date_of_birth")}
+                max={new Date().toISOString().split("T")[0]}
+                aria-invalid={!!errors.date_of_birth}
+              />
+            )}
+            <label className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <input
+                id="dob_year_only"
+                type="checkbox"
+                checked={yearOnly}
+                onChange={(e) => {
+                  setValue("dob_year_only", e.target.checked, { shouldDirty: true });
+                  // Bỏ tick -> xoá ngày giả 01/01 để bắt nhập ngày thật; tick -> giữ năm
+                  setValue("date_of_birth", e.target.checked && dob ? `${dob.slice(0, 4)}-01-01` : "", { shouldDirty: true });
+                }}
+              />
+              Chỉ biết năm sinh
+            </label>
             {errors.date_of_birth && (
               <p className="text-xs text-destructive">{errors.date_of_birth.message}</p>
             )}
@@ -492,7 +529,7 @@ export function PatientGeneralTab({
           <div className="space-y-1">
             <Label htmlFor="customer_source">Nguồn khách</Label>
             <Select
-              items={CUSTOMER_SOURCE_LABELS}
+              items={sourceItems}
               value={customerSource ?? ""}
               onValueChange={(v) => {
                 setValue("customer_source", (v || undefined) as PatientFormValues["customer_source"], { shouldDirty: true });
@@ -505,7 +542,7 @@ export function PatientGeneralTab({
                 <SelectValue placeholder="Chọn nguồn khách" />
               </SelectTrigger>
               <SelectContent>
-                {Object.entries(CUSTOMER_SOURCE_LABELS).map(([value, label]) => (
+                {Object.entries(sourceItems).map(([value, label]) => (
                   <SelectItem key={value} value={value}>{label}</SelectItem>
                 ))}
               </SelectContent>

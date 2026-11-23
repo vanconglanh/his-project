@@ -24,7 +24,7 @@ import { ClsUploadList } from "@/components/domain/ClsUploadList";
 import { InBodyHistoryList } from "@/components/domain/InBodyHistoryList";
 import { LegacyDocsList } from "@/components/domain/LegacyDocsList";
 import { SmartUploadDialog } from "@/components/domain/SmartUploadDialog";
-import { formatDate, formatDateTime } from "@/lib/utils/format";
+import { formatDob, formatDate, formatDateTime } from "@/lib/utils/format";
 import { usePermissions } from "@/lib/hooks/use-permissions";
 import type { Gender } from "@/lib/api/types";
 
@@ -260,7 +260,7 @@ export default function PatientDetailPage() {
             {patient.code}
             {patient.gender ? ` • ${GENDER_LABELS[patient.gender]}` : ""}
             {patient.age ? ` • ${patient.age} tuổi` : ""}
-            {patient.date_of_birth ? ` (${formatDate(patient.date_of_birth)})` : ""}
+            {patient.date_of_birth ? ` (${formatDob(patient.date_of_birth, patient.dob_year_only)})` : ""}
           </p>
           {!hideSensitivePii && (
             <p className="text-sm text-muted-foreground">
@@ -308,7 +308,7 @@ export default function PatientDetailPage() {
               </h3>
               {[
                 { label: "Mã bệnh nhân", value: patient.code },
-                { label: "Ngày sinh", value: formatDate(patient.date_of_birth) },
+                { label: "Ngày sinh", value: formatDob(patient.date_of_birth, patient.dob_year_only) },
                 { label: "Giới tính", value: patient.gender ? GENDER_LABELS[patient.gender] : "" },
                 { label: "CMND/CCCD", value: patient.id_number },
                 { label: "Nghề nghiệp", value: patient.occupation },

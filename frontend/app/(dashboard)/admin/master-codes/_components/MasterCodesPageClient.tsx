@@ -36,6 +36,14 @@ export function MasterCodesPageClient() {
   const visibilityMutation = useSetAdminCodeDetailVisibility(activeGroupId ?? "");
   const deleteMutation = useDeleteAdminCodeDetail(activeGroupId ?? "");
 
+  // Chỉ nhóm Nguồn khách có thuộc tính phụ; nhóm khác không gửi extra để giữ nguyên giá trị cũ
+  function withExtra<T extends { referral_group?: string }>(v: T) {
+    const { referral_group, ...rest } = v;
+    return activeGroupId === "CUSTOMER_SOURCE"
+      ? { ...rest, extra: JSON.stringify({ referral_group: referral_group ?? "TU_DEN" }) }
+      : rest;
+  }
+
   const [formOpen, setFormOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<AdminCodeDetail | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminCodeDetail | null>(null);
@@ -214,15 +222,16 @@ export function MasterCodesPageClient() {
         open={formOpen}
         onOpenChange={setFormOpen}
         groupLabel={activeGroup?.name ?? ""}
+        groupId={activeGroupId}
         editTarget={editTarget}
         isSaving={createMutation.isPending || updateMutation.isPending}
         onCreate={(values) =>
-          createMutation.mutate(values, { onSuccess: () => setFormOpen(false) })
+          createMutation.mutate(withExtra(values), { onSuccess: () => setFormOpen(false) })
         }
         onUpdate={(values) => {
           if (!editTarget) return;
           updateMutation.mutate(
-            { id: editTarget.id, body: values },
+            { id: editTarget.id, body: withExtra(values) },
             { onSuccess: () => setFormOpen(false) }
           );
         }}

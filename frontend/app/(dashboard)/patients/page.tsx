@@ -39,7 +39,7 @@ import {
   usePatientSearch,
   useDeletePatient,
 } from "@/lib/hooks/use-patients";
-import { formatDate } from "@/lib/utils/format";
+import { formatDob, formatDate } from "@/lib/utils/format";
 import type { PatientResponse, Gender } from "@/lib/api/types";
 import { cn } from "@/lib/utils";
 
@@ -132,7 +132,7 @@ export default function PatientsPage() {
       header: "Ngày sinh / Tuổi",
       cell: (row: PatientResponse) => (
         <div className="text-sm">
-          <p>{formatDate(row.date_of_birth)}</p>
+          <p>{formatDob(row.date_of_birth, row.dob_year_only)}</p>
           {row.age !== undefined && <p className="text-xs text-muted-foreground">{row.age} tuổi</p>}
         </div>
       ),
