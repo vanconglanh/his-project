@@ -65,7 +65,8 @@ public record PatientSummaryDto(
     DateOnly? Dob,
     string? Gender,
     string? Phone,
-    string? BhytCardNoMasked);
+    string? BhytCardNoMasked,
+    bool DobYearOnly = false);
 
 public record BillingItemDto(
     Guid Id,

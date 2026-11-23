@@ -90,9 +90,11 @@ public class SaveEmrDraftCommandHandler : IRequestHandler<SaveEmrDraftCommand, R
     private readonly ICurrentUser _user;
     private readonly IAuditService _audit;
 
+    private readonly IDapperConnectionFactory? _dapper;
+
     public SaveEmrDraftCommandHandler(IApplicationDbContext db, ITenantProvider tenant,
-        ICurrentUser user, IAuditService audit)
-    { _db = db; _tenant = tenant; _user = user; _audit = audit; }
+        ICurrentUser user, IAuditService audit, IDapperConnectionFactory? dapper = null)
+    { _dapper = dapper; _db = db; _tenant = tenant; _user = user; _audit = audit; }
 
     public async Task<Result<EmrContentResponse>> Handle(SaveEmrDraftCommand cmd, CancellationToken ct)
     {
@@ -127,6 +129,22 @@ public class SaveEmrDraftCommandHandler : IRequestHandler<SaveEmrDraftCommand, R
         var structuredValuesStr = cmd.Request.StructuredValues is null
             ? null
             : JsonSerializer.Serialize(cmd.Request.StructuredValues);
+
+        if (structuredValuesStr is not null)
+        {
+            using var valuesDoc = JsonDocument.Parse(structuredValuesStr);
+            if (Bv01Fields.Validate(valuesDoc.RootElement) is { } invalid)
+                return Result<EmrContentResponse>.Failure("EMR_FIELD_INVALID", invalid);
+            var icd = Bv01Fields.Text(valuesDoc.RootElement, Bv01Fields.DischargeIcd);
+            if (icd is not null && _dapper is not null)
+            {
+                using var conn = (System.Data.IDbConnection)_dapper.CreateConnection();
+                if (await conn.ExecuteScalarAsync<int>(
+                        "SELECT (SELECT COUNT(*) FROM diab_his_dict_icd10 WHERE code = @icd) + (SELECT COUNT(*) FROM diab_his_ref_icd10 WHERE code = @icd)",
+                        new { icd }) == 0)
+                    return Result<EmrContentResponse>.Failure("ICD10_NOT_FOUND", "Mã ICD chính khi ra viện không có trong bảng mã ICD-10");
+            }
+        }
 
         int newVersion;
         EmrContent emrEntity;
@@ -420,9 +438,23 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         }
         catch (Exception) { /* danh muc chua co tren moi truong cu -> chi in phan so nha */ }
 
+        // Noi gioi thieu: theo nhom khai o danh muc nguon khach (ban ghi de cua tenant thang ban he thong); khong khai -> Tu den
+        var sourceExtra = string.IsNullOrEmpty(patient.CustomerSource) ? null : await conn.QueryFirstOrDefaultAsync<string?>(
+            @"SELECT extra FROM diab_his_sys_code_detail
+              WHERE code_master_id = 'CUSTOMER_SOURCE' AND code = @code AND (tenant_id IS NULL OR tenant_id = @tenantId)
+              ORDER BY (tenant_id IS NULL) LIMIT 1",
+            new { code = patient.CustomerSource, tenantId = encounter.TenantId });
+
         var relative = await _db.EmergencyContacts
             .Where(c => c.PatientId == encounter.PatientId && c.TenantId == encounter.TenantId && c.DeletedAt == null)
             .OrderBy(c => c.CreatedAt).FirstOrDefaultAsync(ct);
+
+        // Form benh nhan (BM-89) luu nguoi lien he o bang guardians
+        var guardian = relative is not null ? null : await _db.PatientGuardians
+            .Where(g => g.PatientId == patient.Id && g.TenantId == encounter.TenantId && g.DeletedAt == null)
+            .OrderBy(g => g.CreatedAt).FirstOrDefaultAsync(ct);
+        var relName = relative?.FullName ?? guardian?.FullName;
+        var relRole = OutpatientPrintRules.Relationship(relative?.Relationship ?? guardian?.Relationship);
 
         var diagnoses = await _db.EncounterDiagnoses
             .Where(d => d.EncounterId == encIdStr && d.TenantId == encounter.TenantId && d.DeletedAt == null)
@@ -446,7 +478,7 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             .FirstOrDefault(x => !string.IsNullOrWhiteSpace(x));
 
         var cls = new List<string>();
-        if (V("can_lam_sang") is { } clsText) cls.Add(clsText);
+        if (V("tom_tat_kqcls", "can_lam_sang") is { } clsText) cls.Add(clsText);
         foreach (var (key, label, unit) in new[] {
             ("hba1c", "HbA1c", "%"), ("duong_huyet", "Đường huyết", "mmol/L"),
             ("egfr", "eGFR", "mL/ph/1,73 m²"), ("acr", "ACR", "mg/g") })
@@ -456,12 +488,23 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         var clsSummary = cls.Count == 0 ? null : string.Join(" · ", cls);
 
         var contentText = OutpatientPrintRules.DropEmptySkeleton(OutpatientPrintRules.HtmlToText(emr?.ContentHtml));
-        var treatment = string.Join("\n", new[] { V("huong_xu_tri", "muc_tieu_dieu_tri"), contentText }
+        var treatment = string.Join("\n", new[] { V("da_xu_ly", "huong_xu_tri", "muc_tieu_dieu_tri"), contentText }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
         var arrivedLocal = OutpatientPrintRules.ToVietnamTime(encounter.StartedAt ?? encounter.CreatedAt);
         DateOnly? finishedLocal = encounter.FinishedAt is { } f
             ? DateOnly.FromDateTime(OutpatientPrintRules.ToVietnamTime(f)) : null;
+
+        // Chan doan ra vien: o rieng (ma tu bang ICD) > o text mau TT32 > chan doan luot kham
+        var dischargeIcd = V(Bv01Fields.DischargeIcd);
+        var dischargeName = V(Bv01Fields.DischargeName, "benh_chinh") ?? primary?.Name;
+        var dischargePrimary = dischargeName is null && dischargeIcd is null ? null
+            : new OutpatientIcdLine(dischargeName ?? "", dischargeIcd ?? primary?.Icd10Code);
+        var dischargeSecondaryText = V(Bv01Fields.DischargeSecondary, "benh_kem_theo");
+        if (dischargeSecondaryText is not null)
+            secondary = new() { new OutpatientIcdLine(dischargeSecondaryText, null) };
+
+        DateOnly? Day(string key) => DateOnly.TryParseExact(V(key), "yyyy-MM-dd", out var d) ? d : null;
 
         var ctx = new OutpatientRecordPdfContext(
             Header: header,
@@ -476,30 +519,35 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             Phone: OutpatientPrintRules.Phone(patient.Phone),
             Email: patient.Email,
             Address: addrParts.Count == 0 ? null : string.Join(", ", addrParts),
-            RelativeName: relative is null ? null
-                : string.IsNullOrWhiteSpace(relative.Relationship) ? relative.FullName : $"{relative.FullName} ({relative.Relationship})",
-            RelativePhone: relative is null ? null : OutpatientPrintRules.Phone(relative.Phone),
+            RelativeName: relName is null ? null : relRole is null ? relName : $"{relName} ({relRole})",
+            RelativePhone: relName is null ? null : OutpatientPrintRules.Phone(relative?.Phone ?? guardian?.Phone),
             ArrivedAtLocal: arrivedLocal,
-            ReferredByMedical: false, // dot 1: chua co truong noi gioi thieu -> mac dinh "Tu den"
-            ReferralDiagnosis: null,
+            ReferredByMedical: OutpatientPrintRules.IsMedicalReferral(sourceExtra),
+            ReferralDiagnosis: V(Bv01Fields.ReferralDiagnosis),
             ReasonForVisit: FirstNonEmpty(encounter.ChiefComplaint, encounter.ReasonForVisit, V("ly_do_kham")),
-            MedicalHistory: V("benh_su", "qua_trinh_benh_ly"),
+            MedicalHistory: V("qua_trinh_benh_ly", "benh_su"),
             PersonalHistory: V("tien_su_ban_than", "tien_su", "tien_su_dtd"),
             FamilyHistory: V("tien_su_gia_dinh"),
             GeneralExam: V("kham_toan_than", "kham_lam_sang"),
-            OrganExam: V("kham_bo_phan"),
+            OrganExam: V("kham_cac_bo_phan", "kham_bo_phan"),
             ClsSummary: clsSummary,
             InitialDiagnosis: V("chan_doan_ban_dau", "chan_doan", "chan_doan_bien_chung"),
             Treatment: string.IsNullOrWhiteSpace(treatment) ? null : treatment,
-            PrimaryDiagnosis: primary is null ? null : new OutpatientIcdLine(primary.Name, primary.Icd10Code),
+            PrimaryDiagnosis: dischargePrimary,
             SecondaryDiagnoses: secondary,
-            TreatmentFrom: DateOnly.FromDateTime(arrivedLocal),
-            TreatmentTo: finishedLocal,
+            TreatmentFrom: Day(Bv01Fields.TreatmentFrom) ?? DateOnly.FromDateTime(arrivedLocal),
+            TreatmentTo: Day(Bv01Fields.TreatmentTo) ?? finishedLocal,
             Vitals: vitals,
             SignedAtLocal: emr?.SignedAt is { } s ? OutpatientPrintRules.ToVietnamTime(s) : null,
             DoctorTitleName: OutpatientPrintRules.DoctorTitle(doctorName),
             DischargeCondition: V("tinh_trang_ra_vien"),
-            FollowUpPlan: V("huong_dieu_tri_tiep", "hen_tai_kham"));
+            FollowUpPlan: V("huong_dieu_tri_tiep_theo", "huong_dieu_tri_tiep", "hen_tai_kham"),
+            DobYearOnly: patient.DobYearOnly,
+            SummaryCourse: V("qt_benh_ly_dien_bien"),
+            SummaryCls: V("tom_tat_kqxn_cls"),
+            SummaryTreatment: V("phuong_phap_dieu_tri"),
+            SheetCounts: Bv01Fields.SheetCounts.Select(x => V(x.Key)).ToList(),
+            SheetOtherName: V("so_to_khac_ten"));
 
         var pdfBytes = await _exporter.ExportAsync(ctx, ct);
         return Result<byte[]>.Success(pdfBytes);

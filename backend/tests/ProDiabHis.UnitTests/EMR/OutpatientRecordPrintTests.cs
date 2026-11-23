@@ -58,6 +58,50 @@ public class OutpatientRecordPrintTests
         OutpatientPrintRules.DropEmptySkeleton("Chẩn đoán\nUống thuốc đều").Should().Be("Chẩn đoán\nUống thuốc đều");
     }
 
+    [Theory]
+    [InlineData("{\"referral_group\":\"Y_TE\"}", true)]
+    [InlineData("{\"referral_group\": \"TU_DEN\"}", false)]
+    [InlineData("hong", false)]
+    [InlineData(null, false)]
+    public void IsMedicalReferral_theo_danh_muc(string? extra, bool expected)
+        => OutpatientPrintRules.IsMedicalReferral(extra).Should().Be(expected);
+
+    [Theory]
+    [InlineData("{\"dieu_tri_tu_ngay\":\"2026-11-24\",\"dieu_tri_den_ngay\":\"2026-11-20\"}", false)]
+    [InlineData("{\"dieu_tri_tu_ngay\":\"24/11/2026\"}", false)]
+    [InlineData("{\"so_to_ct\":-1}", false)]
+    [InlineData("{\"so_to_ct\":\"1.5\"}", false)]
+    [InlineData("{\"so_to_ct\":0,\"dieu_tri_tu_ngay\":\"2026-11-20\",\"dieu_tri_den_ngay\":\"\"}", true)]
+    public void Bv01Fields_Validate(string json, bool ok)
+    {
+        using var d = System.Text.Json.JsonDocument.Parse(json);
+        (Bv01Fields.Validate(d.RootElement) is null).Should().Be(ok);
+    }
+
+    [Fact]
+    public void Chi_biet_nam_sinh()
+    {
+        ProDiabHis.Application.Patients.PatientMappingHelper.NormalizeDob(new DateOnly(1960, 7, 9), true).Should().Be(new DateOnly(1960, 1, 1));
+        ProDiabHis.Application.Patients.PatientMappingHelper.FormatDob(new DateOnly(1960, 1, 1), true).Should().Be("1960");
+        OutpatientPrintRules.FirstIcdInText("Tăng huyết áp (I10); Rối loạn lipid máu (E78.5)").Should().Be("I10");
+    }
+
+    [Fact]
+    public async Task Render_o_moi_nam_sinh_so_to()
+    {
+        var pdf = await new QuestPdfOutpatientRecordExporter().ExportAsync(Sample() with
+        {
+            DobYearOnly = true, DateOfBirth = new DateOnly(1978, 1, 1), ReferralDiagnosis = "Nghi ĐTĐ", DischargeCondition = "Ổn định",
+            SheetCounts = new[] { "7", null, "1", "2", null, "10" }, SheetOtherName = "ECG"
+        });
+        using var d = UglyToad.PdfPig.PdfDocument.Open(pdf);
+        var t = string.Concat(d.GetPages().SelectMany(p => p.Letters).Select(l => l.Value)).Replace(" ", "");
+        t.Should().Contain("1978·48tuổi").And.NotContain("01/01/1978");
+        t.Should().Contain("NghiĐTĐ").And.Contain("Ổnđịnh").And.Contain("ECG");
+        var outDir = Environment.GetEnvironmentVariable("BV01_PDF_OUT");
+        if (!string.IsNullOrWhiteSpace(outDir)) await File.WriteAllBytesAsync(Path.Combine(Directory.CreateDirectory(outDir).FullName, "bv01-moi.pdf"), pdf);
+    }
+
     public static OutpatientRecordPdfContext Sample(int repeatLong = 0)
     {
         string Long(string s) => repeatLong == 0 ? s : string.Join("\n", Enumerable.Repeat(s, repeatLong));

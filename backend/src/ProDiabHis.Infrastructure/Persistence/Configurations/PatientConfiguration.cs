@@ -29,6 +29,7 @@ public class PatientConfiguration : IEntityTypeConfiguration<Patient>
         builder.Property(e => e.FullName).HasColumnName("full_name").HasMaxLength(255).IsRequired();
         builder.Property(e => e.Gender).HasColumnName("gender").HasMaxLength(10);
         builder.Property(e => e.DateOfBirth).HasColumnName("date_of_birth");
+        builder.Property(e => e.DobYearOnly).HasColumnName("dob_year_only").HasDefaultValue(false);
         builder.Property(e => e.IdNumberEnc).HasColumnName("id_number_enc").HasMaxLength(500);
         builder.Property(e => e.IdNumberMasked).HasColumnName("id_number_masked").HasMaxLength(20);
         builder.Property(e => e.IdNumberBidx).HasColumnName("id_number_bidx").HasMaxLength(64);

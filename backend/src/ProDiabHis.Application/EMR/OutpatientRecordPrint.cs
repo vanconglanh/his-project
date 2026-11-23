@@ -60,7 +60,13 @@ public record OutpatientRecordPdfContext(
     string? DoctorTitleName,
     // Tong ket
     string? DischargeCondition,
-    string? FollowUpPlan);
+    string? FollowUpPlan,
+    bool DobYearOnly = false,
+    string? SummaryCourse = null,
+    string? SummaryCls = null,
+    string? SummaryTreatment = null,
+    IReadOnlyList<string?>? SheetCounts = null,
+    string? SheetOtherName = null);
 
 /// <summary>Ham thuan (khong I/O) dung cho ban in BV-01 — co unit test.</summary>
 public static class OutpatientPrintRules
@@ -137,6 +143,34 @@ public static class OutpatientPrintRules
         if (weightKg is not > 0 || heightCm is not > 0) return null;
         var m = heightCm.Value / 100m;
         return Math.Round(weightKg.Value / (m * m), 1);
+    }
+
+    /// <summary>extra.referral_group cua nguon khach = Y_TE -> tick "Y te"; con lai "Tu den".</summary>
+    public static bool IsMedicalReferral(string? extraJson)
+    {
+        if (string.IsNullOrWhiteSpace(extraJson)) return false;
+        try
+        {
+            using var d = System.Text.Json.JsonDocument.Parse(extraJson);
+            return d.RootElement.ValueKind == System.Text.Json.JsonValueKind.Object
+                && d.RootElement.TryGetProperty("referral_group", out var g) && g.ValueKind == System.Text.Json.JsonValueKind.String
+                && g.GetString() == "Y_TE";
+        }
+        catch (System.Text.Json.JsonException) { return false; }
+    }
+
+    public static string? Relationship(string? code) => string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant() switch
+    {
+        "CHA" or "FATHER" => "cha", "ME" or "MOTHER" => "mẹ", "SPOUSE" or "VO_CHONG" => "vợ/chồng",
+        "CON" or "CHILD" => "con", "ANH_CHI_EM" or "SIBLING" => "anh/chị/em", "OTHER" or "KHAC" => null,
+        _ => code.Trim()
+    };
+
+    /// <summary>Ma ICD dau tien trong ngoac cua chan doan phu dang text: "Tăng huyết áp (I10)" -> I10.</summary>
+    public static string? FirstIcdInText(string? text)
+    {
+        var m = Regex.Match(text ?? "", @"\(([A-Za-z]\d{2}(?:\.?\d{1,2})?)\)");
+        return m.Success ? m.Groups[1].Value : null;
     }
 
     public static int AgeAt(DateOnly dob, DateOnly at)

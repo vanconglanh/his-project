@@ -42,6 +42,7 @@ public static class PatientEntityMapper
             VisitType: p.VisitType,
             CustomerSource: p.CustomerSource,
             CustomerSourceDetail: p.CustomerSourceDetail,
-            ExamServiceId: p.ExamServiceId);
+            ExamServiceId: p.ExamServiceId,
+            DobYearOnly: p.DobYearOnly);
     }
 }

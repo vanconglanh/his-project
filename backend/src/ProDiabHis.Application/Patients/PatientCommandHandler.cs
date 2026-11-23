@@ -18,9 +18,13 @@ public class CreatePatientCommandHandler : IRequestHandler<CreatePatientCommand,
     /// <summary>Nguong tuoi (thang) bat buoc phai co thong tin nguoi giam ho (FR-101)</summary>
     private const int GuardianRequiredMaxAgeMonths = 72;
 
+    private readonly Codes.ICodeResolver? _codes;
+
     public CreatePatientCommandHandler(IApplicationDbContext db, ITenantProvider tenant,
-        ICurrentUser currentUser, IEncryptionService enc, IPiiProtector pii, IAuditService audit)
+        ICurrentUser currentUser, IEncryptionService enc, IPiiProtector pii, IAuditService audit,
+        Codes.ICodeResolver? codes = null)
     {
+        _codes = codes;
         _db = db; _tenant = tenant; _currentUser = currentUser; _enc = enc; _pii = pii; _audit = audit;
     }
 
@@ -34,7 +38,12 @@ public class CreatePatientCommandHandler : IRequestHandler<CreatePatientCommand,
             return Result<CreatePatientResult>.Failure("EXAM_SERVICE_NOT_FOUND", "Không tìm thấy dịch vụ khám");
 
         // ── BR: benh nhan < 72 thang tuoi phai co it nhat 1 guardian hop le (FullName + Phone) ──
-        var ageMonths = PatientMappingHelper.CalcAgeInMonths(req.DateOfBirth);
+        if (!await CustomerSourceCheck.IsAllowedAsync(_codes, req.CustomerSource, cancellationToken))
+            return Result<CreatePatientResult>.Failure("CUSTOMER_SOURCE_INVALID", "Nguồn khách không có trong danh mục hoặc đã ngừng dùng");
+
+        var yearOnly = req.DobYearOnly == true;
+        var dobNorm = PatientMappingHelper.NormalizeDob(req.DateOfBirth, yearOnly);
+        var ageMonths = PatientMappingHelper.CalcAgeInMonths(PatientMappingHelper.YoungestDob(dobNorm, yearOnly));
         if (ageMonths is not null && ageMonths < GuardianRequiredMaxAgeMonths)
         {
             var hasValidGuardian = req.Guardians?.Any(g =>
@@ -70,7 +79,10 @@ public class CreatePatientCommandHandler : IRequestHandler<CreatePatientCommand,
                     .Where(p => p.TenantId == _tenant.TenantId
                         && p.PhoneBidx == phoneBidx
                         && p.FullName == req.FullName
-                        && p.DateOfBirth == req.DateOfBirth)
+                        // Mot ben chi biet nam sinh -> so theo nam, khong bo sot ho so trung
+                        && (p.DateOfBirth == dobNorm
+                            || ((p.DobYearOnly || yearOnly) && p.DateOfBirth != null
+                                && p.DateOfBirth.Value.Year == dobNorm!.Value.Year)))
                     .Select(p => new PatientDuplicateCandidate(p.Id, p.Code, p.FullName, p.DateOfBirth, p.Phone, "SDT_HOTEN_NGAYSINH_TRUNG"))
                     .ToListAsync(cancellationToken);
                 candidates.AddRange(byPhoneNameDob);
@@ -124,7 +136,8 @@ public class CreatePatientCommandHandler : IRequestHandler<CreatePatientCommand,
             Code = code,
             FullName = req.FullName,
             Gender = req.Gender,
-            DateOfBirth = req.DateOfBirth,
+            DateOfBirth = dobNorm,
+            DobYearOnly = yearOnly && dobNorm is not null,
             IdNumberEnc = idNumEnc,
             IdNumberMasked = idNumMasked,
             IdNumberBidx = idNumBidx,
@@ -202,10 +215,13 @@ public class UpdatePatientCommandHandler : IRequestHandler<UpdatePatientCommand,
     private readonly IAuditService _audit;
 
     private readonly IPiiProtector _pii;
+    private readonly Codes.ICodeResolver? _codes;
 
     public UpdatePatientCommandHandler(IApplicationDbContext db, ITenantProvider tenant,
-        ICurrentUser currentUser, IEncryptionService enc, IPiiProtector pii, IAuditService audit)
+        ICurrentUser currentUser, IEncryptionService enc, IPiiProtector pii, IAuditService audit,
+        Codes.ICodeResolver? codes = null)
     {
+        _codes = codes;
         _db = db; _currentUser = currentUser; _enc = enc; _pii = pii; _audit = audit;
     }
 
@@ -218,6 +234,15 @@ public class UpdatePatientCommandHandler : IRequestHandler<UpdatePatientCommand,
             return Result<PatientResponse>.Failure("PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân");
 
         var req = command.Request;
+
+        // Giu nguyen gia tri cu (vd nguon da ngung dung, gioi tinh OTHER cu) thi cho qua; chi chan khi DOI sang gia tri khong hop le
+        if (!string.IsNullOrEmpty(req.CustomerSource) && req.CustomerSource != patient.CustomerSource
+            && !await CustomerSourceCheck.IsAllowedAsync(_codes, req.CustomerSource, cancellationToken))
+            return Result<PatientResponse>.Failure("CUSTOMER_SOURCE_INVALID", "Nguồn khách không có trong danh mục hoặc đã ngừng dùng");
+        if (req.Gender is not (null or "" or Gender.Male or Gender.Female) && req.Gender != patient.Gender)
+            return Result<PatientResponse>.Failure("GENDER_INVALID", "Giới tính phải là Nam hoặc Nữ");
+
+        var yearOnly = req.DobYearOnly ?? (patient.DobYearOnly && req.DateOfBirth == patient.DateOfBirth);
         if (!string.IsNullOrEmpty(req.IdNumber))
         {
             patient.IdNumberEnc = _enc.Encrypt(req.IdNumber);
@@ -228,7 +253,8 @@ public class UpdatePatientCommandHandler : IRequestHandler<UpdatePatientCommand,
 
         patient.FullName = req.FullName;
         patient.Gender = req.Gender;
-        patient.DateOfBirth = req.DateOfBirth;
+        patient.DateOfBirth = PatientMappingHelper.NormalizeDob(req.DateOfBirth, yearOnly);
+        patient.DobYearOnly = yearOnly && req.DateOfBirth is not null;
         patient.Phone = req.Phone;
         patient.PhoneMasked = PatientMappingHelper.MaskPhone(req.Phone);
         patient.PhoneBidx = _pii.BlindIndex(req.Phone, PiiField.Phone);

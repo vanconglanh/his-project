@@ -157,15 +157,15 @@ public class GetBillingHandler : IRequestHandler<GetBillingQuery, Result<Billing
         // BAO MAT (cross-tenant): loc them tenant_id de khong lo ho so benh nhan tenant khac
         // ngay ca khi hoa don tham chieu patient_id ngoai tenant (defense-in-depth).
         var row = await conn.QueryFirstOrDefaultAsync<dynamic>(
-            "SELECT full_name, date_of_birth AS dob, gender, phone_enc FROM diab_his_pat_patients WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
+            "SELECT full_name, date_of_birth AS dob, dob_year_only, gender, phone_enc FROM diab_his_pat_patients WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = patientId.ToString(), tenantId = _tenant.TenantId });
         if (row == null) return null;
         return new PatientSummaryDto(
             (string)row.full_name,
-            row.dob == null ? null : DateOnly.FromDateTime((DateTime)row.dob),
+            row.dob == null ? (DateOnly?)null : DateOnly.FromDateTime((DateTime)row.dob),
             (string?)row.gender,
             PiiCrypto.Unprotect((string?)row.phone_enc),
-            null);
+            null, Convert.ToBoolean((object)row.dob_year_only));
     }
 }
 
@@ -222,16 +222,16 @@ public class ListBillingsHandler : IRequestHandler<ListBillingsQuery, Result<Pag
             // BAO MAT (cross-tenant): rang buoc tenant_id de batch load ten benh nhan khong
             // vo tinh lay ho so tenant khac neu co patient_id la (defense-in-depth).
             var patientRows = await conn.QueryAsync<dynamic>(
-                "SELECT id, full_name, date_of_birth AS dob, gender, phone_enc FROM diab_his_pat_patients WHERE id IN @ids AND tenant_id = @tenantId AND deleted_at IS NULL",
+                "SELECT id, full_name, date_of_birth AS dob, dob_year_only, gender, phone_enc FROM diab_his_pat_patients WHERE id IN @ids AND tenant_id = @tenantId AND deleted_at IS NULL",
                 new { ids = patientIds, tenantId = _tenant.TenantId });
             foreach (var pr in patientRows)
             {
                 patientMap[(string)pr.id] = new PatientSummaryDto(
                     (string)pr.full_name,
-                    pr.dob == null ? null : DateOnly.FromDateTime((DateTime)pr.dob),
+                    pr.dob == null ? (DateOnly?)null : DateOnly.FromDateTime((DateTime)pr.dob),
                     (string?)pr.gender,
                     PiiCrypto.Unprotect((string?)pr.phone_enc),
-                    null);
+                    null, Convert.ToBoolean((object)pr.dob_year_only));
             }
         }
 

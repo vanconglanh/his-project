@@ -37,7 +37,7 @@ public class PatientMapper : IFhirMapper<DomainPatient, FhirPatient>
         };
 
         if (entity.DateOfBirth.HasValue)
-            fhir.BirthDate = entity.DateOfBirth.Value.ToString("yyyy-MM-dd");
+            fhir.BirthDate = entity.DateOfBirth.Value.ToString(entity.DobYearOnly ? "yyyy" : "yyyy-MM-dd");
 
         if (!string.IsNullOrEmpty(entity.Phone))
             fhir.Telecom.Add(new ContactPoint

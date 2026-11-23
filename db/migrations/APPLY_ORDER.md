@@ -426,3 +426,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Ban in Benh an ngoai tru BV-01 dot 1 (9257) - 2026-11-23
 
 - `9257_branch_logo_url.sql`: them cot `logo_url VARCHAR(500) NULL` cho `diab_his_sys_branches` (header ban in lay logo theo chi nhanh, trong thi dung logo tenant). Idempotent. Chay truoc khi deploy backend (EF map cot nay).
+
+## BV-01 tron goi (9258) - 2026-11-24
+
+- `9258_bv01_year_only_dob_customer_source.sql`: them `diab_his_pat_patients.dob_year_only` (chi biet nam sinh) va danh muc `CUSTOMER_SOURCE` (extra.referral_group Y_TE/TU_DEN). Chi them, idempotent. Chay TRUOC khi deploy backend (EF map cot moi).

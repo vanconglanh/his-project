@@ -18,6 +18,7 @@ internal class ClsSlipEncounterRow
     public string? PatientFullName { get; set; }
     public string? PatientGender { get; set; }
     public DateTime? PatientDob { get; set; }
+    public bool PatientDobYearOnly { get; set; }
     public string? DoctorFullName { get; set; }
     public string? EncounterNo { get; set; }
 }
@@ -30,7 +31,7 @@ internal static class ClsPdfQueryHelper
     {
         var enc = await conn.QueryFirstOrDefaultAsync<ClsSlipEncounterRow>(
             @"SELECT pat.code AS PatientCode, pat.full_name AS PatientFullName, pat.gender AS PatientGender,
-                     pat.date_of_birth AS PatientDob, doc.full_name AS DoctorFullName, e.encounter_no AS EncounterNo
+                     pat.date_of_birth AS PatientDob, pat.dob_year_only AS PatientDobYearOnly, doc.full_name AS DoctorFullName, e.encounter_no AS EncounterNo
               FROM diab_his_enc_encounters e
               LEFT JOIN diab_his_pat_patients pat ON pat.id = e.patient_id AND pat.tenant_id = e.tenant_id
               LEFT JOIN diab_his_sec_users doc ON doc.id = e.doctor_id
@@ -106,7 +107,7 @@ public class GetLabOrdersPdfQueryHandler : IRequestHandler<GetLabOrdersPdfQuery,
             DateTime.Now,
             enc.PatientCode ?? "", enc.PatientFullName ?? "", enc.PatientGender,
             enc.PatientDob.HasValue ? DateOnly.FromDateTime(enc.PatientDob.Value) : null,
-            dxCode, dxName, enc.DoctorFullName, items);
+            dxCode, dxName, enc.DoctorFullName, items, enc.PatientDobYearOnly);
 
         var pdf = _builder.BuildLabOrderSlip(data);
         return Result<byte[]>.Success(pdf);
@@ -161,7 +162,7 @@ public class GetRadOrdersPdfQueryHandler : IRequestHandler<GetRadOrdersPdfQuery,
             DateTime.Now,
             enc.PatientCode ?? "", enc.PatientFullName ?? "", enc.PatientGender,
             enc.PatientDob.HasValue ? DateOnly.FromDateTime(enc.PatientDob.Value) : null,
-            dxCode, dxName, enc.DoctorFullName, items);
+            dxCode, dxName, enc.DoctorFullName, items, enc.PatientDobYearOnly);
 
         var pdf = _builder.BuildRadOrderSlip(data);
         return Result<byte[]>.Success(pdf);

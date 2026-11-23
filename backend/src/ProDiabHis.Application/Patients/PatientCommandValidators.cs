@@ -72,6 +72,10 @@ public class CreatePatientRequestValidator : AbstractValidator<CreatePatientRequ
             .MinimumLength(2).WithMessage("Họ tên tối thiểu 2 ký tự")
             .MaximumLength(200).WithMessage("Họ tên tối đa 200 ký tự");
 
+        RuleFor(x => x.Gender).Must(g => g is "MALE" or "FEMALE")
+            .WithMessage("Giới tính phải là Nam hoặc Nữ")
+            .When(x => !string.IsNullOrEmpty(x.Gender));
+
         // BM-81: khi tao benh nhan moi bat buoc toi thieu ngay sinh.
         RuleFor(x => x.DateOfBirth).NotNull().WithMessage("Vui lòng nhập ngày sinh");
 
@@ -102,8 +106,9 @@ public class CreatePatientRequestValidator : AbstractValidator<CreatePatientRequ
             .WithMessage("Hình thức đến khám không hợp lệ")
             .When(x => !string.IsNullOrEmpty(x.VisitType));
 
-        RuleFor(x => x.CustomerSource).Must(CustomerSources.IsValid)
-            .WithMessage("Nguồn khách không hợp lệ (WALK_IN, REFERRAL, B2B, MKT)")
+        // Gia tri thuoc danh muc CUSTOMER_SOURCE cua tenant, kiem o handler (CustomerSourceCheck)
+        RuleFor(x => x.CustomerSource).Matches("^[A-Z0-9_]{1,20}$")
+            .WithMessage("Mã nguồn khách chỉ gồm chữ hoa, số, gạch dưới, tối đa 20 ký tự")
             .When(x => !string.IsNullOrEmpty(x.CustomerSource));
 
         RuleFor(x => x.CustomerSourceDetail).NotEmpty()
@@ -176,8 +181,9 @@ public class UpdatePatientRequestValidator : AbstractValidator<UpdatePatientRequ
             .WithMessage("Hình thức đến khám không hợp lệ")
             .When(x => !string.IsNullOrEmpty(x.VisitType));
 
-        RuleFor(x => x.CustomerSource).Must(CustomerSources.IsValid)
-            .WithMessage("Nguồn khách không hợp lệ (WALK_IN, REFERRAL, B2B, MKT)")
+        // Gia tri thuoc danh muc CUSTOMER_SOURCE cua tenant, kiem o handler (CustomerSourceCheck)
+        RuleFor(x => x.CustomerSource).Matches("^[A-Z0-9_]{1,20}$")
+            .WithMessage("Mã nguồn khách chỉ gồm chữ hoa, số, gạch dưới, tối đa 20 ký tự")
             .When(x => !string.IsNullOrEmpty(x.CustomerSource));
 
         RuleFor(x => x.CustomerSourceDetail).NotEmpty()
@@ -218,4 +224,16 @@ public static class CustomerSources
     public static bool IsValid(string? value) => value != null && All.Contains(value);
 
     public static bool RequiresDetail(string? value) => value == Referral || value == B2B;
+}
+
+/// <summary>Nguon khach phai dang dung trong danh muc CUSTOMER_SOURCE (tenant ghi de duoc).</summary>
+public static class CustomerSourceCheck
+{
+    public static async Task<bool> IsAllowedAsync(Codes.ICodeResolver? codes, string? value, CancellationToken ct)
+    {
+        if (string.IsNullOrEmpty(value)) return true;
+        var items = codes is null ? null : await codes.GetAsync("CUSTOMER_SOURCE", ct);
+        // Danh muc chua seed -> giu 4 nguon mac dinh
+        return items is { Count: > 0 } ? items.Any(i => i.Code == value) : CustomerSources.IsValid(value);
+    }
 }

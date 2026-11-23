@@ -24,4 +24,5 @@ public record ClsOrderSlipData(
     string? DiagnosisCode,
     string? DiagnosisName,
     string? DoctorFullName,
-    IReadOnlyList<ClsOrderSlipItemDto> Items);
+    IReadOnlyList<ClsOrderSlipItemDto> Items,
+    bool PatientDobYearOnly = false);

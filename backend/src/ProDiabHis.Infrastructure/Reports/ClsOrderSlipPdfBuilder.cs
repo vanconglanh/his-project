@@ -116,7 +116,7 @@ public class ClsOrderSlipPdfBuilder : IClsOrderSlipPdfBuilder
 
     private static void RenderPatientInfo(IContainer container, ClsOrderSlipData data)
     {
-        var dobGender = $"{(data.PatientDob.HasValue ? data.PatientDob.Value.ToString("dd/MM/yyyy") : "—")} / {GenderLabel(data.PatientGender)}";
+        var dobGender = $"{(data.PatientDob.HasValue ? data.PatientDob.Value.ToString(data.PatientDobYearOnly ? "yyyy" : "dd/MM/yyyy") : "—")} / {GenderLabel(data.PatientGender)}";
         var diag = string.Join(" – ", new[] { data.DiagnosisCode, data.DiagnosisName }.Where(s => !string.IsNullOrWhiteSpace(s)));
 
         container.Background("#F8FAFC").Table(tbl =>

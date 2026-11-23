@@ -1,3 +1,4 @@
+using FluentAssertions;
 using FluentValidation.TestHelper;
 using ProDiabHis.Application.Patients;
 using Xunit;
@@ -25,8 +26,8 @@ public class PatientCustomerSourceValidatorTests
         new CreatePatientRequestValidator().TestValidate(Create(s, d)).ShouldNotHaveAnyValidationErrors();
 
     [Fact]
-    public void Create_Unknown_Source_Rejected() =>
-        new CreatePatientRequestValidator().TestValidate(Create("ABC", null))
+    public void Create_Malformed_Source_Rejected() =>
+        new CreatePatientRequestValidator().TestValidate(Create("nguồn lạ!", null))
             .ShouldHaveValidationErrorFor(x => x.CustomerSource);
 
     [Theory]
@@ -37,8 +38,8 @@ public class PatientCustomerSourceValidatorTests
             .ShouldHaveValidationErrorFor(x => x.CustomerSourceDetail);
 
     [Fact]
-    public void Update_Unknown_Source_Rejected() =>
-        new UpdatePatientRequestValidator().TestValidate(Update("ABC", null))
+    public void Update_Malformed_Source_Rejected() =>
+        new UpdatePatientRequestValidator().TestValidate(Update("nguồn lạ!", null))
             .ShouldHaveValidationErrorFor(x => x.CustomerSource);
 
     [Fact]
@@ -50,4 +51,22 @@ public class PatientCustomerSourceValidatorTests
     public void Update_Referral_With_Detail_Passes() =>
         new UpdatePatientRequestValidator().TestValidate(Update("REFERRAL", "REF001"))
             .ShouldNotHaveAnyValidationErrors();
+
+    private sealed class FakeCodes(params string[] codes) : ProDiabHis.Application.Codes.ICodeResolver
+    {
+        public Task<IReadOnlyList<ProDiabHis.Application.Codes.CodeItem>> GetAsync(string g, CancellationToken ct = default) =>
+            Task.FromResult<IReadOnlyList<ProDiabHis.Application.Codes.CodeItem>>(
+                codes.Select(c => new ProDiabHis.Application.Codes.CodeItem(c, c)).ToList());
+        public Task<bool> IsValidAsync(string g, string? c, CancellationToken ct = default) => Task.FromResult(codes.Contains(c));
+        public Task<string> LabelAsync(string g, string c, CancellationToken ct = default) => Task.FromResult(c);
+    }
+
+    [Fact]
+    public async Task Source_Checked_Against_Catalog()
+    {
+        (await CustomerSourceCheck.IsAllowedAsync(new FakeCodes("BV_Q2"), "BV_Q2", default)).Should().BeTrue();
+        (await CustomerSourceCheck.IsAllowedAsync(new FakeCodes("BV_Q2"), "WALK_IN", default)).Should().BeFalse();
+        (await CustomerSourceCheck.IsAllowedAsync(null, "ABC", default)).Should().BeFalse();
+        (await CustomerSourceCheck.IsAllowedAsync(null, null, default)).Should().BeTrue();
+    }
 }

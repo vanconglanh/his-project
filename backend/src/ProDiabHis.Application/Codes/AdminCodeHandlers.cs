@@ -215,7 +215,7 @@ public class UpdateCodeDetailCommandHandler : IRequestHandler<UpdateCodeDetailCo
         {
             string code = (string)row.code;
             var overrideRow = await conn.QueryFirstOrDefaultAsync<dynamic>(@"
-                SELECT id FROM diab_his_sys_code_detail
+                SELECT id, extra FROM diab_his_sys_code_detail
                 WHERE code_master_id = @GroupId AND code = @Code AND tenant_id = @TenantId",
                 new { cmd.GroupId, Code = code, TenantId = _tenant.TenantId });
 
@@ -223,7 +223,8 @@ public class UpdateCodeDetailCommandHandler : IRequestHandler<UpdateCodeDetailCo
             var nameEn = cmd.NameEn;
             var sortOrder = cmd.SortOrder ?? (int)row.sort_order;
             var isActive = cmd.IsActive ?? Convert.ToBoolean(row.is_active);
-            var extra = cmd.Extra;
+            // extra null = client khong gui -> giu gia tri dang co hieu luc
+            var extra = cmd.Extra ?? (string?)(overrideRow is null ? row.extra : overrideRow.extra);
 
             if (overrideRow is null)
             {
@@ -263,7 +264,7 @@ public class UpdateCodeDetailCommandHandler : IRequestHandler<UpdateCodeDetailCo
         var nameEn2 = cmd.NameEn;
         var sortOrder2 = cmd.SortOrder ?? (int)row.sort_order;
         var isActive2 = cmd.IsActive ?? Convert.ToBoolean(row.is_active);
-        var extra2 = cmd.Extra;
+        var extra2 = cmd.Extra ?? (string?)row.extra;
 
         await conn.ExecuteAsync(@"
             UPDATE diab_his_sys_code_detail

@@ -34,7 +34,9 @@ public record CreatePatientRequest(
     bool ConfirmCreateDespiteDuplicate = false,
     string? CustomerSource = null,
     string? CustomerSourceDetail = null,
-    Guid? ExamServiceId = null);
+    Guid? ExamServiceId = null,
+    // null = client cu khong gui: giu co neu ngay sinh khong doi, nguoc lai coi la du ngay
+    bool? DobYearOnly = null);
 
 /// <summary>Ho so benh nhan nghi trung, tra ve de le tan doi chieu truoc khi xac nhan tao moi</summary>
 public record PatientDuplicateCandidate(
@@ -79,7 +81,9 @@ public record UpdatePatientRequest(
     string? VisitType = null,
     string? CustomerSource = null,
     string? CustomerSourceDetail = null,
-    Guid? ExamServiceId = null);
+    Guid? ExamServiceId = null,
+    // null = client cu khong gui: giu co neu ngay sinh khong doi, nguoc lai coi la du ngay
+    bool? DobYearOnly = null);
 
 public record UpdatePatientCommand(Guid PatientId, UpdatePatientRequest Request)
     : IRequest<Result<PatientResponse>>;

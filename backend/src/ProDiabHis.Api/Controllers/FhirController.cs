@@ -273,7 +273,7 @@ public class FhirController : ControllerBase
             _        => AdministrativeGender.Other
         };
         if (dto.DateOfBirth.HasValue)
-            fhir.BirthDate = dto.DateOfBirth.Value.ToString("yyyy-MM-dd");
+            fhir.BirthDate = dto.DateOfBirth.Value.ToString(dto.DobYearOnly ? "yyyy" : "yyyy-MM-dd");
         if (!string.IsNullOrEmpty(dto.Phone))
             fhir.Telecom.Add(new ContactPoint
             {

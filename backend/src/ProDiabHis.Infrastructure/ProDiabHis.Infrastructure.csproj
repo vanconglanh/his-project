@@ -40,6 +40,7 @@
   <ItemGroup>
     <!-- Font nhung cho ban in Benh an ngoai tru (Nunito, Roboto, Viga - OFL) -->
     <EmbeddedResource Include="Assets\Fonts\*.ttf" />
+    <EmbeddedResource Include="Assets\bv01-watermark.svg" />
   </ItemGroup>
 
   <ItemGroup>

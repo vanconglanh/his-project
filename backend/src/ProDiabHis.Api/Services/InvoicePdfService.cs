@@ -72,7 +72,7 @@ public class InvoicePdfService : IInvoicePdfService
                         {
                             InfoRow("Bệnh nhân", billing.PatientSummary.FullName);
                             if (billing.PatientSummary.Dob.HasValue)
-                                InfoRow("Ngày sinh", billing.PatientSummary.Dob.Value.ToString("dd/MM/yyyy"));
+                                InfoRow("Ngày sinh", billing.PatientSummary.Dob.Value.ToString(billing.PatientSummary.DobYearOnly ? "yyyy" : "dd/MM/yyyy"));
                             InfoRow("Điện thoại", billing.PatientSummary.Phone);
                         }
                         InfoRow("Hình thức TT", billing.Payer);

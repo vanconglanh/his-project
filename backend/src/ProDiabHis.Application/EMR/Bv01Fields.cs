@@ -1,0 +1,64 @@
+using System.Globalization;
+using System.Text.Json;
+
+namespace ProDiabHis.Application.EMR;
+
+/// <summary>
+/// O bo sung cua Benh an ngoai tru BV-01, luu chung structured_values (trung khoa voi mau "Benh an ngoai tru (TT32)")
+/// -> di cung version snapshot + payload ky so, khong can bang rieng.
+/// </summary>
+public static class Bv01Fields
+{
+    public const string DischargeIcd = "chan_doan_ra_vien_icd";
+    public const string DischargeName = "chan_doan_ra_vien_ten";
+    public const string DischargeSecondary = "chan_doan_ra_vien_phu";
+    public const string ReferralDiagnosis = "chan_doan_noi_gioi_thieu";
+    public const string TreatmentFrom = "dieu_tri_tu_ngay";
+    public const string TreatmentTo = "dieu_tri_den_ngay";
+
+    /// <summary>Thu tu dung dong trong bang Ho so, phim, anh.</summary>
+    public static readonly (string Key, string Label)[] SheetCounts =
+    {
+        ("so_to_xquang", "X-quang"), ("so_to_ct", "CT Scanner"), ("so_to_sieu_am", "Siêu âm"),
+        ("so_to_xet_nghiem", "Xét nghiệm"), ("so_to_khac", "Khác"), ("so_to_toan_bo", "Toàn bộ hồ sơ"),
+    };
+
+    /// <summary>Kiem tra dinh dang; tra ve thong bao loi dau tien hoac null. Ma ICD kiem bang danh muc o handler.</summary>
+    public static string? Validate(JsonElement values)
+    {
+        if (values.ValueKind != JsonValueKind.Object) return null;
+        if (!TryDate(values, TreatmentFrom, out var from)) return "Ngày bắt đầu điều trị ngoại trú không hợp lệ";
+        if (!TryDate(values, TreatmentTo, out var to)) return "Ngày kết thúc điều trị ngoại trú không hợp lệ";
+        if (from is { } f && to is { } t && t < f) return "Ngày kết thúc điều trị ngoại trú phải từ ngày bắt đầu trở đi";
+        foreach (var (key, label) in SheetCounts)
+        {
+            var s = Text(values, key);
+            if (s is not null && (!int.TryParse(s, NumberStyles.None, CultureInfo.InvariantCulture, out var n) || n > 9999))
+                return $"Số tờ {label} phải là số nguyên từ 0 đến 9999";
+        }
+        return null;
+    }
+
+    public static string? Text(JsonElement values, string key)
+    {
+        if (values.ValueKind != JsonValueKind.Object || !values.TryGetProperty(key, out var v)) return null;
+        var s = v.ValueKind switch
+        {
+            JsonValueKind.String => v.GetString(),
+            JsonValueKind.Number => v.GetRawText(),
+            JsonValueKind.Null => null,
+            _ => v.GetRawText()
+        };
+        return string.IsNullOrWhiteSpace(s) ? null : s.Trim();
+    }
+
+    private static bool TryDate(JsonElement values, string key, out DateOnly? date)
+    {
+        date = null;
+        var s = Text(values, key);
+        if (s is null) return true;
+        if (!DateOnly.TryParseExact(s, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) return false;
+        date = d;
+        return true;
+    }
+}

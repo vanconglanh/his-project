@@ -53,6 +53,18 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         EnsureFonts();
     }
 
+    private static readonly string? Watermark = LoadWatermark();
+
+    private static string? LoadWatermark()
+    {
+        var asm = typeof(QuestPdfOutpatientRecordExporter).Assembly;
+        var name = asm.GetManifestResourceNames().FirstOrDefault(n => n.EndsWith("bv01-watermark.svg", StringComparison.Ordinal));
+        if (name is null) return null;
+        using var s = asm.GetManifestResourceStream(name)!;
+        using var r = new StreamReader(s);
+        return r.ReadToEnd();
+    }
+
     public static void EnsureFonts()
     {
         if (_fontsRegistered) return;
@@ -163,6 +175,10 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         page.Margin(0);
         page.PageColor(Colors.White);
         page.DefaultTextStyle(x => x.FontFamily(FRoboto).FontSize(BodyFont).FontColor(Ink));
+        // Hinh mo logo 3 nguoi, do trong 15%, goc phai duoi, nam SAU noi dung
+        if (Watermark is not null)
+            page.Background().AlignBottom().AlignRight().PaddingRight(17).PaddingBottom(76)
+                .Width(120).Height(172).Svg(Watermark).FitArea();
         page.Header().Element(c => Header(c, ctx.Header, logo, title));
         page.Footer().Column(f =>
         {
@@ -341,7 +357,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                         rr.RelativeItem().Text(t =>
                         {
                             var age = OutpatientPrintRules.AgeAt(ctx.DateOfBirth, ctx.PrintDate);
-                            t.Span(ctx.DateOfBirth.ToString("dd/MM/yyyy", Inv)).FontFamily(FViga).FontSize(10).FontColor(Muted);
+                            t.Span(ctx.DateOfBirth.ToString(ctx.DobYearOnly ? "yyyy" : "dd/MM/yyyy", Inv)).FontFamily(FViga).FontSize(10).FontColor(Muted);
                             t.Span("  ·  ").FontSize(10).FontColor(Muted);
                             t.Span($"{age} tuổi").FontSize(10).FontColor(Muted);
                         });
@@ -499,7 +515,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
     // ───────────────────────── Tong ket ─────────────────────────
     private static void SummaryPage(IContainer c, OutpatientRecordPdfContext ctx)
     {
-        var course = string.Join("\n", new[] { ctx.MedicalHistory, ctx.GeneralExam is null ? null : "Khám: " + ctx.GeneralExam }
+        var course = ctx.SummaryCourse ?? string.Join("\n", new[] { ctx.MedicalHistory, ctx.GeneralExam is null ? null : "Khám: " + ctx.GeneralExam }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
         RoundedBox(c, 8, b => b.Column(col =>
@@ -508,7 +524,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
             {
                 const float lw = 135;
                 body.Item().EnsureSpace(45).Element(x => LabeledPara(x, "1. Quá trình bệnh lý và diễn biến lâm sàng:", course, lw));
-                body.Item().PaddingTop(8).EnsureSpace(45).Element(x => LabeledPara(x, "2. Tóm tắt kết quả xét nghiệm cận lâm sàng có giá trị chẩn đoán:", ctx.ClsSummary, lw));
+                body.Item().PaddingTop(8).EnsureSpace(45).Element(x => LabeledPara(x, "2. Tóm tắt kết quả xét nghiệm cận lâm sàng có giá trị chẩn đoán:", ctx.SummaryCls ?? ctx.ClsSummary, lw));
                 body.Item().PaddingTop(8).Text("3. Chẩn đoán ra viện:").Bold().FontSize(8).FontColor(Cari);
                 body.Item().PaddingTop(3).Row(r =>
                 {
@@ -533,17 +549,17 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                     {
                         r.RelativeItem().Element(x => LabeledPara(x, label, d.Name, lw));
                         r.ConstantItem(8);
-                        r.AutoItem().Element(x => IcdBoxes(x, d.IcdCode));
+                        r.AutoItem().Element(x => IcdBoxes(x, d.IcdCode ?? OutpatientPrintRules.FirstIcdInText(d.Name)));
                     });
                 }
-                body.Item().PaddingTop(8).EnsureSpace(45).Element(x => LabeledPara(x, "4. Phương pháp điều trị:", ctx.Treatment, lw));
+                body.Item().PaddingTop(8).EnsureSpace(45).Element(x => LabeledPara(x, "4. Phương pháp điều trị:", ctx.SummaryTreatment ?? ctx.Treatment, lw));
                 body.Item().PaddingTop(8).EnsureSpace(45).Element(x => LabeledPara(x, "5. Tình trạng người bệnh ra viện:", ctx.DischargeCondition, lw));
                 body.Item().PaddingTop(8).EnsureSpace(45).Element(x => LabeledPara(x, "6. Hướng điều trị và các chế độ tiếp theo:", ctx.FollowUpPlan, lw));
             });
 
             col.Item().ShowEntire().BorderTop(0.75f).BorderColor(Cari).Row(r =>
             {
-                r.RelativeItem(1.05f).BorderRight(0.75f).BorderColor(Cari).Element(RecordsTable);
+                r.RelativeItem(1.05f).BorderRight(0.75f).BorderColor(Cari).Element(x => RecordsTable(x, ctx));
                 r.RelativeItem(1.05f).BorderRight(0.75f).BorderColor(Cari).Padding(8).Column(h =>
                 {
                     h.Item().Text("Người giao hồ sơ:").Bold().FontSize(7.5f).FontColor(Cari);
@@ -556,7 +572,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         }));
     }
 
-    private static void RecordsTable(IContainer c)
+    private static void RecordsTable(IContainer c, OutpatientRecordPdfContext ctx)
     {
         c.Table(t =>
         {
@@ -565,11 +581,13 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                 .AlignCenter().Text("Hồ sơ, phim, ảnh").Bold().FontSize(7.5f).FontColor(Cari);
             t.Cell().BorderBottom(0.6f).BorderColor(Cari).PaddingVertical(2).PaddingLeft(5).Text("Loại").Bold().FontSize(7);
             t.Cell().BorderBottom(0.6f).BorderLeft(0.6f).BorderColor(Cari).PaddingVertical(2).AlignCenter().Text("Số tờ").Bold().FontSize(7);
-            // Dot 1: HIS chua luu so to -> de trong cho dien tay
-            foreach (var label in new[] { "- X-quang", "- CT Scanner", "- Siêu âm", "- Xét nghiệm", "- Khác: ..................", "- Toàn bộ hồ sơ" })
+            for (var i = 0; i < Bv01Fields.SheetCounts.Length; i++)
             {
+                var label = "- " + Bv01Fields.SheetCounts[i].Label;
+                if (Bv01Fields.SheetCounts[i].Key == "so_to_khac") label += ": " + (ctx.SheetOtherName ?? "..................");
+                var count = ctx.SheetCounts is { } sc && i < sc.Count ? sc[i] ?? "" : "";
                 t.Cell().BorderBottom(0.4f).BorderColor(Line).PaddingVertical(2).PaddingLeft(5).Text(label).FontSize(7);
-                t.Cell().BorderBottom(0.4f).BorderLeft(0.6f).BorderColor(Line).PaddingVertical(2).AlignCenter().Text("").FontSize(7);
+                t.Cell().BorderBottom(0.4f).BorderLeft(0.6f).BorderColor(Line).PaddingVertical(2).AlignCenter().Text(count).FontFamily(FViga).FontSize(7.5f).FontColor(Cari);
             }
         });
     }

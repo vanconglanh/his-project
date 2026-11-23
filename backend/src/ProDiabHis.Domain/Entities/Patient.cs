@@ -10,6 +10,8 @@ public class Patient : BaseEntity, ITenantScoped
     public string FullName { get; set; } = string.Empty;
     public string? Gender { get; set; }
     public DateOnly? DateOfBirth { get; set; }
+    /// <summary>Chi biet nam sinh: DateOfBirth = yyyy-01-01 (migration 9258)</summary>
+    public bool DobYearOnly { get; set; }
     /// <summary>CMND/CCCD da ma hoa AES-256-GCM</summary>
     public string? IdNumberEnc { get; set; }
     public string? IdNumberMasked { get; set; }

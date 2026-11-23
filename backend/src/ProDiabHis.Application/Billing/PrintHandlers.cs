@@ -108,17 +108,17 @@ internal static class BillingPrintData
         using (var conn = dapper.CreateConnection())
         {
             var row = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT full_name, date_of_birth AS dob, gender, phone_enc FROM diab_his_pat_patients WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
+                "SELECT full_name, date_of_birth AS dob, dob_year_only, gender, phone_enc FROM diab_his_pat_patients WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
                 new { id = billing.PatientId.ToString(), tenantId });
 
             if (row != null)
             {
                 patient = new PatientSummaryDto(
                     (string)row.full_name,
-                    row.dob == null ? null : DateOnly.FromDateTime((DateTime)row.dob),
+                    row.dob == null ? (DateOnly?)null : DateOnly.FromDateTime((DateTime)row.dob),
                     (string?)row.gender,
                     PiiCrypto.Unprotect((string?)row.phone_enc),
-                    null);
+                    null, Convert.ToBoolean((object)row.dob_year_only));
             }
 
             letterhead = await conn.QueryFirstOrDefaultAsync<LetterheadDto>(

@@ -38,7 +38,8 @@ public record PatientResponse(
     List<GuardianResponse>? Guardians = null,
     string? CustomerSource = null,
     string? CustomerSourceDetail = null,
-    Guid? ExamServiceId = null);
+    Guid? ExamServiceId = null,
+    bool DobYearOnly = false);
 
 public record EncounterSummaryDto(
     Guid Id,

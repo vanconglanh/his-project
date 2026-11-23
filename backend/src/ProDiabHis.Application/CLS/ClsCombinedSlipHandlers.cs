@@ -166,7 +166,7 @@ public class GetCombinedClsSlipPdfQueryHandler : IRequestHandler<GetCombinedClsS
             enc.PatientCode ?? "", enc.PatientFullName ?? "", enc.PatientGender,
             enc.PatientDob.HasValue ? DateOnly.FromDateTime(enc.PatientDob.Value) : null,
             dxCode, dxName, enc.DoctorFullName,
-            groups.SelectMany(g => g.Items).ToList());
+            groups.SelectMany(g => g.Items).ToList(), enc.PatientDobYearOnly);
 
         return Result<byte[]>.Success(_builder.BuildCombinedOrderSlip(data, groups));
     }

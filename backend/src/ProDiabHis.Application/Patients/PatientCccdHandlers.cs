@@ -56,7 +56,7 @@ public class CheckCccdDuplicateQueryHandler : IRequestHandler<CheckCccdDuplicate
         Compare(CccdComparableField.FullName, patient.FullName, query.FullName);
         Compare(CccdComparableField.Gender, patient.Gender, query.Gender);
         Compare(CccdComparableField.DateOfBirth,
-            patient.DateOfBirth?.ToString("dd/MM/yyyy"), query.DateOfBirth?.ToString("dd/MM/yyyy"));
+            PatientMappingHelper.FormatDob(patient.DateOfBirth, patient.DobYearOnly), query.DateOfBirth?.ToString("dd/MM/yyyy"));
         Compare(CccdComparableField.Address, patient.Street, query.Address);
 
         return diffs;
@@ -160,9 +160,9 @@ public class ApplyCccdFieldUpdatesCommandHandler : IRequestHandler<ApplyCccdFiel
                 return oldGender;
 
             case CccdComparableField.DateOfBirth:
-                var oldDob = patient.DateOfBirth?.ToString("dd/MM/yyyy");
+                var oldDob = PatientMappingHelper.FormatDob(patient.DateOfBirth, patient.DobYearOnly);
                 if (DateOnly.TryParseExact(item.NewValue, "dd/MM/yyyy", out var dob))
-                    patient.DateOfBirth = dob;
+                { patient.DateOfBirth = dob; patient.DobYearOnly = false; }
                 return oldDob;
 
             case CccdComparableField.Address:

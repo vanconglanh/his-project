@@ -28,6 +28,18 @@ public static class PatientMappingHelper
         return months < 0 ? 0 : months;
     }
 
+    /// <summary>Chi biet nam -> chuan hoa ve 01/01 de moi noi dung chung mot quy uoc</summary>
+    public static DateOnly? NormalizeDob(DateOnly? dob, bool yearOnly) =>
+        dob is { } d && yearOnly ? new DateOnly(d.Year, 1, 1) : dob;
+
+    /// <summary>Ngay dung xet quy tac tuoi toi thieu: chi biet nam -> lay 31/12 (tuoi nho nhat co the)</summary>
+    public static DateOnly? YoungestDob(DateOnly? dob, bool yearOnly) =>
+        dob is { } d && yearOnly ? new DateOnly(d.Year, 12, 31) : dob;
+
+    /// <summary>Hien thi ngay sinh: yyyy neu chi biet nam, nguoc lai dd/MM/yyyy</summary>
+    public static string? FormatDob(DateOnly? dob, bool yearOnly) =>
+        dob?.ToString(yearOnly ? "yyyy" : "dd/MM/yyyy", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Mask CMND: giu 2 ki tu dau va 2 ki tu cuoi, an phan giua</summary>
     public static string? MaskIdNumber(string? plain)
     {
