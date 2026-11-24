@@ -18,6 +18,33 @@ public class OutpatientRecordPrintTests
         => OutpatientPrintRules.IcdBoxes(input).Should().Be(expected);
 
     [Fact]
+    public void OrganExam_gop_o_rieng_mau_beo_phi_theo_thu_tu()
+    {
+        var v = new Dictionary<string, string?> { ["kham_ho_hap"] = "Phổi trong", ["kham_tuan_hoan"] = "Tim đều", ["kham_tieu_hoa"] = " " };
+        string? Get(string k) => v.GetValueOrDefault(k);
+
+        OutpatientPrintRules.OrganExam(null, Get).Should().Be("Tuần hoàn: Tim đều\nHô hấp: Phổi trong");
+        OutpatientPrintRules.OrganExam("Ô gộp", Get).Should().Be("Ô gộp\nTuần hoàn: Tim đều\nHô hấp: Phổi trong");
+        OutpatientPrintRules.OrganExam("Ô gộp", _ => null).Should().Be("Ô gộp");
+        OutpatientPrintRules.OrganExam(null, _ => null).Should().BeNull();
+    }
+
+    [Fact]
+    public void BhytNgaySinh_chi_biet_nam_thi_ghi_yyyy()
+    {
+        var dob = new DateTime(1992, 1, 1);
+        ProDiabHis.Infrastructure.Bhyt.BhytXmlGeneratorImpl.FormatNgaySinh(dob, true).Should().Be("1992");
+        ProDiabHis.Infrastructure.Bhyt.BhytXmlGeneratorImpl.FormatNgaySinh(dob, false).Should().Be("1992-01-01");
+        ProDiabHis.Infrastructure.Bhyt.BhytXmlGeneratorImpl.FormatNgaySinh(null, true).Should().Be("");
+
+        // Qua serializer that: nam le khong bi hieu nham thanh ngay-gio
+        string Xml(string ngaySinh) => new ProDiabHis.Infrastructure.Bhyt.BhytXmlSerializerImpl().Serialize(1, "PK", "202611",
+            new[] { new ProDiabHis.Application.Bhyt.BhytExportItemData(1, 1, $"{{\"NgaySinh\":\"{ngaySinh}\"}}", "LK1", null, null, 0m) });
+        Xml("1992").Should().Contain(">1992<");
+        Xml("1992-01-01").Should().Contain(">19920101<");
+    }
+
+    [Fact]
     public void MissingRequiredFields_bao_tung_truong_va_gioi_tinh_OTHER()
     {
         var missing = OutpatientPrintRules.MissingRequiredFields("", null, " ", "OTHER");

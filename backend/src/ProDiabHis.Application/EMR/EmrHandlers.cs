@@ -530,7 +530,7 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             PersonalHistory: V("tien_su_ban_than", "tien_su", "tien_su_dtd"),
             FamilyHistory: V("tien_su_gia_dinh"),
             GeneralExam: V("kham_toan_than", "kham_lam_sang"),
-            OrganExam: V("kham_cac_bo_phan", "kham_bo_phan"),
+            OrganExam: OutpatientPrintRules.OrganExam(V("kham_cac_bo_phan", "kham_bo_phan"), k => V(k)),
             ClsSummary: clsSummary,
             InitialDiagnosis: V("chan_doan_ban_dau", "chan_doan", "chan_doan_bien_chung"),
             Treatment: string.IsNullOrWhiteSpace(treatment) ? null : treatment,

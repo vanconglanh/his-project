@@ -50,6 +50,10 @@ public class BhytXmlGeneratorImpl : IBhytXmlGenerator
     private static string Str(object? v) => v is null || v is DBNull ? "" : Convert.ToString(v) ?? "";
     private static DateTime? Dt(object? v) => v is null || v is DBNull ? null : Convert.ToDateTime(v);
 
+    /// <summary>Chi biet nam sinh (dob_year_only) -> chi ghi yyyy.</summary>
+    public static string FormatNgaySinh(DateTime? dob, bool yearOnly)
+        => dob?.ToString(yearOnly ? "yyyy" : "yyyy-MM-dd") ?? "";
+
     private static object? Col(IDictionary<string, object?>? row, string name)
         => row is not null && row.TryGetValue(name, out var v) ? v : null;
 
@@ -146,7 +150,7 @@ public class BhytXmlGeneratorImpl : IBhytXmlGenerator
                 // MA_BN = ma benh nhan cua co so (pat_patients.code); chua co ma -> fallback ve patient_id.
                 MaBn: string.IsNullOrWhiteSpace(patientCode) ? Str(Col(e, "patient_id")) : patientCode,
                 HoTen: Str(Col(e, "full_name")),
-                NgaySinh: Dt(Col(e, "date_of_birth"))?.ToString("yyyy-MM-dd") ?? "",
+                NgaySinh: FormatNgaySinh(Dt(Col(e, "date_of_birth")), Int(Col(e, "dob_year_only"), 0) != 0),
                 GioiTinh: Str(Col(e, "gender")) == "FEMALE" ? 2 : 1,
                 // Hang muc 6: so the BHYT luu ma hoa AES-256-GCM -> BAT BUOC giai ma,
                 // neu khong file XML giam dinh se chua ciphertext.

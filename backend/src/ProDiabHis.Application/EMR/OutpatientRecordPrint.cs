@@ -183,6 +183,27 @@ public static class OutpatientPrintRules
         return m.Success ? m.Groups[1].Value : null;
     }
 
+    /// <summary>O kham rieng cua mau Beo phi (SUNS), theo thu tu tren form.</summary>
+    private static readonly (string Key, string Label)[] OrganFields =
+    {
+        ("kham_dau_mat_co", "Đầu - Mặt - Cổ"), ("kham_tuan_hoan", "Tuần hoàn"), ("kham_ho_hap", "Hô hấp"),
+        ("kham_tieu_hoa", "Tiêu hóa"), ("kham_than_tiet_nieu", "Thận - Tiết niệu - Sinh dục"),
+        ("kham_than_kinh", "Thần kinh"), ("kham_co_xuong_khop", "Cơ - Xương - Khớp"),
+        ("kham_noi_tiet", "Nội tiết, dinh dưỡng & khác")
+    };
+
+    /// <summary>IV.2 Cac bo phan: o gop (neu co) roi toi tung o rieng, moi o mot dong "Nhan: noi dung".</summary>
+    public static string? OrganExam(string? combined, Func<string, string?> value)
+    {
+        var lines = OrganFields
+            .Select(f => (f.Label, Text: value(f.Key)?.Trim()))
+            .Where(x => !string.IsNullOrEmpty(x.Text))
+            .Select(x => $"{x.Label}: {x.Text}")
+            .ToList();
+        if (!string.IsNullOrWhiteSpace(combined)) lines.Insert(0, combined.Trim());
+        return lines.Count == 0 ? null : string.Join("\n", lines);
+    }
+
     public static int AgeAt(DateOnly dob, DateOnly at)
     {
         var age = at.Year - dob.Year;

@@ -21,7 +21,7 @@ WHERE t.id = @t AND t.deleted_at IS NULL";
     /// </summary>
     public const string Encounters = @"
 SELECT e.id, e.patient_id, e.doctor_id, e.room_id, e.started_at, e.finished_at,
-       p.code AS patient_code, p.full_name, p.date_of_birth, p.gender,
+       p.code AS patient_code, p.full_name, p.date_of_birth, p.dob_year_only, p.gender,
        i.card_no_enc AS ma_the_bhyt_enc, i.hospital_code AS ma_dkbd,
        i.valid_from AS gt_the_tu, i.valid_to AS gt_the_den,
        i.coverage_percent AS muc_huong
