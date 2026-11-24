@@ -42,7 +42,7 @@ import {
   useEncounterLockState,
   useStartEncounter,
 } from "@/lib/hooks/use-encounters";
-import { useSignEmr } from "@/lib/hooks/use-emr";
+import { useEmr, useSignEmr } from "@/lib/hooks/use-emr";
 import { useCreateVitalSigns, useVitalSigns } from "@/lib/hooks/use-vital-signs";
 import { mergeVitals, mergedToFormDefaults } from "@/lib/utils/vital-merge";
 import type { VitalSignsRequest } from "@/lib/api/types";
@@ -57,6 +57,7 @@ import {
 import { usePermissions } from "@/lib/hooks/use-permissions";
 import { useBillingsByEncounter, useCreateBilling } from "@/lib/hooks/use-billing";
 import { toast } from "sonner";
+import { OUTPATIENT_TEMPLATE_ID } from "./tabs/Bv01Section";
 import type { DiagnosisType, Icd10Response } from "@/lib/api/types";
 
 interface Props {
@@ -74,6 +75,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const isNursing = isNursingRole(roles);
 
   const { data: encounter, isLoading, error: encounterError } = useEncounter(encounterId);
+  const { data: emrForPrint } = useEmr(encounterId);
   const { data: lockState } = useEncounterLockState(encounterId);
   const { data: clsRounds } = useClsRounds(encounterId);
   const { data: allergies } = useAllergies(encounter?.patient_id ?? "");
@@ -283,6 +285,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
               body: { room_id: roomId, reason: "Bác sĩ chuyển phòng từ màn khám bệnh" },
             });
         }}
+        canPrintEncounter={emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID}
         onPrintEncounter={() => window.open(`/encounters/${encounterId}/print`, "_blank")}
         onPrintCls={() => window.open(`/encounters/${encounterId}/cls-print`, "_blank")}
         canManageBilling={has("billing.write")}

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { CheckCircle } from "lucide-react";
-import { Bv01Section, BV01_KEYS } from "./Bv01Section";
+import { Bv01Section, OUTPATIENT_TEMPLATE_ID, hasBv01Leftover } from "./Bv01Section";
 import { EmrEditor } from "@/components/domain/EmrEditor";
 import { EmrTemplateSelector } from "@/components/domain/EmrTemplateSelector";
 import { DynamicFormRenderer, validateRequiredFields } from "@/components/emr/DynamicFormRenderer";
@@ -17,7 +17,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { useEmr } from "@/lib/hooks/use-emr";
+import { useEmr, useEmrTemplates } from "@/lib/hooks/use-emr";
 import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import type { EmrFormSchema, EmrTemplateResponse } from "@/lib/api/types";
@@ -29,6 +29,7 @@ interface Props {
 
 export function EmrTabPanel({ encounterId, canEdit }: Props) {
   const { data: emr } = useEmr(encounterId);
+  const { data: templates } = useEmrTemplates();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>();
   const [templateContent, setTemplateContent] = useState<Record<string, unknown> | undefined>();
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
@@ -76,10 +77,18 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
     setSelectedTemplateId(template.id);
     setSelectedTemplateSchema(template.structured_json ?? null);
     setPickedTemplateThisSession(true);
-    // Ô BV-01 không phụ thuộc mẫu: đổi mẫu không làm mất
-    setStructuredValues((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => BV01_KEYS.has(k))));
+    // Chỉ giữ ô mà mẫu mới cũng có (không giữ ngầm ô của mẫu cũ)
+    const keep = new Set((template.structured_json ?? []).map((f) => f.key));
+    if (template.id === OUTPATIENT_TEMPLATE_ID) ["chan_doan_ra_vien_icd", "chan_doan_ra_vien_ten"].forEach((k) => keep.add(k));
+    setStructuredValues((prev) => Object.fromEntries(Object.entries(prev).filter(([k]) => keep.has(k))));
     setShowRequiredErrors(false); // reset lỗi khi chọn mẫu mới
   }, []);
+
+  // Lượt khám chưa có bệnh án: hiện sẵn mẫu Bệnh án ngoại trú. Không đánh dấu "đã sửa" nên chỉ mở xem thì không tạo bệnh án.
+  const defaultTemplate = templates?.find((t) => t.id === OUTPATIENT_TEMPLATE_ID);
+  useEffect(() => {
+    if (emr === null && canEdit && !pickedTemplateThisSession && defaultTemplate) applyTemplate(defaultTemplate);
+  }, [emr, canEdit, pickedTemplateThisSession, defaultTemplate, applyTemplate]);
 
   const handleTemplateSelect = useCallback((template: EmrTemplateResponse) => {
     const hasData = Object.values(structuredValues).some((v) =>
@@ -123,16 +132,22 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
     return emr?.schema_snapshot ?? null;
   }, [pickedTemplateThisSession, isSigned, selectedTemplateSchema, emr?.schema_snapshot]);
 
+  const activeTemplateId = pickedTemplateThisSession && !isSigned ? selectedTemplateId : emr?.template_id ?? undefined;
+  const isOutpatient = activeTemplateId === OUTPATIENT_TEMPLATE_ID;
+  const showBv01 = isOutpatient || hasBv01Leftover(structuredValues, activeSchema);
+
   // BM-64: validate trường required trước khi lưu; chỉ validate khi có schema
   const handleBeforeSave = useCallback((): boolean => {
     if (!activeSchema || activeSchema.length === 0) return true;
-    const missing = validateRequiredFields(activeSchema, structuredValues);
+    // Mẫu Bệnh án ngoại trú: ô bắt buộc chỉ chặn khi ký (backend), lưu nháp vẫn được; số ngoài ngưỡng vẫn chặn
+    const schema = isOutpatient ? activeSchema.map((f) => ({ ...f, required: false })) : activeSchema;
+    const missing = validateRequiredFields(schema, structuredValues);
     if (missing.length > 0) {
       setShowRequiredErrors(true);
       return false;
     }
     return true;
-  }, [activeSchema, structuredValues]);
+  }, [activeSchema, structuredValues, isOutpatient]);
 
   const showLegacyNotice = isSigned && !emr?.schema_snapshot;
 
@@ -182,13 +197,15 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         </div>
       )}
 
-      <Bv01Section
-        encounterId={encounterId}
-        activeSchema={activeSchema}
-        values={structuredValues}
-        onChange={handleFieldChange}
-        readOnly={isSigned || !canEdit}
-      />
+      {showBv01 && (
+        <Bv01Section
+          encounterId={encounterId}
+          activeSchema={activeSchema}
+          values={structuredValues}
+          onChange={handleFieldChange}
+          readOnly={isSigned || !canEdit}
+        />
+      )}
 
       <EmrEditor
         encounterId={encounterId}

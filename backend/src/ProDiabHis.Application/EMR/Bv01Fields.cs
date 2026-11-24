@@ -9,6 +9,13 @@ namespace ProDiabHis.Application.EMR;
 /// </summary>
 public static class Bv01Fields
 {
+    /// <summary>Mau he thong "Benh an ngoai tru (TT32)" - mau DUY NHAT duoc in BV-01.</summary>
+    public const string TemplateId = "aaaaaaaa-0004-0000-0000-000000000004";
+    public const string TemplateNotPrintable = "EMR_TEMPLATE_NOT_PRINTABLE";
+
+    public static bool IsPrintable(string? templateId) =>
+        string.Equals(templateId, TemplateId, StringComparison.OrdinalIgnoreCase);
+
     public const string DischargeIcd = "chan_doan_ra_vien_icd";
     public const string DischargeName = "chan_doan_ra_vien_ten";
     public const string DischargeSecondary = "chan_doan_ra_vien_phu";

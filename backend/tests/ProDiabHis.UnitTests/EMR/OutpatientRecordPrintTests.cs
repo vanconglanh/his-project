@@ -30,6 +30,17 @@ public class OutpatientRecordPrintTests
     }
 
     [Fact]
+    public void Chi_mau_TT32_duoc_in_va_thieu_gioi_tinh_bi_liet_ke()
+    {
+        Bv01Fields.IsPrintable("AAAAAAAA-0004-0000-0000-000000000004").Should().BeTrue();
+        Bv01Fields.IsPrintable("aaaaaaaa-0003-0000-0000-000000000003").Should().BeFalse();
+        Bv01Fields.IsPrintable(null).Should().BeFalse();
+        ProDiabHis.Infrastructure.Bhyt.BhytXmlGeneratorImpl.MissingGenderPatients(new[]
+            { ("BN1", "A", "MALE"), ("BN2", "B", ""), ("BN2", "B", ""), ("", "C", "OTHER"), ("BN4", "D", "female") })
+            .Should().Equal("BN2 - B", "C");
+    }
+
+    [Fact]
     public void BhytNgaySinh_chi_biet_nam_thi_ghi_yyyy()
     {
         var dob = new DateTime(1992, 1, 1);

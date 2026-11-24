@@ -430,3 +430,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## BV-01 tron goi (9258) - 2026-11-24
 
 - `9258_bv01_year_only_dob_customer_source.sql`: them `diab_his_pat_patients.dob_year_only` (chi biet nam sinh) va danh muc `CUSTOMER_SOURCE` (extra.referral_group Y_TE/TU_DEN). Chi them, idempotent. Chay TRUOC khi deploy backend (EF map cot moi).
+
+## Mau Benh an ngoai tru mac dinh (9259) - 2026-11-24
+
+- `9259_tt32_outpatient_default.sql`: mau TT32 du o ban in BV-01, la mau mac dinh; bo co mac dinh cua mau Beo phi. Khong sua benh an. Idempotent.

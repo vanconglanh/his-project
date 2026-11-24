@@ -55,6 +55,8 @@ export interface EncounterToolbarProps {
   onClose: () => void;
   onTransferRoom: (roomId: string) => void;
   onPrintEncounter: () => void;
+  /** Chỉ bệnh án đã lưu bằng mẫu Bệnh án ngoại trú mới in được. */
+  canPrintEncounter?: boolean;
   onPrintCls: () => void;
   /** Item 5 — nút Lập hoá đơn / Xem hoá đơn (chỉ hiện nếu FE có quyền billing.write). */
   canManageBilling?: boolean;
@@ -129,6 +131,7 @@ export function EncounterToolbar({
   onClose,
   onTransferRoom,
   onPrintEncounter,
+  canPrintEncounter = true,
   onPrintCls,
   canManageBilling,
   hasBilling,
@@ -247,7 +250,9 @@ export function EncounterToolbar({
             <ChevronDown className="h-4 w-4" aria-hidden="true" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={onPrintEncounter}>In phiếu khám</DropdownMenuItem>
+            <DropdownMenuItem onClick={onPrintEncounter} disabled={!canPrintEncounter}>
+              {canPrintEncounter ? "In bệnh án ngoại trú" : "In bệnh án (chỉ mẫu Bệnh án ngoại trú đã lưu)"}
+            </DropdownMenuItem>
             <DropdownMenuItem onClick={onPrintCls}>In phiếu chỉ định CLS</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

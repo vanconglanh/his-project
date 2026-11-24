@@ -25,6 +25,9 @@ const G4 = "Hồ sơ, phim, ảnh (số tờ)";
 const TA = { type: "textarea" as const, colSpan: 2 as const };
 const num = (key: string, label: string) => ({ key, label, type: "number" as const, group: G4, min: 0, max: 9999 });
 
+/** Mẫu hệ thống "Bệnh án ngoại trú (TT32)": mẫu mặc định và là mẫu duy nhất in được BV-01. */
+export const OUTPATIENT_TEMPLATE_ID = "aaaaaaaa-0004-0000-0000-000000000004";
+
 export const BV01_FIELDS: EmrFormSchema = [
   { key: "chan_doan_noi_gioi_thieu", label: "Chẩn đoán nơi giới thiệu", type: "text", group: "I. Hành chính", colSpan: 2 },
   { key: "qua_trinh_benh_ly", label: "Quá trình bệnh lý", group: G1, ...TA },
@@ -58,6 +61,18 @@ function vnDate(iso?: string | null): string | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d.toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
 }
 
+/** Ô chẩn đoán ra viện dạng chữ của mẫu TT32 cũ: chỉ hiện khi bệnh án đã có dữ liệu (bản in vẫn đọc). */
+const LEGACY_FIELDS: EmrFormSchema = [
+  { key: "benh_chinh", label: "Bệnh chính (mẫu cũ)", type: "textarea", group: G3, colSpan: 2 },
+  { key: "benh_kem_theo", label: "Bệnh kèm theo (mẫu cũ)", type: "textarea", group: G3, colSpan: 2 },
+];
+
+/** Bệnh án dùng mẫu khác nhưng còn dữ liệu BV-01 đã nhập trước đây: vẫn hiện để không mất. */
+export function hasBv01Leftover(values: EmrFormValues, schema: EmrFormSchema | null): boolean {
+  const inTemplate = new Set((schema ?? []).map((f) => f.key));
+  return [...BV01_KEYS].some((k) => !inTemplate.has(k) && values[k] !== undefined && values[k] !== null && values[k] !== "");
+}
+
 interface Props {
   encounterId: string;
   activeSchema: EmrFormSchema | null;
@@ -83,7 +98,7 @@ export function Bv01Section({ encounterId, activeSchema, values, onChange, readO
   const relative = contacts?.[0] ?? patient?.guardians?.[0];
 
   const inTemplate = new Set((activeSchema ?? []).map((f) => f.key));
-  const schema = BV01_FIELDS.filter((f) => !inTemplate.has(f.key));
+  const schema = [...BV01_FIELDS, ...LEGACY_FIELDS.filter((f) => !!values[f.key])].filter((f) => !inTemplate.has(f.key));
   // Tự điền từ lượt khám, bác sĩ sửa được; chỉ lưu khi bác sĩ sửa (bản in dùng cùng quy tắc)
   const shown: EmrFormValues = { ...values };
   if (!shown.dieu_tri_tu_ngay) shown.dieu_tri_tu_ngay = vnDate(encounter?.started_at ?? encounter?.created_at);
@@ -111,7 +126,7 @@ export function Bv01Section({ encounterId, activeSchema, values, onChange, readO
 
   return (
     <div className="rounded-lg border bg-card p-4 space-y-4" data-testid="bv01-section">
-      <h3 className="text-sm font-semibold">Bệnh án ngoại trú BV-01 (các ô in trên bệnh án)</h3>
+      <h3 className="text-sm font-semibold">Bệnh án ngoại trú: thông tin in trên bệnh án</h3>
       <dl className="grid grid-cols-1 gap-x-6 gap-y-1 text-sm sm:grid-cols-2 lg:grid-cols-3">
         {info.map(([label, v]) => (
           <div key={label} className="min-w-0">

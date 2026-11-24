@@ -50,6 +50,11 @@ public class BhytXmlGeneratorImpl : IBhytXmlGenerator
     private static string Str(object? v) => v is null || v is DBNull ? "" : Convert.ToString(v) ?? "";
     private static DateTime? Dt(object? v) => v is null || v is DBNull ? null : Convert.ToDateTime(v);
 
+    public static List<string> MissingGenderPatients(IEnumerable<(string Code, string Name, string Gender)> patients) =>
+        patients.Where(p => p.Gender.Trim().ToUpperInvariant() is not ("MALE" or "FEMALE"))
+            .Select(p => string.IsNullOrWhiteSpace(p.Code) ? p.Name : $"{p.Code} - {p.Name}")
+            .Distinct().ToList();
+
     /// <summary>Chi biet nam sinh (dob_year_only) -> chi ghi yyyy.</summary>
     public static string FormatNgaySinh(DateTime? dob, bool yearOnly)
         => dob?.ToString(yearOnly ? "yyyy" : "yyyy-MM-dd") ?? "";
@@ -95,6 +100,18 @@ public class BhytXmlGeneratorImpl : IBhytXmlGenerator
         // -> drugs.route (da COALESCE trong BhytXmlSql.PrescriptionItems). Neu ca 2 rong => KHONG phat
         // hanh XML, gom danh sach thuoc thieu duong dung roi bao loi DRUG_ROUTE_MISSING (khong hardcode).
         var missingRouteDrugs = new List<string>();
+
+        // Gioi tinh bat buoc Nam/Nu: thieu -> chan ca file, khong tu ghi thanh Nam.
+        var missingGender = MissingGenderPatients(encounters.Select(x =>
+        {
+            var r = (IDictionary<string, object?>)x;
+            return (Str(Col(r, "patient_code")), Str(Col(r, "full_name")), Str(Col(r, "gender")));
+        }));
+        if (missingGender.Count > 0)
+            return new BhytXmlGenerateResult(false, encounters.Count, 0, [],
+                "PATIENT_GENDER_MISSING: Không thể xuất XML vì thiếu giới tính (Nam/Nữ) của các bệnh nhân sau: "
+                + string.Join("; ", missingGender)
+                + ". Vui lòng bổ sung giới tính trong hồ sơ bệnh nhân, lưu rồi xuất lại.");
 
         foreach (var enc in encounters)
         {
@@ -151,7 +168,7 @@ public class BhytXmlGeneratorImpl : IBhytXmlGenerator
                 MaBn: string.IsNullOrWhiteSpace(patientCode) ? Str(Col(e, "patient_id")) : patientCode,
                 HoTen: Str(Col(e, "full_name")),
                 NgaySinh: FormatNgaySinh(Dt(Col(e, "date_of_birth")), Int(Col(e, "dob_year_only"), 0) != 0),
-                GioiTinh: Str(Col(e, "gender")) == "FEMALE" ? 2 : 1,
+                GioiTinh: Str(Col(e, "gender")).Trim().ToUpperInvariant() == "FEMALE" ? 2 : 1,
                 // Hang muc 6: so the BHYT luu ma hoa AES-256-GCM -> BAT BUOC giai ma,
                 // neu khong file XML giam dinh se chua ciphertext.
                 MaTheBhyt: DecryptCardNo(Str(Col(e, "ma_the_bhyt_enc")), encId) ?? "",

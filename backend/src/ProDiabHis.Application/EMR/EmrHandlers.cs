@@ -385,14 +385,18 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         if (patient is null)
             return Result<byte[]>.Failure("PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân của lượt khám");
 
+        // Chi benh an da luu bang mau "Benh an ngoai tru (TT32)" moi in duoc BV-01
+        var emr = await _db.EmrContents.FirstOrDefaultAsync(e => e.EncounterId == encIdStr, ct);
+        if (!Bv01Fields.IsPrintable(emr?.TemplateId))
+            return Result<byte[]>.Failure(Bv01Fields.TemplateNotPrintable,
+                "Chỉ in được bệnh án đã lưu bằng mẫu Bệnh án ngoại trú (TT32).");
+
         // Chan in khi thieu truong bat buoc — neu ro tung truong
         var missing = OutpatientPrintRules.MissingRequiredFields(patient.FullName, patient.DateOfBirth, patient.Phone, patient.Gender);
         if (missing.Count > 0)
             return Result<byte[]>.Failure(OutpatientPrintRules.MissingFieldsCode,
                 "Chưa đủ thông tin bắt buộc để in bệnh án. Vui lòng bổ sung: " + string.Join(", ", missing) + ".",
                 new { missing_fields = missing, patient_id = patient.Id });
-
-        var emr = await _db.EmrContents.FirstOrDefaultAsync(e => e.EncounterId == encIdStr, ct);
 
         string? doctorName = null;
         if (encounter.DoctorId is not null)

@@ -67,7 +67,7 @@ public class EmrController : ControllerBase
         var result = await _mediator.Send(new ExportEmrPdfCommand(encounterId), ct);
         if (!result.IsSuccess)
         {
-            var status = result.ErrorCode == OutpatientPrintRules.MissingFieldsCode ? 422 : 404;
+            var status = result.ErrorCode is OutpatientPrintRules.MissingFieldsCode or Bv01Fields.TemplateNotPrintable ? 422 : 404;
             return StatusCode(status, new { error = new { code = result.ErrorCode, message = result.ErrorMessage, details = result.ErrorDetails } });
         }
         return File(result.Value!, "application/pdf", $"benh-an-ngoai-tru_{encounterId:N}.pdf");

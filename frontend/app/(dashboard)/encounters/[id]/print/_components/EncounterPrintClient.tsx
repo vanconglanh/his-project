@@ -1,6 +1,8 @@
 "use client";
 
 import { useEncounter } from "@/lib/hooks/use-encounters";
+import { useEmr } from "@/lib/hooks/use-emr";
+import { OUTPATIENT_TEMPLATE_ID } from "../../_components/tabs/Bv01Section";
 import { useQuery } from "@tanstack/react-query";
 import { getClinicLetterhead } from "@/lib/api/tenant-letterhead";
 import { ClinicPrintHeader } from "@/components/domain/ClinicPrintHeader";
@@ -40,6 +42,8 @@ interface Props {
 
 export default function EncounterPrintClient({ encounterId }: Props) {
   const { data: encounter, isLoading } = useEncounter(encounterId);
+  const { data: emr } = useEmr(encounterId);
+  const canPrint = emr?.template_id === OUTPATIENT_TEMPLATE_ID;
   const [missingFields, setMissingFields] = useState<string[] | null>(null);
   const [printing, setPrinting] = useState(false);
 
@@ -106,11 +110,15 @@ export default function EncounterPrintClient({ encounterId }: Props) {
             Quay lại
           </Button>
         </Link>
-        <Button size="sm" className="gap-2" disabled={printing} onClick={printOutpatientRecord}>
+        <Button size="sm" className="gap-2" disabled={printing || !canPrint} onClick={printOutpatientRecord}>
           <Printer className="h-4 w-4" />
           {printing ? "Đang tạo bản in..." : "In bệnh án ngoại trú"}
         </Button>
-
+        {!canPrint && (
+          <span className="text-sm text-muted-foreground">
+            Chỉ in được bệnh án đã lưu bằng mẫu Bệnh án ngoại trú (TT32).
+          </span>
+        )}
       </div>
 
       {/* A4 print content */}
