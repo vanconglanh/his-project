@@ -224,11 +224,11 @@ export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
 
       {ddi && ddi.warnings.length > 0 && <DdiWarningPanel warnings={ddi.warnings} hasContraindicated={ddi.has_contraindicated} />}
       {draft.rows.length > 0 && (
-        <CdssAlertBanner key={current?.id ?? NEW} items={cdssItems} patientId={patientId} encounterId={encounterId} prescriptionId={current?.id} onBlockingChange={setCdssBlocking} />
+        <CdssAlertBanner key={`cdss-${current?.id ?? NEW}`} items={cdssItems} patientId={patientId} encounterId={encounterId} prescriptionId={current?.id} onBlockingChange={setCdssBlocking} />
       )}
 
       <RxTable
-        key={selectedId} rows={draft.rows} days={draft.days} editable={editable} usages={hint("HINT_CACH_DUNG")} onRows={(rows) => patch({ rows })}
+        key={`rx-${selectedId}`} rows={draft.rows} days={draft.days} editable={editable} usages={hint("HINT_CACH_DUNG")} onRows={(rows) => patch({ rows })}
         onNewRx={locked || (selectedId === NEW && !dirty) ? undefined : () => (dirty && editable ? setAskNew(true) : openNew())}
         onCopyLatest={() => void copyLatest()} copying={copying}
         footer={current && (

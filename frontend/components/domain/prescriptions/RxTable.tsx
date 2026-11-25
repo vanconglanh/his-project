@@ -11,7 +11,7 @@ import { RxDrugSearch } from "./RxDrugSearch";
 const VIGA = "[font-family:var(--font-viga)]";
 const CELL = "min-h-10 w-full min-w-0 rounded-[10px] border bg-card px-1.5 text-sm outline-none focus-visible:border-primary disabled:bg-muted/60 disabled:text-muted-foreground";
 const NUM = cn(CELL, VIGA, "text-primary");
-const RO = cn(VIGA, "flex min-h-10 items-center rounded-[10px] border bg-muted/60 px-1.5 text-sm text-primary");
+const RO = cn(VIGA, "flex min-h-10 items-center rounded-[10px] border bg-muted/60 px-1 text-[12.5px] text-primary");
 const BTN = "inline-flex min-h-9 items-center gap-1.5 rounded-lg border bg-card px-3 text-[13px] font-medium hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
 const UNITS = ["Viên", "Gói", "Ống", "Lọ", "ml", "Đơn vị", "Giọt", "Nhát xịt", "mg"];
 const money = (n: number) => Math.round(n).toLocaleString("vi-VN");
@@ -71,9 +71,9 @@ export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyL
               <th className="w-7"><Checkbox aria-label="Chọn tất cả thuốc" disabled={!editable || rows.length === 0} checked={rows.length > 0 && selected.length === rows.length}
                 onCheckedChange={(c) => setPicked(c ? new Set(rows.map((r) => r.key)) : new Set())} /></th>
               <th>Thuốc</th>
-              {DOSE_KEYS.map(([k, l]) => <th key={k} className="w-11 !text-center">{l}</th>)}
-              <th className="w-15">ĐV dùng</th><th className="w-27 2xl:w-36">Cách dùng</th><th className="w-14">TG dùng</th><th className="w-13">SL</th>
-              <th className="w-17">Đơn giá</th><th className="w-20">Thành tiền</th><th className="w-8"><span className="sr-only">Xoá</span></th>
+              {DOSE_KEYS.map(([k, l]) => <th key={k} className="w-10 !text-center">{l}</th>)}
+              <th className="w-15">ĐV dùng</th><th className="w-24 2xl:w-36">Cách dùng</th><th className="w-14">TG dùng</th><th className="w-13">SL</th>
+              <th className="w-19">Đơn giá</th><th className="w-22">Thành tiền</th><th className="w-8"><span className="sr-only">Xoá</span></th>
             </tr>
           </thead>
           <tbody className="[&>tr]:border-b [&>tr>td]:px-0.5 [&>tr>td]:py-2">

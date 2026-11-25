@@ -5,7 +5,6 @@ import { AlertOctagon, AlertTriangle, Info, ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useCdssCheck } from "@/lib/hooks/use-cdss";
 import { CdssOverrideModal } from "./CdssOverrideModal";
@@ -99,7 +98,7 @@ export function CdssAlertBanner({ items, patientId, encounterId, prescriptionId,
   if (validItems.length === 0) return null;
 
   if (isFetching && !data) {
-    return <Skeleton className="h-16 w-full" />;
+    return <p className="text-xs text-muted-foreground">Đang kiểm tra cảnh báo thuốc…</p>;
   }
 
   if (alerts.length === 0) return null;

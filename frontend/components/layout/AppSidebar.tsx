@@ -4,7 +4,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect } from "react";
-import { ChevronLeft, ChevronRight, Building2 } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Building2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useUiStore } from "@/lib/stores/ui-store";
 import { usePermissions } from "@/lib/hooks/use-permissions";
@@ -146,13 +146,16 @@ export function AppSidebar() {
           variant="ghost"
           size="sm"
           onClick={toggleSidebar}
-          className="w-full justify-center h-9"
-          aria-label={sidebarCollapsed ? "Mở sidebar" : "Thu sidebar"}
+          className="w-full justify-center gap-2 h-10 font-medium text-foreground"
+          aria-label={sidebarCollapsed ? "Mở rộng menu" : "Thu gọn menu"}
         >
           {sidebarCollapsed ? (
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            <PanelLeftOpen className="h-5 w-5" aria-hidden="true" />
           ) : (
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            <>
+              <PanelLeftClose className="h-5 w-5" aria-hidden="true" />
+              Thu gọn menu
+            </>
           )}
         </Button>
       </div>
