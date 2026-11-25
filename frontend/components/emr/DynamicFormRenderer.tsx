@@ -15,6 +15,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { IcdMultiField } from "./IcdMultiField";
 import { cn } from "@/lib/utils";
 import type { EmrFormField, EmrFormSchema, EmrFormValues } from "@/lib/api/types";
 
@@ -281,7 +282,11 @@ function FieldRenderer({
         </div>
       )}
 
-      {field.type === "textarea" && (
+      {field.type === "textarea" && field.icdPicker && (
+        <IcdMultiField inputId={inputId} value={value} onChange={onChange} readOnly={readOnly} />
+      )}
+
+      {field.type === "textarea" && !field.icdPicker && (
         <Textarea
           id={inputId}
           value={typeof value === "string" ? value : ""}

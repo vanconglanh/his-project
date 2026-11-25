@@ -200,6 +200,13 @@ public static class OutpatientPrintRules
         return m.Success ? m.Groups[1].Value : null;
     }
 
+    /// <summary>Moi dong deu co ma ICD o cuoi (chon tu danh muc) thi tach tung dong; chu go tay cu giu nguyen mot khoi.</summary>
+    public static IReadOnlyList<string> DiagnosisLines(string text)
+    {
+        var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        return lines.Length > 0 && lines.All(l => l.EndsWith(')') && FirstIcdInText(l) is not null) ? lines : new[] { text };
+    }
+
     /// <summary>O kham rieng cua mau Beo phi (SUNS), theo thu tu tren form.</summary>
     private static readonly (string Key, string Label)[] OrganFields =
     {

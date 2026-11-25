@@ -540,7 +540,7 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             : new OutpatientIcdLine(dischargeName ?? "", dischargeIcd ?? primary?.Icd10Code);
         var dischargeSecondaryText = V(Bv01Fields.DischargeSecondary, "benh_kem_theo");
         if (dischargeSecondaryText is not null)
-            secondary = new() { new OutpatientIcdLine(dischargeSecondaryText, null) };
+            secondary = OutpatientPrintRules.DiagnosisLines(dischargeSecondaryText).Select(t => new OutpatientIcdLine(t, null)).ToList();
 
         DateOnly? Day(string key) => DateOnly.TryParseExact(V(key), "yyyy-MM-dd", out var d) ? d : null;
 

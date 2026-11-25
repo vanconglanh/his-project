@@ -1,15 +1,13 @@
 "use client";
 
-import { useState } from "react";
 import { DynamicFormRenderer } from "@/components/emr/DynamicFormRenderer";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useEmergencyContacts, usePatient } from "@/lib/hooks/use-patients";
 import { useProvinces, useWardsByProvince } from "@/lib/hooks/use-catalog";
 import { useEncounter } from "@/lib/hooks/use-encounters";
 import { useCodeItems } from "@/lib/hooks/use-codes";
-import { useIcd10Search } from "@/lib/hooks/use-icd10";
+import { Icd10Picker } from "@/components/domain/Icd10Picker";
 import { CUSTOMER_SOURCE_LABELS } from "@/lib/constants/code-labels";
 import { formatDateTime, formatDob } from "@/lib/utils/format";
 import type { EmrFormSchema, EmrFormValues } from "@/lib/api/types";
@@ -36,9 +34,9 @@ export const BV01_FIELDS: EmrFormSchema = [
   { key: "kham_toan_than", label: "Khám toàn thân", group: G2, ...TA },
   { key: "kham_cac_bo_phan", label: "Khám các bộ phận", group: G2, ...TA },
   { key: "tom_tat_kqcls", label: "Tóm tắt kết quả cận lâm sàng", group: G2, ...TA },
-  { key: "chan_doan_ban_dau", label: "Chẩn đoán ban đầu (kèm mã ICD trong ngoặc)", group: G2, ...TA },
+  { key: "chan_doan_ban_dau", label: "Chẩn đoán ban đầu (ICD-10)", group: G2, ...TA, icdPicker: true },
   { key: "da_xu_ly", label: "Đã xử trí (thuốc, chăm sóc)", group: G2, ...TA },
-  { key: "chan_doan_ra_vien_phu", label: "Chẩn đoán phụ khi ra viện (kèm mã ICD trong ngoặc)", group: G3, ...TA },
+  { key: "chan_doan_ra_vien_phu", label: "Chẩn đoán phụ khi ra viện (ICD-10)", group: G3, ...TA, icdPicker: true },
   { key: "dieu_tri_tu_ngay", label: "Điều trị ngoại trú từ ngày", type: "date", group: G3 },
   { key: "dieu_tri_den_ngay", label: "Đến ngày", type: "date", group: G3 },
   { key: "tinh_trang_ra_vien", label: "Tình trạng người bệnh ra viện", group: G3, ...TA },
@@ -143,8 +141,6 @@ export function Bv01Section({ encounterId, activeSchema, values, onChange, readO
 }
 
 function DischargeIcd({ values, onChange, readOnly, fallback }: Pick<Props, "values" | "onChange" | "readOnly"> & { fallback?: string }) {
-  const [q, setQ] = useState("");
-  const { data: results } = useIcd10Search({ q, type: "all", limit: 8 });
   const code = typeof values.chan_doan_ra_vien_icd === "string" ? values.chan_doan_ra_vien_icd : "";
   const name = typeof values.chan_doan_ra_vien_ten === "string" ? values.chan_doan_ra_vien_ten : "";
 
@@ -167,22 +163,8 @@ function DischargeIcd({ values, onChange, readOnly, fallback }: Pick<Props, "val
         </p>
       )}
       {!readOnly && !code && (
-        <>
-          <Input id="bv01-icd" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Gõ mã hoặc tên bệnh, ví dụ E11" />
-          {q.trim() && (
-            <ul className="max-h-52 overflow-auto rounded-md border text-sm">
-              {(results ?? []).map((r) => (
-                <li key={r.code}>
-                  <button type="button" className="w-full px-2 py-1.5 text-left hover:bg-accent"
-                    onClick={() => { onChange("chan_doan_ra_vien_icd", r.code); onChange("chan_doan_ra_vien_ten", r.name_vi); setQ(""); }}>
-                    <span className="font-medium">{r.code}</span> – {r.name_vi}
-                  </button>
-                </li>
-              ))}
-              {results && results.length === 0 && <li className="px-2 py-1.5 text-muted-foreground">Không có mã phù hợp</li>}
-            </ul>
-          )}
-        </>
+        <Icd10Picker compact inputId="bv01-icd"
+          onSelect={(r) => { onChange("chan_doan_ra_vien_icd", r.code); onChange("chan_doan_ra_vien_ten", r.name_vi); }} />
       )}
     </div>
   );

@@ -249,4 +249,12 @@ public class OutpatientRecordPrintTests
         Assert.Contains("\"a\":\"b\"", empty);
         Assert.Equal("1. Thuốc", Bv01Fields.PrescriptionSnapshot(Bv01Fields.WithPrescriptionSnapshot(null, "1. Thuốc")));
     }
+
+    [Fact]
+    public void DiagnosisLines_TachDongIcd_GiuChuGoTayCu()
+    {
+        Assert.Equal(new[] { "Tăng huyết áp (I10)", "Đái tháo đường type 2 (E11.9)" },
+            OutpatientPrintRules.DiagnosisLines("Tăng huyết áp (I10)\nĐái tháo đường type 2 (E11.9)"));
+        Assert.Equal(new[] { "THA (I10)\nđang theo dõi" }, OutpatientPrintRules.DiagnosisLines("THA (I10)\nđang theo dõi"));
+    }
 }

@@ -31,13 +31,17 @@ function addToLocalList(key: string, item: Icd10Response) {
 interface Props {
   onSelect: (item: Icd10Response, type: DiagnosisType) => void;
   className?: string;
+  /** Ô gọn trong biểu mẫu: không có nút Chính/Phụ, danh sách chỉ hiện khi đang chọn */
+  compact?: boolean;
+  inputId?: string;
 }
 
-export function Icd10Picker({ onSelect, className }: Props) {
+export function Icd10Picker({ onSelect, className, compact, inputId }: Props) {
+  const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedType, setSelectedType] = useState<DiagnosisType>("PRIMARY");
   const [favorites, setFavorites] = useState<Icd10Response[]>(() => getLocalList(FAVORITES_KEY));
-  const [recentlyUsed] = useState<Icd10Response[]>(() => getLocalList(RECENTLY_USED_KEY));
+  const [recentlyUsed, setRecentlyUsed] = useState<Icd10Response[]>(() => getLocalList(RECENTLY_USED_KEY));
 
   const { data: results, isLoading } = useIcd10Search({
     q: query,
@@ -47,6 +51,10 @@ export function Icd10Picker({ onSelect, className }: Props) {
 
   function handleSelect(item: Icd10Response) {
     addToLocalList(RECENTLY_USED_KEY, item);
+    if (compact) {
+      setRecentlyUsed(getLocalList(RECENTLY_USED_KEY));
+      setOpen(false);
+    }
     onSelect(item, selectedType);
     setQuery("");
   }
@@ -68,9 +76,14 @@ export function Icd10Picker({ onSelect, className }: Props) {
   const showList = showResults ? results ?? [] : [];
 
   return (
-    <div className={cn("space-y-3", className)}>
+    <div
+      className={cn(compact ? "space-y-1.5" : "space-y-3", className)}
+      onBlur={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false);
+      }}
+    >
       {/* Type selector */}
-      <div className="flex gap-2">
+      {!compact && <div className="flex gap-2">
         {(["PRIMARY", "SECONDARY"] as DiagnosisType[]).map((t) => (
           <Button
             key={t}
@@ -82,22 +95,35 @@ export function Icd10Picker({ onSelect, className }: Props) {
             {t === "PRIMARY" ? "Chính" : "Phụ"}
           </Button>
         ))}
-      </div>
+      </div>}
 
       {/* Search */}
       <div className="relative">
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
+          id={inputId}
           className="pl-9"
+          autoComplete="off"
+          onFocus={() => setOpen(true)}
+          onKeyDown={(e) => {
+            if (compact && e.key === "Escape") setOpen(false);
+          }}
           placeholder="Tìm ICD-10 (VD: đái tháo đường, E11...)"
           value={query}
-          onChange={(e) => setQuery(e.target.value)}
+          onChange={(e) => {
+            setQuery(e.target.value);
+            setOpen(true);
+          }}
           aria-label="Tìm kiếm ICD-10"
         />
       </div>
 
       {/* Results or default lists */}
-      <div className="rounded-md border bg-card max-h-72 overflow-y-auto">
+      {(!compact || open) && <div
+        className="rounded-md border bg-card max-h-72 overflow-y-auto"
+        // Giữ con trỏ ở ô tìm khi bấm chọn (Safari không focus nút bấm)
+        onMouseDown={compact ? (e) => e.preventDefault() : undefined}
+      >
         {showResults ? (
           isLoading ? (
             <div className="p-3 space-y-2">
@@ -159,7 +185,7 @@ export function Icd10Picker({ onSelect, className }: Props) {
             )}
           </div>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

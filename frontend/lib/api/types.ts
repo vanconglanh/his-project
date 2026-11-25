@@ -804,6 +804,8 @@ export interface EmrFormField {
   readOnly?: boolean;
   /** Gợi ý hiện khi ô trống */
   placeholder?: string;
+  /** Ô textarea chọn từ danh mục ICD-10 thay vì gõ tay */
+  icdPicker?: boolean;
 }
 
 export type EmrFormSchema = EmrFormField[];

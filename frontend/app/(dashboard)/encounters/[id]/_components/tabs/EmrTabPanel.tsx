@@ -24,6 +24,12 @@ import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import type { EmrFormSchema, EmrTemplateResponse } from "@/lib/api/types";
 
+/** Ô chẩn đoán của mẫu ngoại trú: chọn từ danh mục ICD-10, không gõ tay */
+const ICD_FIELDS: Record<string, string> = {
+  chan_doan_ban_dau: "4. Chẩn đoán ban đầu (ICD-10)",
+  chan_doan_ra_vien_phu: "Chẩn đoán phụ khi ra viện (ICD-10)",
+};
+
 interface Props {
   encounterId: string;
   canEdit: boolean;
@@ -152,12 +158,16 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   // Mục 5 "Đã xử trí" của mẫu ngoại trú: chỉ hiển thị, lấy từ đơn thuốc đã ký; không ghi vào structured_values
   const { data: prescriptions, isError: rxError } = usePrescriptions({ encounter_id: encounterId, page_size: 50 });
   const displaySchema = useMemo(
-    () => (!isOutpatient ? activeSchema : activeSchema?.map((f) => (f.key !== "da_xu_ly" ? f : {
-      ...f,
-      label: "5. Đã xử trí (thuốc, chăm sóc)",
-      readOnly: true,
-      placeholder: rxError ? "Không tải được đơn thuốc." : "Chưa có đơn thuốc đã ký. Muốn sửa, vào tab Đơn thuốc.",
-    })) ?? null),
+    () => (!isOutpatient ? activeSchema : activeSchema?.map((f) => {
+      if (ICD_FIELDS[f.key]) return { ...f, label: ICD_FIELDS[f.key], icdPicker: f.type === "textarea" };
+      if (f.key !== "da_xu_ly") return f;
+      return {
+        ...f,
+        label: "5. Đã xử trí (thuốc, chăm sóc)",
+        readOnly: true,
+        placeholder: rxError ? "Không tải được đơn thuốc." : "Chưa có đơn thuốc đã ký. Muốn sửa, vào tab Đơn thuốc.",
+      };
+    }) ?? null),
     [isOutpatient, activeSchema, rxError],
   );
   const displayValues = useMemo(() => {
