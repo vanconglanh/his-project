@@ -37,7 +37,8 @@ interface Props {
   isSigned?: boolean;
   /** Bệnh án THỰC SỰ đã ký số — chỉ khi true mới hiện dòng "đã được ký số". Mặc định = isSigned. */
   signedBanner?: boolean;
-  onSaved?: (savedAt: Date) => void;
+  /** sentValues = structuredValues da gui trong lan luu nay */
+  onSaved?: (savedAt: Date, sentValues?: Record<string, unknown>) => void;
   templateId?: string;
   /** Giá trị form có cấu trúc (structured_json của template) — gửi kèm khi lưu nháp (§5.8.1) */
   structuredValues?: Record<string, unknown>;
@@ -50,6 +51,13 @@ interface Props {
   onDirty?: () => void;
   /** HIS-006: editor gan ham luu vao ref nay de nut "Lưu" chung tren header goi. */
   saveRef?: React.MutableRefObject<(() => Promise<boolean>) | null>;
+  /** Ham tu luu (khong bat buoc o required), goi boi bo dem 30s cua bieu mau. */
+  autoSaveRef?: React.MutableRefObject<(() => Promise<void>) | null>;
+  /**
+   * O ghi noi dung tu do da bo (Cam, 25/11/2026): khong cho soan, chi giu lai de
+   * luu nguyen noi dung cu. Chi hien (chi doc) khi benh an cu co noi dung that.
+   */
+  legacyOnly?: boolean;
 }
 
 export function EmrEditor({
@@ -63,6 +71,8 @@ export function EmrEditor({
   onBeforeSave,
   onDirty,
   saveRef,
+  autoSaveRef,
+  legacyOnly,
 }: Props) {
   const onDirtyRef = useRef(onDirty);
   useEffect(() => {
@@ -100,9 +110,9 @@ export function EmrEditor({
       }),
     ],
     content: initialContent ?? { type: "doc", content: [] },
-    editable: !isSigned,
+    editable: !isSigned && !legacyOnly,
     onUpdate: ({ editor: ed, transaction }) => {
-      if (isSigned) return;
+      if (isSigned || legacyOnly) return;
       // HIS-006: chi danh dau "chua luu" khi nguoi dung THUC SU sua (editor dang focus + doc doi),
       // khong tinh lan nap noi dung tu server/mau luc mo trang.
       if (transaction.docChanged && ed.isFocused) onDirtyRef.current?.();
@@ -126,9 +136,9 @@ export function EmrEditor({
   // sửa dù đã ký). setEditable() đồng bộ trạng thái mỗi khi isSigned thay đổi.
   useEffect(() => {
     if (editor && !editor.isDestroyed) {
-      editor.setEditable(!isSigned);
+      editor.setEditable(!isSigned && !legacyOnly, false);
     }
-  }, [editor, isSigned]);
+  }, [editor, isSigned, legacyOnly]);
 
   useEffect(() => {
     return () => {
@@ -145,7 +155,7 @@ export function EmrEditor({
       {
         onSuccess: () => {
           lastSavedRef.current = new Date();
-          onSaved?.(lastSavedRef.current);
+          onSaved?.(lastSavedRef.current, structuredValues);
         },
       }
     );
@@ -176,7 +186,7 @@ export function EmrEditor({
         structured_values: structuredValues,
       });
       lastSavedRef.current = new Date();
-      onSaved?.(lastSavedRef.current);
+      onSaved?.(lastSavedRef.current, structuredValues);
       return true;
     } catch {
       return false;
@@ -187,7 +197,23 @@ export function EmrEditor({
     if (saveRef) saveRef.current = saveNow;
   }, [saveRef, saveNow]);
 
+  useEffect(() => {
+    if (autoSaveRef) autoSaveRef.current = triggerAutoSave;
+  }, [autoSaveRef, triggerAutoSave]);
+
   if (!editor) return null;
+
+  if (legacyOnly) {
+    if (!hasLegacyNote(initialContent)) return null;
+    return (
+      <div className="rounded-lg border bg-muted/30 p-4" data-testid="emr-legacy-note">
+        <h3 className="mb-2 text-sm font-semibold">Ghi chú cũ (chỉ đọc)</h3>
+        <div className="prose prose-sm max-w-none dark:prose-invert">
+          <EditorContent editor={editor} />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -326,6 +352,16 @@ export function EmrEditor({
       )}
     </div>
   );
+}
+
+/** Co noi dung ngoai tieu de mau (chu trong doan/bang/danh sach, hoac anh). */
+export function hasLegacyNote(node?: unknown): boolean {
+  if (!node || typeof node !== "object") return false;
+  const n = node as { type?: string; text?: string; content?: unknown[] };
+  if (n.type === "heading") return false;
+  if (n.type === "image") return true;
+  if (n.type === "text") return !!n.text?.trim();
+  return (n.content ?? []).some(hasLegacyNote);
 }
 
 function ToolbarButton({

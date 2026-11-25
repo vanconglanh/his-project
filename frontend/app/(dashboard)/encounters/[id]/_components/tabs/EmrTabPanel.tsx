@@ -31,7 +31,6 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   const { data: emr } = useEmr(encounterId);
   const { data: templates } = useEmrTemplates();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>();
-  const [templateContent, setTemplateContent] = useState<Record<string, unknown> | undefined>();
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
 
   // Bác sĩ chọn mẫu mới trong phiên khám này -> nạp structured_json của
@@ -73,7 +72,6 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   const [pendingTemplate, setPendingTemplate] = useState<EmrTemplateResponse | null>(null);
 
   const applyTemplate = useCallback((template: EmrTemplateResponse) => {
-    setTemplateContent(template.content_json);
     setSelectedTemplateId(template.id);
     setSelectedTemplateSchema(template.structured_json ?? null);
     setPickedTemplateThisSession(true);
@@ -104,11 +102,24 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   // HIS-006: dang ky voi nut "Lưu" chung tren header; dirty = co sua chua luu.
   const [dirty, setDirty] = useState(false);
   const editorSaveRef = useRef<(() => Promise<boolean>) | null>(null);
-  const markDirty = useCallback(() => setDirty(true), []);
-  const handleSaved = useCallback((d: Date) => {
+  const autoSaveRef = useRef<(() => Promise<void>) | null>(null);
+  const latestValuesRef = useRef(structuredValues);
+  useEffect(() => {
+    latestValuesRef.current = structuredValues;
+  }, [structuredValues]);
+  const handleSaved = useCallback((d: Date, sent?: Record<string, unknown>) => {
     setLastSaved(d);
-    setDirty(false);
+    // Bác sĩ gõ tiếp trong lúc đang lưu thì vẫn còn phần chưa lưu
+    if (sent === undefined || sent === latestValuesRef.current) setDirty(false);
   }, []);
+  // Tự lưu 30 giây sau lần sửa cuối (trước đây chỉ chạy khi gõ ô nội dung tự do, nay đã bỏ)
+  useEffect(() => {
+    if (!dirty || !canEdit || isSigned) return;
+    const t = setTimeout(() => {
+      autoSaveRef.current?.().catch(() => undefined);
+    }, 30_000);
+    return () => clearTimeout(t);
+  }, [dirty, canEdit, isSigned, structuredValues]);
   useEncounterSaver(
     encounterId,
     "emr",
@@ -197,6 +208,14 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         </div>
       )}
 
+      {canEdit && !isSigned && (!activeSchema || activeSchema.length === 0) && (
+        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+          {pickedTemplateThisSession
+            ? "Mẫu này chưa có ô biểu mẫu. Hãy chọn mẫu bệnh án khác để ghi bệnh án."
+            : "Bệnh án chưa có biểu mẫu. Hãy chọn mẫu ở nút “Mẫu bệnh án” để ghi bệnh án."}
+        </p>
+      )}
+
       {showBv01 && (
         <Bv01Section
           encounterId={encounterId}
@@ -209,21 +228,16 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
 
       <EmrEditor
         encounterId={encounterId}
-        // BM-35 (Lark Bug-Feedback): khi da co form co cau truc (activeSchema), truoc day
-        // EmrEditor van nap templateContent - la ban rich-text cua CUNG mau, lap lai y het cac
-        // tieu de (Ly do kham/Tien su/Kham lam sang/Can lam sang/Chan doan/Huong xu tri) da co
-        // trong DynamicFormRenderer o tren, chi khac la luon rong -> nhin nhu thua thong tin o
-        // cuoi man hinh. Khi co activeSchema, khoi tao EmrEditor RONG (chi con la khu vuc ghi
-        // chu them tu do, khong lap tieu de) - van giu duoc autosave/nut "Luu nhap" gui kem
-        // structured_values vi day la co che luu duy nhat cho DynamicFormRenderer.
-        initialContent={activeSchema && activeSchema.length > 0 ? emr?.content_json : (templateContent ?? emr?.content_json)}
+        // Ô ghi nội dung tự do đã bỏ: chỉ giữ nội dung đã lưu của bệnh án, không nạp nội dung mẫu
+        initialContent={emr?.content_json}
         isSigned={isSigned || !canEdit}
         // Luot kham moi (Cho kham) chua ai ky: chi doc vi !canEdit, KHONG duoc bao "da ky so"
         signedBanner={isSigned}
         onSaved={handleSaved}
         onBeforeSave={handleBeforeSave}
-        onDirty={markDirty}
         saveRef={editorSaveRef}
+        autoSaveRef={autoSaveRef}
+        legacyOnly
         templateId={selectedTemplateId}
         structuredValues={activeSchema || Object.keys(structuredValues).length > 0 ? structuredValues : undefined}
       />
