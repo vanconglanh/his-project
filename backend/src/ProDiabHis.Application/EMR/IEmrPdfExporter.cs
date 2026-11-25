@@ -19,7 +19,8 @@ public record EmrVitalsDto(
     int? Spo2Percent,
     decimal? WeightKg,
     decimal? HeightCm,
-    decimal? GlucoseMgDl);
+    decimal? GlucoseMgDl,
+    decimal? WaistCm = null);
 
 public record EmrPdfContext(
     Guid EncounterId,

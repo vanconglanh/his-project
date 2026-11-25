@@ -317,4 +317,30 @@ public class EncounterHandlersTests
         result.IsSuccess.Should().BeFalse();
         result.ErrorCode.Should().Be("ENCOUNTER_MISSING_CHIEF_COMPLAINT");
     }
+
+    [Theory]
+    [InlineData(null, "E11.9", 1)]          // chua co chan doan -> tao chinh tu benh an
+    [InlineData("SECONDARY", "E11.9", 1)]   // da co ma do la phu -> nang thanh chinh
+    [InlineData("PRIMARY", "I10", 1)]       // da co chinh khac -> giu nguyen
+    public async Task CloseEncounter_DongBoChanDoanChinhTuBenhAnDaKy(string? existingType, string expectedPrimary, int total)
+    {
+        using var db = TestDbContextFactory.Create(tenantId: 1);
+        var encId = Guid.NewGuid();
+        db.Encounters.Add(new Encounter { Id = encId, TenantId = 1, PatientId = Guid.NewGuid().ToString(),
+            EncounterType = "FIRST_VISIT", Status = "IN_PROGRESS", ChiefComplaint = "Đau" });
+        db.EmrContents.Add(new EmrContent { TenantId = 1, EncounterId = encId.ToString(), ContentJson = "{}",
+            TemplateId = ProDiabHis.Application.EMR.Bv01Fields.TemplateId, SignedAt = DateTime.UtcNow,
+            StructuredValuesJson = "{\"chan_doan_ra_vien_icd\":\"E11.9\",\"chan_doan_ra_vien_ten\":\"ĐTĐ típ 2\"}" });
+        if (existingType is not null)
+            db.EncounterDiagnoses.Add(new EncounterDiagnosis { TenantId = 1, EncounterId = encId.ToString(), Type = existingType,
+                Icd10Code = existingType == "PRIMARY" ? "I10" : "E11.9", Name = "x" });
+        await db.SaveChangesAsync();
+
+        var handler = new CloseEncounterCommandHandler(db, _user, _audit, _dapper, Substitute.For<IFeatureFlagService>());
+        (await handler.Handle(new CloseEncounterCommand(encId), CancellationToken.None)).IsSuccess.Should().BeTrue();
+
+        var rows = db.EncounterDiagnoses.Where(d => d.EncounterId == encId.ToString()).ToList();
+        rows.Count.Should().Be(total);
+        rows.Single(d => d.Type == "PRIMARY").Icd10Code.Should().Be(expectedPrimary);
+    }
 }

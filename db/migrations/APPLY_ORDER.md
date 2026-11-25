@@ -438,3 +438,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Nhan "Da xu tri" (9260) - 2026-11-25
 
 - `9260_tt32_label_da_xu_tri.sql`: doi nhan muc 5 cua mau TT32. Khong sua benh an. Idempotent.
+
+## Man Benh an theo Figma (9261) - 2026-11-25
+
+- `9261_emr_quick_hints.sql`: Chan doan ban dau cua mau TT32 khong con bat buoc; danh muc Goi y nhanh (nhom HINT_*). Khong sua benh an. Idempotent.

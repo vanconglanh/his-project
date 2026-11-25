@@ -66,7 +66,9 @@ public record OutpatientRecordPdfContext(
     string? SummaryCls = null,
     string? SummaryTreatment = null,
     IReadOnlyList<string?>? SheetCounts = null,
-    string? SheetOtherName = null);
+    string? SheetOtherName = null,
+    // Ban xem truoc khi chua ky: dong dau chim, khong co gia tri
+    bool Preview = false);
 
 /// <summary>Mot dong thuoc de ghi vao muc "Da xu tri".</summary>
 public sealed class PrescribedDrugLine
@@ -199,6 +201,12 @@ public static class OutpatientPrintRules
         var m = Regex.Match(text ?? "", @"\(([A-Za-z]\d{2}(?:\.?\d{1,2})?)\)");
         return m.Success ? m.Groups[1].Value : null;
     }
+
+    /// <summary>Dong trong bang Ho so, phim, anh ung voi loai chan doan hinh anh.</summary>
+    public static string SheetKey(string? modality) => (modality ?? "").Trim().ToUpperInvariant() switch
+    {
+        "XRAY" => "so_to_xquang", "CT" => "so_to_ct", "US" => "so_to_sieu_am", _ => "so_to_khac"
+    };
 
     /// <summary>Moi dong deu co ma ICD o cuoi (chon tu danh muc) thi tach tung dong; chu go tay cu giu nguyen mot khoi.</summary>
     public static IReadOnlyList<string> DiagnosisLines(string text)

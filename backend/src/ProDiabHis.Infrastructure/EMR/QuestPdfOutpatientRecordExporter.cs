@@ -179,6 +179,9 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         if (Watermark is not null)
             page.Background().AlignBottom().AlignRight().PaddingRight(17).PaddingBottom(76)
                 .Width(120).Height(172).Svg(Watermark).FitArea();
+        if (ctx.Preview)
+            page.Foreground().AlignMiddle().AlignCenter().Text("BẢN XEM TRƯỚC\nCHƯA KÝ SỐ – KHÔNG CÓ GIÁ TRỊ")
+                .AlignCenter().Bold().FontSize(30).FontColor("#40AF0000");
         page.Header().Element(c => Header(c, ctx.Header, logo, title));
         page.Footer().Column(f =>
         {
@@ -463,13 +466,14 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
             ("Nhịp thở", v?.RespiratoryRate?.ToString(Inv), "lần/ph", false),
             ("Cân nặng", OutpatientPrintRules.Num(v?.WeightKg), "kg", true),
             ("Chiều cao", OutpatientPrintRules.Num(v?.HeightCm), "cm", true),
+            ("Vòng eo", OutpatientPrintRules.Num(v?.WaistCm), "cm", true),
             ("BMI", OutpatientPrintRules.Num(bmi), "kg/m²", true),
         };
         RoundedBox(c, 8, b => b.PaddingVertical(5).PaddingHorizontal(7).Column(col =>
         {
             foreach (var (label, value, unit, vigaUnit) in rows)
             {
-                col.Item().PaddingVertical(1.2f).Row(r =>
+                col.Item().PaddingVertical(0.4f).Row(r =>
                 {
                     r.ConstantItem(39).AlignMiddle().Text(label).Italic().FontSize(6.8f).FontColor(Muted);
                     r.RelativeItem().AlignMiddle().Text(t =>

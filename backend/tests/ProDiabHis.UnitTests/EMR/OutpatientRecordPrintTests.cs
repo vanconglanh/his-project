@@ -257,4 +257,40 @@ public class OutpatientRecordPrintTests
             OutpatientPrintRules.DiagnosisLines("Tăng huyết áp (I10)\nĐái tháo đường type 2 (E11.9)"));
         Assert.Equal(new[] { "THA (I10)\nđang theo dõi" }, OutpatientPrintRules.DiagnosisLines("THA (I10)\nđang theo dõi"));
     }
+
+    [Fact]
+    public void KeepTreatmentDates_GiuGiaTriDaLuu()
+    {
+        var kept = Bv01Fields.KeepTreatmentDates("{\"dieu_tri_tu_ngay\":\"2026-01-01\",\"dieu_tri_den_ngay\":\"2026-01-02\",\"a\":\"b\"}",
+            "{\"dieu_tri_tu_ngay\":\"2026-11-25\"}");
+        using var doc = System.Text.Json.JsonDocument.Parse(kept);
+        Bv01Fields.Text(doc.RootElement, Bv01Fields.TreatmentFrom).Should().Be("2026-11-25");
+        Bv01Fields.Text(doc.RootElement, Bv01Fields.TreatmentTo).Should().BeNull();
+        Bv01Fields.Text(doc.RootElement, "a").Should().Be("b");
+    }
+
+    [Fact]
+    public void DischargeMain_VaSheetKey()
+    {
+        Assert.Null(Bv01Fields.DischargeMain(null));
+        Assert.Null(Bv01Fields.DischargeMain("{\"chan_doan_ra_vien_icd\":\"\"}"));
+        Assert.Equal(("E11.9", "ĐTĐ"), Bv01Fields.DischargeMain("{\"chan_doan_ra_vien_icd\":\"E11.9\",\"chan_doan_ra_vien_ten\":\"ĐTĐ\"}"));
+        Assert.Equal("so_to_xquang", OutpatientPrintRules.SheetKey("xray"));
+        Assert.Equal("so_to_khac", OutpatientPrintRules.SheetKey("ECG"));
+    }
+
+    [Fact]
+    public async Task Render_ban_xem_truoc_co_dau_chim()
+    {
+        var exporter = new QuestPdfOutpatientRecordExporter();
+        static string TextOf(byte[] pdf)
+        {
+            using var d = UglyToad.PdfPig.PdfDocument.Open(pdf);
+            return string.Concat(d.GetPages().SelectMany(p => p.Letters).Select(l => l.Value)).Replace(" ", "");
+        }
+        var pdf = await exporter.ExportAsync(Sample() with { Preview = true });
+        Pages(pdf).Should().Be(2);
+        TextOf(pdf).Should().Contain("CHƯAKÝSỐ");
+        TextOf(await exporter.ExportAsync(Sample())).Should().NotContain("CHƯAKÝSỐ");
+    }
 }

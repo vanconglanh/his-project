@@ -435,6 +435,10 @@ public class CloseEncounterCommandHandler : IRequestHandler<CloseEncounterComman
 
         var encIdStr = enc.Id.ToString();
 
+        // Benh an ngoai tru da ky co chan doan chinh kem ICD ma luot kham CHUA co chan doan chinh -> ghi sang luot kham
+        // (XML 4210 can dung 1 ma benh chinh). Luot kham da co chan doan chinh thi giu nguyen, khong ghi de.
+        await SyncPrimaryDiagnosisAsync(enc, encIdStr, ct);
+
         var totalDiag = await _db.EncounterDiagnoses
             .CountAsync(d => d.EncounterId == encIdStr, ct);
         if (totalDiag == 0)
@@ -477,6 +481,34 @@ public class CloseEncounterCommandHandler : IRequestHandler<CloseEncounterComman
             _dapper, enc.TenantId, enc.PatientId, enc.RoomId, TicketStatus.Done, ct);
 
         return Result<bool>.Success(true);
+    }
+
+    private async Task SyncPrimaryDiagnosisAsync(Encounter enc, string encIdStr, CancellationToken ct)
+    {
+        var emr = await _db.EmrContents.FirstOrDefaultAsync(e => e.EncounterId == encIdStr && e.SignedAt != null, ct);
+        if (emr is null || !EMR.Bv01Fields.IsPrintable(emr.TemplateId)
+            || EMR.Bv01Fields.DischargeMain(emr.StructuredValuesJson) is not { } main) return;
+
+        var rows = await _db.EncounterDiagnoses.Where(d => d.EncounterId == encIdStr).ToListAsync(ct);
+        if (rows.Any(d => d.Type == DiagnosisType.Primary)) return;
+
+        var same = rows.FirstOrDefault(d => string.Equals(d.Icd10Code, main.Code, StringComparison.OrdinalIgnoreCase));
+        if (same is not null)
+        {
+            same.Type = DiagnosisType.Primary;
+            same.UpdatedAt = DateTime.UtcNow;
+            same.UpdatedBy = _user.UserId;
+        }
+        else
+        {
+            _db.EncounterDiagnoses.Add(new EncounterDiagnosis
+            {
+                TenantId = enc.TenantId, EncounterId = encIdStr, Icd10Code = main.Code,
+                Name = main.Name ?? main.Code, Type = DiagnosisType.Primary, CreatedBy = _user.UserId,
+            });
+        }
+        await _db.SaveChangesAsync(ct);
+        await _audit.LogAsync("SYNC_PRIMARY_DIAGNOSIS", "Encounter", encIdStr, new { icd10 = main.Code, source = "EMR" }, ct);
     }
 }
 

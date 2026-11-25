@@ -62,9 +62,9 @@ public class EmrController : ControllerBase
     // GET /api/v1/encounters/{encounterId}/emr/pdf
     [HttpGet("api/v1/encounters/{encounterId:guid}/emr/pdf")]
     [RequirePermission("emr.export")]
-    public async Task<IActionResult> ExportPdf(Guid encounterId, CancellationToken ct)
+    public async Task<IActionResult> ExportPdf(Guid encounterId, CancellationToken ct, [FromQuery] bool preview = false)
     {
-        var result = await _mediator.Send(new ExportEmrPdfCommand(encounterId), ct);
+        var result = await _mediator.Send(new ExportEmrPdfCommand(encounterId, preview), ct);
         if (!result.IsSuccess)
         {
             var status = result.ErrorCode is OutpatientPrintRules.MissingFieldsCode or Bv01Fields.TemplateNotPrintable or Bv01Fields.NotSigned ? 422 : 404;

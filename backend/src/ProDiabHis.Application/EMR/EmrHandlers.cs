@@ -130,6 +130,9 @@ public class SaveEmrDraftCommandHandler : IRequestHandler<SaveEmrDraftCommand, R
             ? null
             : JsonSerializer.Serialize(cmd.Request.StructuredValues);
 
+        if (structuredValuesStr is not null && !isAdmin)
+            structuredValuesStr = Bv01Fields.KeepTreatmentDates(structuredValuesStr, existing?.StructuredValuesJson);
+
         if (structuredValuesStr is not null)
         {
             using var valuesDoc = JsonDocument.Parse(structuredValuesStr);
@@ -268,6 +271,10 @@ public class SignEmrCommandHandler : IRequestHandler<SignEmrCommand, Result<EmrC
                 .Select(t => t.StructuredJson).FirstOrDefaultAsync(ct);
         }
         var missingRequired = EmrRequiredFields.FindMissing(schemaForCheck, structuredValues);
+        // Mau Benh an ngoai tru: chan doan chinh (kem ICD) bat buoc; chua chon o bieu mau thi lay chan doan chinh cua luot kham (nhu ban in)
+        if (Bv01Fields.IsPrintable(emr.TemplateId) && Bv01Fields.DischargeMain(structuredValues) is null
+            && !await _db.EncounterDiagnoses.AnyAsync(d => d.EncounterId == encIdStr && d.Type == DiagnosisType.Primary, ct))
+            missingRequired.Add("Chẩn đoán chính (kèm mã ICD)");
         if (missingRequired.Count > 0)
             return Result<EmrContentResponse>.Failure("EMR_REQUIRED_FIELDS_MISSING",
                 $"Chưa thể ký số bệnh án: còn trường bắt buộc chưa nhập ({string.Join(", ", missingRequired)})");
@@ -417,7 +424,8 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         if (!Bv01Fields.IsPrintable(emr?.TemplateId))
             return Result<byte[]>.Failure(Bv01Fields.TemplateNotPrintable,
                 "Chỉ in được bệnh án đã lưu bằng mẫu Bệnh án ngoại trú (TT32).");
-        if (emr!.SignedAt is null)
+        var preview = cmd.Preview && emr!.SignedAt is null;
+        if (emr!.SignedAt is null && !preview)
             return Result<byte[]>.Failure(Bv01Fields.NotSigned, "Bệnh án chưa ký số. Ký số bệnh án xong mới in được.");
 
         // Chan in khi thieu truong bat buoc — neu ro tung truong
@@ -497,14 +505,34 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         var secondary = diagnoses.Where(d => d != primary)
             .Select(d => new OutpatientIcdLine(d.Name, d.Icd10Code)).ToList();
 
-        var lastVitals = await _db.VitalSigns
+        // Cung quy tac man kham (HIS-003): moi chi so lay gia tri moi nhat khac trong; huyet ap lay ca cap
+        var vitalRows = await _db.VitalSigns
             .Where(v => v.EncounterId == encIdStr && v.DeletedAt == null)
             .OrderByDescending(v => v.RecordedAt).ThenByDescending(v => v.RecordSequence)
-            .FirstOrDefaultAsync(ct);
-        EmrVitalsDto? vitals = lastVitals is null ? null : new EmrVitalsDto(
-            lastVitals.TemperatureC, lastVitals.HeartRateBpm, lastVitals.RespiratoryRate,
-            lastVitals.BpSystolic, lastVitals.BpDiastolic, lastVitals.Spo2Percent,
-            lastVitals.WeightKg, lastVitals.HeightCm, lastVitals.GlucoseMgDl);
+            .ToListAsync(ct);
+        var bpRow = vitalRows.FirstOrDefault(v => v.BpSystolic is not null && v.BpDiastolic is not null);
+        EmrVitalsDto? vitals = vitalRows.Count == 0 ? null : new EmrVitalsDto(
+            vitalRows.Select(v => v.TemperatureC).FirstOrDefault(x => x is not null),
+            vitalRows.Select(v => v.HeartRateBpm).FirstOrDefault(x => x is not null),
+            vitalRows.Select(v => v.RespiratoryRate).FirstOrDefault(x => x is not null),
+            bpRow?.BpSystolic, bpRow?.BpDiastolic,
+            vitalRows.Select(v => v.Spo2Percent).FirstOrDefault(x => x is not null),
+            vitalRows.Select(v => v.WeightKg).FirstOrDefault(x => x is not null),
+            vitalRows.Select(v => v.HeightCm).FirstOrDefault(x => x is not null),
+            vitalRows.Select(v => v.GlucoseMgDl).FirstOrDefault(x => x is not null),
+            vitalRows.Select(v => v.WaistCm).FirstOrDefault(x => x is not null));
+
+        // Ho so, phim, anh: khong nhap tren man hinh, dem tu ket qua CLS; benh an cu da go so to thi giu so da go
+        var autoSheets = new Dictionary<string, string?>();
+        var labCount = await _db.LabResults.Where(r => r.EncounterId == encIdStr && r.TenantId == encounter.TenantId && r.DeletedAt == null)
+            .Select(r => r.LabOrderId).Distinct().CountAsync(ct);
+        if (labCount > 0) autoSheets["so_to_xet_nghiem"] = labCount.ToString();
+        foreach (var rad in await conn.QueryAsync<RadSheetRow>(RadSheetSql, new { encIdStr, tenantId = encounter.TenantId }))
+        {
+            var key = OutpatientPrintRules.SheetKey(rad.Modality);
+            var had = autoSheets.TryGetValue(key, out var n0) && long.TryParse(n0, out var h) ? h : 0;
+            autoSheets[key] = (had + rad.Total).ToString();
+        }
 
         // Form EMR co cau truc (o gop hien co)
         var sv = ParseValues(emr?.StructuredValuesJson);
@@ -584,11 +612,24 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             SummaryCourse: V("qt_benh_ly_dien_bien"),
             SummaryCls: V("tom_tat_kqxn_cls"),
             SummaryTreatment: V("phuong_phap_dieu_tri"),
-            SheetCounts: Bv01Fields.SheetCounts.Select(x => V(x.Key)).ToList(),
-            SheetOtherName: V("so_to_khac_ten"));
+            SheetCounts: Bv01Fields.SheetCounts.Select(x => V(x.Key) ?? autoSheets.GetValueOrDefault(x.Key)).ToList(),
+            SheetOtherName: V("so_to_khac_ten"),
+            Preview: preview);
 
         var pdfBytes = await _exporter.ExportAsync(ctx, ct);
         return Result<byte[]>.Success(pdfBytes);
+    }
+
+    private const string RadSheetSql =
+        @"SELECT ro.modality AS Modality, COUNT(*) AS Total FROM diab_his_rad_results rr
+          JOIN diab_his_cli_rad_orders ro ON ro.id = rr.order_id AND ro.tenant_id = rr.tenant_id
+          WHERE ro.encounter_id = @encIdStr AND rr.tenant_id = @tenantId AND rr.deleted_at IS NULL
+          GROUP BY ro.modality";
+
+    private sealed class RadSheetRow
+    {
+        public string? Modality { get; set; }
+        public long Total { get; set; }
     }
 
     private sealed class OrgRow

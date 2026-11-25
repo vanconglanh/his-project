@@ -22,7 +22,7 @@ public record SignEmrCommand(Guid EncounterId, SignEmrRequest Request)
 public record UnsignEmrCommand(Guid EncounterId, string Reason)
     : IRequest<Result<bool>>, IEncounterScopedCommand;
 
-public record ExportEmrPdfCommand(Guid EncounterId)
+public record ExportEmrPdfCommand(Guid EncounterId, bool Preview = false)
     : IRequest<Result<byte[]>>;
 
 public record GetEmrVersionsQuery(Guid EncounterId)

@@ -36,6 +36,28 @@ public static class Bv01Fields
         return obj.ToJsonString();
     }
 
+    /// <summary>Ngay dieu tri ngoai tru chi admin duoc sua: nguoi khac luu thi giu nguyen gia tri da co.</summary>
+    public static string KeepTreatmentDates(string newValuesJson, string? savedValuesJson)
+    {
+        if (System.Text.Json.Nodes.JsonNode.Parse(newValuesJson) is not System.Text.Json.Nodes.JsonObject obj) return newValuesJson;
+        var saved = (string.IsNullOrWhiteSpace(savedValuesJson) ? null : System.Text.Json.Nodes.JsonNode.Parse(savedValuesJson))
+            as System.Text.Json.Nodes.JsonObject;
+        foreach (var key in new[] { TreatmentFrom, TreatmentTo })
+        {
+            obj.Remove(key);
+            if (saved?[key] is { } v) obj[key] = v.DeepClone();
+        }
+        return obj.ToJsonString();
+    }
+
+    /// <summary>Ma ICD + ten chan doan chinh khi ra vien trong bieu mau (null neu chua chon).</summary>
+    public static (string Code, string? Name)? DischargeMain(string? valuesJson)
+    {
+        if (string.IsNullOrWhiteSpace(valuesJson)) return null;
+        using var doc = JsonDocument.Parse(valuesJson);
+        return Text(doc.RootElement, DischargeIcd) is { } code ? (code, Text(doc.RootElement, DischargeName)) : null;
+    }
+
     public static bool IsPrintable(string? templateId) =>
         string.Equals(templateId, TemplateId, StringComparison.OrdinalIgnoreCase);
 
