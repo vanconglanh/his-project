@@ -466,16 +466,6 @@ function EncounterRow({
             <Activity className="mr-1 h-3.5 w-3.5" />
             Sinh hiệu
           </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            className="text-xs h-8 hidden sm:inline-flex"
-            onClick={() => router.push(`/encounters/${encounter.id}?tab=diagnosis`)}
-            aria-label="Chẩn đoán"
-          >
-            <ClipboardList className="mr-1 h-3.5 w-3.5" />
-            Chẩn đoán
-          </Button>
           {isInProgress && (
             <Button
               variant="ghost"
@@ -501,10 +491,6 @@ function EncounterRow({
               <DropdownMenuItem onClick={() => router.push(`/encounters/${encounter.id}?tab=vitals`)}>
                 <Activity className="mr-2 h-4 w-4" />
                 Sinh hiệu
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={() => router.push(`/encounters/${encounter.id}?tab=diagnosis`)}>
-                <ClipboardList className="mr-2 h-4 w-4" />
-                Chẩn đoán
               </DropdownMenuItem>
               {isInProgress && (
                 <>

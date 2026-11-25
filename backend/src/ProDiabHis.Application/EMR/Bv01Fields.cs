@@ -58,6 +58,43 @@ public static class Bv01Fields
         return Text(doc.RootElement, DischargeIcd) is { } code ? (code, Text(doc.RootElement, DischargeName)) : null;
     }
 
+    /// <summary>Ghi chu cua chan doan luot kham do benh an ky so ghi sang (ky lai thi duoc thay).</summary>
+    public const string DiagnosisSourceNote = "Từ bệnh án ký số";
+
+    /// <summary>
+    /// Chan doan cua benh an de ghi sang luot kham: chinh + phu (phu theo ma, bo trung). Benh an cu chua chon chan doan chinh
+    /// thi lay ma dau tien cua chan doan ban dau khi luot kham chua co chan doan chinh.
+    /// </summary>
+    public static ((string Code, string Name)? Main, IReadOnlyList<(string Code, string Name)> Secondary) Diagnoses(
+        string? valuesJson, bool encounterHasPrimary)
+    {
+        if (string.IsNullOrWhiteSpace(valuesJson)) return (null, Array.Empty<(string, string)>());
+        using var doc = JsonDocument.Parse(valuesJson);
+        var main = DischargeMain(valuesJson) is { } m ? (m.Code.ToUpperInvariant(), m.Name ?? m.Code) : ((string Code, string Name)?)null;
+        if (main is null && !encounterHasPrimary)
+        {
+            var initial = IcdLines(Text(doc.RootElement, "chan_doan_ban_dau"));
+            if (initial.Count > 0) main = initial[0];
+        }
+        var secondary = IcdLines(Text(doc.RootElement, DischargeSecondary))
+            .Where(x => !string.Equals(x.Code, main?.Code, StringComparison.OrdinalIgnoreCase)).ToList();
+        return (main, secondary);
+    }
+
+    /// <summary>Cac dong "Ten benh (MA)"; dong khong co ma o cuoi thi bo qua.</summary>
+    private static List<(string Code, string Name)> IcdLines(string? text)
+    {
+        var result = new List<(string Code, string Name)>();
+        foreach (var line in (text ?? "").Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(line, @"^(.*?)\s*\(([A-Za-z]\d{2}[0-9A-Za-z.]{0,6})[+*†]?\)$");
+            if (!m.Success) continue;
+            var code = m.Groups[2].Value.ToUpperInvariant();
+            if (result.All(x => x.Code != code)) result.Add((code, m.Groups[1].Value.Length > 0 ? m.Groups[1].Value : code));
+        }
+        return result;
+    }
+
     public static bool IsPrintable(string? templateId) =>
         string.Equals(templateId, TemplateId, StringComparison.OrdinalIgnoreCase);
 

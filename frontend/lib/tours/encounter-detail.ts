@@ -38,7 +38,7 @@ export const encounterDetailTour: TourDefinition = {
       selector: '[data-tour="enc-tabs"]',
       title: "Các tab nghiệp vụ trong ca khám",
       description:
-        "Chuyển qua các tab: Bệnh án, Chỉ định, Xử trí thuốc, Kết quả CLS, Tái khám, Tập tin, Chẩn đoán, Tiền sử. Số ở cuối tab là số mục hoặc kết quả mới.",
+        "Chuyển qua các tab: Bệnh án, Chỉ định, Xử trí thuốc, Kết quả CLS, Tái khám, Tập tin. Số ở cuối tab là số mục hoặc kết quả mới.",
       side: "bottom",
       align: "start",
     },

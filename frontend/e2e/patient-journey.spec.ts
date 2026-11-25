@@ -119,7 +119,7 @@ test.describe("patient journey", () => {
 
     await runStep("STEP-05", "Ke don", async () => {
       const shots: string[] = [];
-      const tab = page.getByRole("tab", { name: /Kê đơn|Đơn thuốc|Prescription/i }).first();
+      const tab = page.getByRole("tab", { name: /Kê đơn|Xử trí thuốc|Đơn thuốc|Prescription/i }).first();
       if (await tab.count()) { await tab.click({ timeout: 5_000 }).catch(() => {}); await page.waitForTimeout(1000); shots.push(await shot(page, "step-05a-prescription-tab.png")); return { screenshots: shots, note: "Tab ke don opened" }; }
       await page.goto("/prescriptions", { waitUntil: "domcontentloaded", timeout: 20_000 }).catch(() => {});
       await page.waitForTimeout(1000);

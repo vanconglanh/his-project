@@ -435,9 +435,8 @@ public class CloseEncounterCommandHandler : IRequestHandler<CloseEncounterComman
 
         var encIdStr = enc.Id.ToString();
 
-        // Benh an ngoai tru da ky co chan doan chinh kem ICD ma luot kham CHUA co chan doan chinh -> ghi sang luot kham
-        // (XML 4210 can dung 1 ma benh chinh). Luot kham da co chan doan chinh thi giu nguyen, khong ghi de.
-        await SyncPrimaryDiagnosisAsync(enc, encIdStr, ct);
+        // Mau Benh an ngoai tru: benh an da ky la nguon chan doan (tab Chan doan da an) -> ghi sang luot kham cho XML 4210, bao cao.
+        await SyncDiagnosesFromEmrAsync(enc, encIdStr, ct);
 
         var totalDiag = await _db.EncounterDiagnoses
             .CountAsync(d => d.EncounterId == encIdStr, ct);
@@ -483,32 +482,54 @@ public class CloseEncounterCommandHandler : IRequestHandler<CloseEncounterComman
         return Result<bool>.Success(true);
     }
 
-    private async Task SyncPrimaryDiagnosisAsync(Encounter enc, string encIdStr, CancellationToken ct)
+    private async Task SyncDiagnosesFromEmrAsync(Encounter enc, string encIdStr, CancellationToken ct)
     {
         var emr = await _db.EmrContents.FirstOrDefaultAsync(e => e.EncounterId == encIdStr && e.SignedAt != null, ct);
-        if (emr is null || !EMR.Bv01Fields.IsPrintable(emr.TemplateId)
-            || EMR.Bv01Fields.DischargeMain(emr.StructuredValuesJson) is not { } main) return;
+        if (emr is null || !EMR.Bv01Fields.IsPrintable(emr.TemplateId)) return;
 
         var rows = await _db.EncounterDiagnoses.Where(d => d.EncounterId == encIdStr).ToListAsync(ct);
-        if (rows.Any(d => d.Type == DiagnosisType.Primary)) return;
+        var (main, secondary) = EMR.Bv01Fields.Diagnoses(emr.StructuredValuesJson, rows.Any(d => d.Type == DiagnosisType.Primary));
+        if (main is null && secondary.Count == 0) return;
 
-        var same = rows.FirstOrDefault(d => string.Equals(d.Icd10Code, main.Code, StringComparison.OrdinalIgnoreCase));
-        if (same is not null)
+        var now = DateTime.UtcNow;
+        void Touch(EncounterDiagnosis d) { d.UpdatedAt = now; d.UpdatedBy = _user.UserId; }
+        EncounterDiagnosis? Find(string code) => rows.FirstOrDefault(d => string.Equals(d.Icd10Code, code, StringComparison.OrdinalIgnoreCase));
+        static string Fit(string s) => s.Length > 255 ? s[..255] : s;
+        void Add(string code, string name, string type)
         {
-            same.Type = DiagnosisType.Primary;
-            same.UpdatedAt = DateTime.UtcNow;
-            same.UpdatedBy = _user.UserId;
-        }
-        else
-        {
-            _db.EncounterDiagnoses.Add(new EncounterDiagnosis
+            var d = new EncounterDiagnosis
             {
-                TenantId = enc.TenantId, EncounterId = encIdStr, Icd10Code = main.Code,
-                Name = main.Name ?? main.Code, Type = DiagnosisType.Primary, CreatedBy = _user.UserId,
-            });
+                TenantId = enc.TenantId, EncounterId = encIdStr, Icd10Code = code, Name = Fit(name), Type = type,
+                Note = EMR.Bv01Fields.DiagnosisSourceNote, CreatedBy = _user.UserId,
+            };
+            _db.EncounterDiagnoses.Add(d);
+            rows.Add(d);
         }
+
+        if (main is { } m)
+        {
+            // Chan doan chinh cu khac ma: ha xuong phu, khong xoa
+            foreach (var old in rows.Where(d => d.Type == DiagnosisType.Primary && !string.Equals(d.Icd10Code, m.Code, StringComparison.OrdinalIgnoreCase)))
+            {
+                old.Type = DiagnosisType.Secondary;
+                Touch(old);
+            }
+            if (Find(m.Code) is not { } same) Add(m.Code, m.Name, DiagnosisType.Primary);
+            else if (same.Type != DiagnosisType.Primary) { same.Type = DiagnosisType.Primary; Touch(same); }
+        }
+        foreach (var s in secondary.Where(s => Find(s.Code) is null)) Add(s.Code, s.Name, DiagnosisType.Secondary);
+
+        // Chan doan do chinh benh an ghi sang lan truoc, nay khong con trong benh an -> xoa mem; chan doan bac si tu them giu nguyen
+        foreach (var d in rows.Where(d => d.Note == EMR.Bv01Fields.DiagnosisSourceNote && d.Type != DiagnosisType.Primary
+                     && secondary.All(s => !string.Equals(s.Code, d.Icd10Code, StringComparison.OrdinalIgnoreCase))))
+        {
+            d.DeletedAt = now;
+            d.DeletedBy = _user.UserId;
+        }
+
         await _db.SaveChangesAsync(ct);
-        await _audit.LogAsync("SYNC_PRIMARY_DIAGNOSIS", "Encounter", encIdStr, new { icd10 = main.Code, source = "EMR" }, ct);
+        await _audit.LogAsync("SYNC_DIAGNOSES_FROM_EMR", "Encounter", encIdStr,
+            new { primary = main?.Code, secondary = secondary.Select(s => s.Code).ToArray() }, ct);
     }
 }
 

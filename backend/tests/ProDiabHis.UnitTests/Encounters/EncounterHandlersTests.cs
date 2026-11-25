@@ -318,29 +318,49 @@ public class EncounterHandlersTests
         result.ErrorCode.Should().Be("ENCOUNTER_MISSING_CHIEF_COMPLAINT");
     }
 
-    [Theory]
-    [InlineData(null, "E11.9", 1)]          // chua co chan doan -> tao chinh tu benh an
-    [InlineData("SECONDARY", "E11.9", 1)]   // da co ma do la phu -> nang thanh chinh
-    [InlineData("PRIMARY", "I10", 1)]       // da co chinh khac -> giu nguyen
-    public async Task CloseEncounter_DongBoChanDoanChinhTuBenhAnDaKy(string? existingType, string expectedPrimary, int total)
+    private async Task<List<EncounterDiagnosis>> CloseWithSignedEmr(string values, params EncounterDiagnosis[] existing)
     {
         using var db = TestDbContextFactory.Create(tenantId: 1);
         var encId = Guid.NewGuid();
         db.Encounters.Add(new Encounter { Id = encId, TenantId = 1, PatientId = Guid.NewGuid().ToString(),
             EncounterType = "FIRST_VISIT", Status = "IN_PROGRESS", ChiefComplaint = "Đau" });
         db.EmrContents.Add(new EmrContent { TenantId = 1, EncounterId = encId.ToString(), ContentJson = "{}",
-            TemplateId = ProDiabHis.Application.EMR.Bv01Fields.TemplateId, SignedAt = DateTime.UtcNow,
-            StructuredValuesJson = "{\"chan_doan_ra_vien_icd\":\"E11.9\",\"chan_doan_ra_vien_ten\":\"ĐTĐ típ 2\"}" });
-        if (existingType is not null)
-            db.EncounterDiagnoses.Add(new EncounterDiagnosis { TenantId = 1, EncounterId = encId.ToString(), Type = existingType,
-                Icd10Code = existingType == "PRIMARY" ? "I10" : "E11.9", Name = "x" });
+            TemplateId = ProDiabHis.Application.EMR.Bv01Fields.TemplateId, SignedAt = DateTime.UtcNow, StructuredValuesJson = values });
+        foreach (var d in existing) { d.TenantId = 1; d.EncounterId = encId.ToString(); d.Name = "x"; db.EncounterDiagnoses.Add(d); }
         await db.SaveChangesAsync();
-
         var handler = new CloseEncounterCommandHandler(db, _user, _audit, _dapper, Substitute.For<IFeatureFlagService>());
         (await handler.Handle(new CloseEncounterCommand(encId), CancellationToken.None)).IsSuccess.Should().BeTrue();
-
-        var rows = db.EncounterDiagnoses.Where(d => d.EncounterId == encId.ToString()).ToList();
-        rows.Count.Should().Be(total);
-        rows.Single(d => d.Type == "PRIMARY").Icd10Code.Should().Be(expectedPrimary);
+        return db.EncounterDiagnoses.Where(d => d.EncounterId == encId.ToString()).ToList();
     }
+
+    private const string MainE11 = "\"chan_doan_ra_vien_icd\":\"E11.9\",\"chan_doan_ra_vien_ten\":\"ĐTĐ típ 2\"";
+
+    [Theory]
+    [InlineData(null, null, 1)]               // chua co -> tao chinh tu benh an
+    [InlineData("SECONDARY", "E11.9", 1)]     // dang la phu -> nang thanh chinh
+    [InlineData("PRIMARY", "I10", 2)]         // chinh khac ma -> thay, ma cu xuong phu
+    public async Task CloseEncounter_ChanDoanChinhLayTuBenhAn(string? type, string? code, int total)
+    {
+        var existing = type is null ? Array.Empty<EncounterDiagnosis>() : new[] { new EncounterDiagnosis { Type = type, Icd10Code = code! } };
+        var rows = await CloseWithSignedEmr("{" + MainE11 + "}", existing);
+        rows.Count.Should().Be(total);
+        rows.Single(d => d.Type == "PRIMARY").Icd10Code.Should().Be("E11.9");
+    }
+
+    [Fact]
+    public async Task CloseEncounter_ThemPhuConThieu_ChiXoaPhuDoBenhAnGhi()
+    {
+        var rows = await CloseWithSignedEmr("{" + MainE11 + ",\"chan_doan_ra_vien_phu\":\"Tăng huyết áp (I10)\\nghi tay không mã\\nĐTĐ (E11.9)\"}",
+            new EncounterDiagnosis { Type = "SECONDARY", Icd10Code = "K21" },
+            new EncounterDiagnosis { Type = "SECONDARY", Icd10Code = "J00", Note = ProDiabHis.Application.EMR.Bv01Fields.DiagnosisSourceNote });
+        rows.Select(d => d.Icd10Code).Should().BeEquivalentTo(new[] { "E11.9", "I10", "K21" });
+    }
+
+    [Fact]
+    public async Task CloseEncounter_BenhAnCuChuaChonChinh_LayChanDoanBanDau()
+    {
+        var rows = await CloseWithSignedEmr("{\"chan_doan_ban_dau\":\"THA (I10)\"}");
+        rows.Single(d => d.Type == "PRIMARY").Icd10Code.Should().Be("I10");
+    }
+
 }

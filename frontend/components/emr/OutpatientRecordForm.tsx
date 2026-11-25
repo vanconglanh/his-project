@@ -22,6 +22,8 @@ export interface OutpatientRecordFormProps {
   chiefComplaint: string;
   onChiefComplaint: (v: string) => void;
   readOnly: boolean;
+  /** Bệnh án đã ký nhưng lượt khám chưa có lý do đến khám: vẫn cho nhập để kết thúc khám được */
+  chiefReadOnly: boolean;
   isAdmin: boolean;
   /** Đã ký: hiện đúng tóm tắt CLS đã lưu, không lấy kết quả mới */
   signed: boolean;
@@ -93,9 +95,10 @@ export function OutpatientRecordForm(p: OutpatientRecordFormProps) {
   return (
     <div className="space-y-4 [font-family:var(--font-roboto),var(--font-sans)]" data-testid="outpatient-form">
       <Card id="emr-sec-hoi-benh">
-        <Row label="Lý do đến khám" htmlFor="emr-chief" id="emr-sec-ly-do">
+        <Row label="Lý do đến khám" required htmlFor="emr-chief" id="emr-sec-ly-do">
           <HintText id="emr-chief" value={p.chiefComplaint} onChange={p.onChiefComplaint} hints={hints.ly_do_kham ?? []}
-            readOnly={readOnly} label="Lý do đến khám" />
+            readOnly={p.chiefReadOnly} label="Lý do đến khám"
+            error={(p.showErrors || (p.signed && !p.chiefReadOnly)) && !p.chiefComplaint.trim() ? "Bắt buộc để kết thúc khám." : undefined} />
         </Row>
         <Row label="Quá trình bệnh lý" required htmlFor="emr-field-qua_trinh_benh_ly" id="emr-sec-iii">
           {textField("qua_trinh_benh_ly", { rows: 3, label: "Quá trình bệnh lý",

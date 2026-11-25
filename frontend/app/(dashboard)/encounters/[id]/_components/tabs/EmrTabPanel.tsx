@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState, useRef } from "react";
 import { CheckCircle, Eye, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import apiClient from "@/lib/api/client";
 import { updateEncounter } from "@/lib/api/encounters";
 import { OutpatientRecordForm } from "@/components/emr/OutpatientRecordForm";
@@ -171,20 +172,27 @@ export function EmrTabPanel({ encounterId, canEdit, onGoTab }: Props) {
     return () => clearTimeout(t);
   }, [dirty, canEdit, isSigned, isOutpatient, saveValues, chiefDraft, saveChief]);
 
+  // Đã ký: lý do đến khám thuộc lượt khám (không nằm trong nội dung ký) nên lưu riêng
+  useEffect(() => {
+    if (!isSigned || !canEdit || chiefDraft === null) return;
+    const t = setTimeout(() => { saveChief().catch(() => undefined); }, 2_000);
+    return () => clearTimeout(t);
+  }, [isSigned, canEdit, chiefDraft, saveChief]);
+
   const saveNow = useCallback(
     async () => (await saveChief()) && (editorSaveRef.current ? editorSaveRef.current() : true),
     [saveChief],
   );
   // Kết thúc khám lưu bản mới nhất rồi mới ký
   useEffect(
-    () => registerEmrSave(encounterId, () => (canEdit && !isSigned ? saveNow() : Promise.resolve(true))),
-    [encounterId, canEdit, isSigned, saveNow],
+    () => registerEmrSave(encounterId, () => (canEdit ? (isSigned ? saveChief() : saveNow()) : Promise.resolve(true))),
+    [encounterId, canEdit, isSigned, saveNow, saveChief],
   );
   const setLive = useEmrFormStore((s) => s.setLive);
   const showErrors = useEmrFormStore((s) => !!s.showErrors[encounterId]);
   useEffect(() => {
-    setLive(encounterId, { isOutpatient, values: structuredValues, chiefComplaint: chief });
-  }, [encounterId, isOutpatient, structuredValues, chief, setLive]);
+    setLive(encounterId, { isOutpatient, templateId: activeTemplateId, values: structuredValues, chiefComplaint: chief });
+  }, [encounterId, isOutpatient, activeTemplateId, structuredValues, chief, setLive]);
   useEffect(() => () => setLive(encounterId, undefined), [encounterId, setLive]);
   useEncounterSaver(
     encounterId,
@@ -218,19 +226,18 @@ export function EmrTabPanel({ encounterId, canEdit, onGoTab }: Props) {
 
   const primary = encounter?.diagnoses?.find((d) => d.type === "PRIMARY");
   const [previewing, setPreviewing] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const closePreview = () => {
+    if (previewUrl) URL.revokeObjectURL(previewUrl);
+    setPreviewUrl(null);
+  };
   const openPreview = async () => {
-    // Mở tab trước để trình duyệt không chặn cửa sổ bật lên
-    const win = window.open("", "_blank");
     setPreviewing(true);
     try {
       if (canEdit && !isSigned && !(await saveNow())) throw new Error("Chưa lưu được bệnh án");
       const blob = await fetchPdfBlobChecked(`${apiClient.defaults.baseURL}/encounters/${encounterId}/emr/pdf?preview=true`);
-      const url = URL.createObjectURL(blob);
-      if (win) win.location.href = url;
-      else toast.error("Trình duyệt chặn cửa sổ xem trước, hãy cho phép rồi bấm lại");
-      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+      setPreviewUrl(URL.createObjectURL(blob));
     } catch (err) {
-      win?.close();
       toast.error(err instanceof Error ? err.message : "Không xem trước được bản in");
     } finally {
       setPreviewing(false);
@@ -304,9 +311,10 @@ export function EmrTabPanel({ encounterId, canEdit, onGoTab }: Props) {
           chiefComplaint={chief}
           onChiefComplaint={(x) => {
             setChiefDraft(x);
-            setDirty(true);
+            if (!isSigned) setDirty(true);
           }}
           readOnly={isSigned || !canEdit}
+          chiefReadOnly={!canEdit || (isSigned && !!savedChief.trim())}
           isAdmin={isSuperAdmin}
           signed={isSigned}
           showErrors={(showErrors || showRequiredErrors) && !isSigned}
@@ -368,6 +376,19 @@ export function EmrTabPanel({ encounterId, canEdit, onGoTab }: Props) {
         templateId={selectedTemplateId}
         structuredValues={activeSchema || Object.keys(saveValues).length > 0 ? saveValues : undefined}
       />
+
+      {/* Xem trên màn hình, không có nút in (in thật chỉ sau khi ký, ở nút In) */}
+      <Dialog open={!!previewUrl} onOpenChange={(v) => { if (!v) closePreview(); }}>
+        <DialogContent className="flex h-[92vh] flex-col sm:max-w-5xl" data-testid="emr-preview">
+          <DialogHeader>
+            <DialogTitle>Xem trước bản in</DialogTitle>
+            <DialogDescription>
+              {isSigned ? "Bệnh án đã ký số. Muốn in, dùng nút In ở thanh trên." : "Bệnh án CHƯA KÝ SỐ, chỉ để xem, không có giá trị. Ký số xong mới in được."}
+            </DialogDescription>
+          </DialogHeader>
+          {previewUrl && <iframe title="Xem trước bản in" src={`${previewUrl}#toolbar=0&navpanes=0`} className="min-h-0 w-full flex-1 rounded border" />}
+        </DialogContent>
+      </Dialog>
 
       {/* UX-01: xác nhận trước khi đổi mẫu khi form đã có dữ liệu */}
       <AlertDialog open={!!pendingTemplate} onOpenChange={(open) => { if (!open) setPendingTemplate(null); }}>

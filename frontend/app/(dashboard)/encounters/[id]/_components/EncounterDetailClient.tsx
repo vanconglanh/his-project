@@ -52,7 +52,7 @@ import type { VitalSignsRequest } from "@/lib/api/types";
 import { useEncounterCls } from "@/lib/hooks/use-encounter-cls";
 import { useInlineVitals } from "@/lib/hooks/use-inline-vitals";
 import { saveEmrNow, useEmrFormStore } from "@/lib/stores/emr-form-store";
-import { checkOutpatient } from "@/lib/utils/emr-outpatient";
+import { checkOutpatient, recordHasIcd } from "@/lib/utils/emr-outpatient";
 import {
   useReassignTicket,
   useReceptionQueue,
@@ -141,10 +141,15 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const requestedTab: EncounterTabValue = isEncounterTabValue(tabParam) ? tabParam : "emr";
   // BM-05: neu Dieu duong/KTV co ?tab= tro toi tab khong thuoc pham vi (vd go tay URL),
   // ep ve tab dau tien duoc phep thay vi de lot vao tab an.
+  // Mẫu khác TT32 không có ô chọn ICD nên còn tab Chẩn đoán; bệnh án TT32 đã ký từ trước mà chưa có mã nào cũng cần lối nhập
+  const hasPrimary = !!encounter?.diagnoses.some((d) => d.type === "PRIMARY");
+  const showDiagnosis =
+    !!live && (!!emrForPrint || !!live.templateId) &&
+    (!live.isOutpatient || (!!emrForPrint?.signed_at && !hasPrimary && !recordHasIcd(live.values)));
   const activeTab: EncounterTabValue =
     isNursing && !(NURSING_VISIBLE_TABS as readonly string[]).includes(requestedTab)
       ? NURSING_VISIBLE_TABS[0]
-      : requestedTab;
+      : requestedTab === "diagnosis" && !showDiagnosis ? "emr" : requestedTab;
 
   // Deep-link tab: dùng replace để KHÔNG tạo history entry rác
   const handleTabChange = useCallback(
@@ -296,35 +301,33 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const recordValues = live?.values ?? emrForPrint?.structured_values ?? {};
   const primaries = encounter.diagnoses.filter((d) => d.type === "PRIMARY");
   const isEmrSigned = encounter.has_emr_signed || !!emrForPrint?.signed_at;
-  const hasChief = !!(live?.chiefComplaint.trim() || encounter.chief_complaint?.trim() || encounter.reason_for_visit?.trim());
+  const hasChief = !!(live ? live.chiefComplaint : encounter.chief_complaint || encounter.reason_for_visit || "").trim();
   const closeThenGo = (id: string) => {
     setFinishOpen(false);
     goSection(id);
   };
   const checks: FinishCheck[] = [];
-  if (!hasChief) checks.push({ level: "block", title: "Thiếu: Lý do đến khám", desc: "Nhập lý do đến khám" });
+  if (!hasChief) checks.push({ level: "block", title: "Thiếu: Lý do đến khám", desc: "Nhập lý do đến khám", action: live?.isOutpatient && !isEmrSigned ? { label: "Điền ngay", onClick: () => closeThenGo("emr-sec-ly-do") } : undefined });
   if (isOutpatientRecord) {
     const c = checkOutpatient(recordValues, primaries.length > 0);
     if (c.missingHistory) checks.push({ level: "block", title: "Thiếu: Quá trình bệnh lý", desc: "Nhập quá trình bệnh lý" });
-    if (c.missingMainDiagnosis) checks.push({ level: "block", title: "Thiếu: Chẩn đoán chính", desc: "Chọn chẩn đoán chính kèm mã ICD" });
+    if (c.missingMainDiagnosis && !(isEmrSigned && recordHasIcd(recordValues))) checks.push({ level: "block", title: "Thiếu: Chẩn đoán chính", desc: "Chọn chẩn đoán chính kèm mã ICD" });
     if (checks.length === 0) checks.push({ level: "ok", title: "Đủ các mục bắt buộc để in bệnh án" });
     if (c.summaryEmpty && !isEmrSigned)
       checks.push({ level: "warn", title: "Chưa điền Tổng kết ra viện", desc: "Không chặn · vẫn kết thúc khám được.", action: { label: "Điền ngay", onClick: () => closeThenGo("emr-sec-v") } });
-    const mainCode = recordValues.chan_doan_ra_vien_icd;
-    if (typeof mainCode === "string" && mainCode && primaries.length === 1 && primaries[0].icd10_code.toUpperCase() !== mainCode.toUpperCase())
-      checks.push({ level: "warn", title: "Chẩn đoán chính lệch giữa hai nơi", desc: `Bệnh án: ${mainCode}; tab Chẩn đoán: ${primaries[0].icd10_code} (dùng cho BHYT, hệ thống không tự đổi).` });
   } else {
     if (!emrForPrint && !live) checks.push({ level: "block", title: "Thiếu: Bệnh án", desc: "Chưa có bệnh án để ký số" });
     if (primaries.length === 0) checks.push({ level: "block", title: "Thiếu: Chẩn đoán chính", desc: "Thêm chẩn đoán chính ở tab Chẩn đoán" });
     if (checks.length === 0) checks.push({ level: "ok", title: "Đủ các mục bắt buộc" });
   }
-  if (primaries.length > 1) checks.push({ level: "block", title: `Đang có ${primaries.length} chẩn đoán chính`, desc: "Chỉ giữ đúng 1 ở tab Chẩn đoán" });
+  if (primaries.length > 1 && !(isOutpatientRecord && recordHasIcd(recordValues))) checks.push({ level: "block", title: `Đang có ${primaries.length} chẩn đoán chính`, desc: isOutpatientRecord ? "Chọn chẩn đoán chính trong bệnh án" : "Chỉ giữ đúng 1 ở tab Chẩn đoán" });
   if (draftRxCount > 0 && !isEmrSigned)
     checks.push({ level: "warn", title: `Còn ${draftRxCount} đơn thuốc nháp chưa ký`, desc: "Đơn nháp không vào mục Đã xử trí và không thêm được sau khi ký bệnh án." });
   if (cls.pending.count > 0) checks.push({ level: "warn", title: `Đang chờ ${cls.pending.count} kết quả cận lâm sàng`, desc: "Không chặn kết thúc khám." });
 
   const confirmFinish = async () => {
     if (isEmrSigned) {
+      if (!(await saveEmrNow(encounterId))) return;
       closeEncounter.mutate(undefined, { onSuccess: () => setFinishOpen(false) });
       return;
     }
@@ -427,7 +430,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
               encounter={encounter}
               canViewClinical={canViewClinical}
               onGoSection={goSection}
-              onNavigateHistoryTab={() => handleTabChange("history")}
+              onViewAllergies={() => router.push(`/patients/${encounter.patient_id}`)}
               onOpenTimeline={() => setTimelineOpen(true)}
             />
           </div>
@@ -450,6 +453,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
             value={activeTab}
             onValueChange={handleTabChange}
             canEdit={!!canEdit}
+            showDiagnosis={showDiagnosis}
             counters={counters}
             onAddDiagnosis={handleAddDiagnosis}
             onDeleteDiagnosis={(id) => deleteDiagnosis.mutate(id)}
@@ -470,10 +474,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
               setSheetOpen(false);
               goSection(id);
             }}
-            onNavigateHistoryTab={() => {
-              setSheetOpen(false);
-              handleTabChange("history");
-            }}
+            onViewAllergies={() => router.push(`/patients/${encounter.patient_id}`)}
             onOpenTimeline={() => setTimelineOpen(true)}
           />
         </SheetContent>

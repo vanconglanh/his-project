@@ -5,7 +5,6 @@ import {
   ClipboardCheck,
   FileText,
   FlaskConical,
-  HeartPulse,
   Paperclip,
   Pill,
   Stethoscope,
@@ -17,7 +16,6 @@ import { usePermissions } from "@/lib/hooks/use-permissions";
 import { EncounterSaveAllButton } from "@/components/domain/EncounterToolbar";
 import { isNursingRole } from "@/lib/utils/roles";
 import { EmrTabPanel } from "./tabs/EmrTabPanel";
-import { HistoryTabPanel } from "./tabs/HistoryTabPanel";
 import { ClsOrderTabPanel } from "./tabs/ClsOrderTabPanel";
 import { ClsResultTabPanel } from "./tabs/ClsResultTabPanel";
 import { DiagnosisTabPanel } from "./tabs/DiagnosisTabPanel";
@@ -26,7 +24,8 @@ import { FollowUpTabPanel } from "./tabs/FollowUpTabPanel";
 import { FileTabPanel } from "./tabs/FileTabPanel";
 import type { DiagnosisType, EncounterDetailResponse, Icd10Response } from "@/lib/api/types";
 
-// Thứ tự theo thiết kế; Tiền sử và Chẩn đoán chưa có trong thiết kế nhưng chức năng chưa có chỗ khác nên để cuối
+// Thứ tự theo thiết kế. Tab Tiền sử và Chẩn đoán đã ẩn (Cam chốt 25/11/2026), dữ liệu giữ nguyên;
+// Chẩn đoán chỉ còn hiện cho bệnh án mẫu khác TT32 vì mẫu đó không có ô chọn ICD.
 export const ENCOUNTER_TAB_VALUES = [
   "emr",
   "cls-orders",
@@ -35,7 +34,6 @@ export const ENCOUNTER_TAB_VALUES = [
   "followup",
   "files",
   "diagnosis",
-  "history",
 ] as const;
 
 export type EncounterTabValue = (typeof ENCOUNTER_TAB_VALUES)[number];
@@ -54,7 +52,6 @@ const TAB_META: Record<
   { icon: React.ElementType; long: string; short: string }
 > = {
   emr: { icon: FileText, long: "Bệnh án", short: "Bệnh án" },
-  history: { icon: HeartPulse, long: "Tiền sử", short: "Tiền sử" },
   // BM-11 (Lark Bug-Feedback): doi ten tab "Can lam sang" -> "Chi dinh" de phan
   // anh dung pham vi (tab nay dung de tao/quan ly dot CHI DINH XN/CDHA, khong
   // phai xem ket qua lam sang) - tab "Ket qua CLS" ben canh moi la noi xem KQ.
@@ -88,6 +85,7 @@ export interface EncounterTabsProps {
   value: EncounterTabValue;
   onValueChange: (v: EncounterTabValue) => void;
   canEdit: boolean;
+  showDiagnosis: boolean;
   counters?: Partial<Record<EncounterTabValue, TabBadge[]>>;
   onAddDiagnosis: (item: Icd10Response, type: DiagnosisType) => void;
   onDeleteDiagnosis: (id: string) => void;
@@ -98,13 +96,14 @@ export function EncounterTabs({
   value,
   onValueChange,
   canEdit,
+  showDiagnosis,
   counters,
   onAddDiagnosis,
   onDeleteDiagnosis,
 }: EncounterTabsProps) {
   const { roles } = usePermissions();
   const isNursing = isNursingRole(roles);
-  const visibleTabValues = isNursing ? NURSING_VISIBLE_TABS : ENCOUNTER_TAB_VALUES;
+  const visibleTabValues = isNursing ? NURSING_VISIBLE_TABS : ENCOUNTER_TAB_VALUES.filter((t) => t !== "diagnosis" || showDiagnosis);
 
   // HIS-006: KHONG unmount tab khi chuyen tab (truoc day Radix unmount TabsContent khong active
   // -> mat sach du lieu dang nhap). Tab chi mount lan dau khi duoc mo (tranh tai het API luc vao
@@ -146,21 +145,13 @@ export function EncounterTabs({
       </TabsList>
 
       <div className="min-h-[520px] pt-4">
-        {(value === "prescription" || value === "diagnosis" || value === "history") && canEdit && (
+        {(value === "prescription" || value === "diagnosis") && canEdit && (
           <div className="mb-3 flex justify-end">
             <EncounterSaveAllButton encounterId={encounter.id} canEdit={canEdit} />
           </div>
         )}
         <TabsContent value="emr" {...keep("emr")}>
           <EmrTabPanel encounterId={encounter.id} canEdit={canEdit} onGoTab={onValueChange} />
-        </TabsContent>
-
-        <TabsContent value="history" {...keep("history")}>
-          <HistoryTabPanel
-            encounterId={encounter.id}
-            patientId={encounter.patient_id}
-            canEdit={canEdit}
-          />
         </TabsContent>
 
         <TabsContent value="cls-orders" {...keep("cls-orders")}>
@@ -171,7 +162,7 @@ export function EncounterTabs({
           <ClsResultTabPanel encounterId={encounter.id} />
         </TabsContent>
 
-        <TabsContent value="diagnosis" {...keep("diagnosis")}>
+        {showDiagnosis && <TabsContent value="diagnosis" {...keep("diagnosis")}>
           <DiagnosisTabPanel
             encounterId={encounter.id}
             diagnoses={encounter.diagnoses}
@@ -179,7 +170,7 @@ export function EncounterTabs({
             onAddSingle={onAddDiagnosis}
             onDelete={onDeleteDiagnosis}
           />
-        </TabsContent>
+        </TabsContent>}
 
         <TabsContent value="prescription" {...keep("prescription")}>
           <PrescriptionTabPanel encounterId={encounter.id} patientId={encounter.patient_id} />

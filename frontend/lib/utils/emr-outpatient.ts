@@ -81,6 +81,11 @@ export function checkOutpatient(values: EmrFormValues, encounterHasPrimary: bool
   };
 }
 
+/** Bệnh án có mã ICD để ghi sang lượt khám (chẩn đoán chính, hoặc chẩn đoán ban đầu ở bệnh án cũ). */
+export function recordHasIcd(values: EmrFormValues): boolean {
+  return filled(values.chan_doan_ra_vien_icd) || icdLines(values.chan_doan_ban_dau).some((l) => parseIcdLine(l).code);
+}
+
 /** Đổi chẩn đoán ban đầu: tự điền chẩn đoán chính ra viện (kèm ICD) khi bác sĩ chưa tự sửa. */
 export function setInitialDiagnosis(values: EmrFormValues, next: string): EmrFormValues {
   const out: EmrFormValues = { ...values, chan_doan_ban_dau: next };

@@ -6,6 +6,7 @@ import type { EmrFormValues } from "@/lib/api/types";
 
 export interface EmrFormLive {
   isOutpatient: boolean;
+  templateId?: string;
   values: EmrFormValues;
   chiefComplaint: string;
 }

@@ -241,26 +241,23 @@ test("evidence — 2) Flow khám bệnh → kết thúc (end-to-end)", async ({ 
   });
 
   // B5 — Chẩn đoán
-  await step("Flow · B5 Chẩn đoán", "Chọn ICD-10 (E11 — Đái tháo đường) → Lưu chẩn đoán", "main", async () => {
-    await page.getByRole("tab", { name: /Chẩn đoán/i }).click({ timeout: 4000 }).catch(() => {});
+  await step("Flow · B5 Chẩn đoán", "Chọn ICD-10 (E11 — Đái tháo đường) trong bệnh án", "main", async () => {
+    await fillSel(page, "#emr-field-chan_doan_ban_dau", "E11"); await page.waitForTimeout(2500);
+    const icd = page.locator('[data-testid="emr-field-chan_doan_ban_dau-icd"] li button.text-left').first();
+    if (await icd.isVisible({ timeout: 3000 }).catch(() => false)) await icd.click();
     await page.waitForTimeout(800);
-    await fillSel(page, "#diag-code-0", "E11"); await fillSel(page, "#diag-name-0", "Đái tháo đường type 2");
-    await pickSelect(page, "#diag-type-0", 1);
-    await clickText(page, [/Lưu chẩn đoán/i]); await page.waitForTimeout(1200);
   });
 
   // B6 — Bệnh án EMR
-  await step("Flow · B6 Bệnh án", "Nhập bệnh án (EMR) + Lưu nháp + Ký số bệnh án", "main", async () => {
-    await page.getByRole("tab", { name: /Khám bệnh/i }).click({ timeout: 4000 }).catch(() => {});
-    await page.waitForTimeout(800);
-    const ed = page.locator(".ProseMirror").first();
-    if (await ed.isVisible({ timeout: 3000 }).catch(() => false)) { await ed.click(); await ed.type("BN tỉnh táo, tiếp xúc tốt. Đái tháo đường type 2 kiểm soát ổn.", { delay: 4 }); }
-    await clickText(page, [/Lưu nháp/i]); await page.waitForTimeout(1200);
+  await step("Flow · B6 Bệnh án", "Nhập bệnh án (EMR), tự lưu", "main", async () => {
+    await page.getByRole("tab", { name: /Bệnh án/i }).click({ timeout: 4000 }).catch(() => {});
+    await fillSel(page, "#emr-field-qua_trinh_benh_ly", "BN tỉnh táo, tiếp xúc tốt. Đái tháo đường type 2 kiểm soát ổn.");
+    await page.waitForTimeout(8000); // bệnh án tự lưu sau 5 giây
   });
 
   // B7 — Kê đơn
   await step("Flow · B7 Kê đơn + ĐTQG", "Thêm thuốc vào đơn + Ký số & gửi Đơn thuốc Quốc gia", "main", async () => {
-    await page.getByRole("tab", { name: /Đơn thuốc/i }).click({ timeout: 4000 }).catch(() => {});
+    await page.getByRole("tab", { name: /Xử trí thuốc/i }).click({ timeout: 4000 }).catch(() => {});
     await page.waitForTimeout(900);
     const ds = page.getByPlaceholder(/Tìm thuốc/i).first();
     if (await ds.isVisible({ timeout: 4000 }).catch(() => false)) {

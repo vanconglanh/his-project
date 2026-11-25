@@ -20,11 +20,11 @@ interface Props {
   encounter: EncounterDetailResponse;
   canViewClinical: boolean;
   onGoSection: (sectionId: string) => void;
-  onNavigateHistoryTab: () => void;
+  onViewAllergies: () => void;
   onOpenTimeline: () => void;
 }
 
-export function EncounterLeftColumn({ encounter, canViewClinical, onGoSection, onNavigateHistoryTab, onOpenTimeline }: Props) {
+export function EncounterLeftColumn({ encounter, canViewClinical, onGoSection, onViewAllergies, onOpenTimeline }: Props) {
   const admin = usePatientAdminInfo(encounter);
   const { data: allergies, isLoading } = useAllergies(encounter.patient_id);
   return (
@@ -36,7 +36,7 @@ export function EncounterLeftColumn({ encounter, canViewClinical, onGoSection, o
         </div>
       )}
       {/* Không có trong thiết kế nhưng là cảnh báo an toàn: chỉ hiện khi bệnh nhân có dị ứng */}
-      {!!allergies?.length && <AllergyAlertCard allergies={allergies} isLoading={isLoading} onViewDetail={onNavigateHistoryTab} />}
+      {!!allergies?.length && <AllergyAlertCard allergies={allergies} isLoading={isLoading} onViewDetail={onViewAllergies} />}
       {canViewClinical && <VisitSummaryCard encounter={encounter} />}
       <PatientVisitHistoryCard patientId={encounter.patient_id} currentEncounterId={encounter.id} onViewTimeline={onOpenTimeline} />
       {canViewClinical && <RecordToc encounter={encounter} onGo={onGoSection} />}
@@ -82,10 +82,10 @@ function RecordToc({ encounter, onGo }: { encounter: EncounterDetailResponse; on
   const live = useEmrFormStore((s) => s.live[encounter.id]);
   if (!live?.isOutpatient) return null;
   const c = checkOutpatient(live.values, encounter.diagnoses.some((d) => d.type === "PRIMARY"));
-  const hasChief = !!(live.chiefComplaint.trim() || encounter.reason_for_visit?.trim());
+  const hasChief = !!live.chiefComplaint.trim();
   const items: { id: string; label: string; state: "ok" | "miss" | "none"; sub?: string }[] = [
     { id: "top", label: "I. Hành chính", sub: "Cố định ở đầu trang", state: "ok" },
-    { id: "emr-sec-ly-do", label: "II. Lý do đến khám", state: hasChief ? "ok" : "none" },
+    { id: "emr-sec-ly-do", label: "II. Lý do đến khám", state: hasChief ? "ok" : "miss" },
     { id: "emr-sec-iii", label: "III. Hỏi bệnh", state: c.missingHistory ? "miss" : "ok" },
     { id: "emr-sec-iv", label: "IV. Khám bệnh", state: c.missingMainDiagnosis ? "miss" : "ok" },
     { id: "emr-sec-v", label: "V. Tổng kết ra viện", state: "none" },

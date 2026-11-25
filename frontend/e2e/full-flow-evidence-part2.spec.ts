@@ -158,7 +158,7 @@ test("UTE full-flow phần 2 — màn chi tiết theo ID thật", async ({ page 
   });
 
   await goto(page, `/encounters/${ENC}?tab=prescription`);
-  await shot(page, "UTC-RX-01", "Tab Đơn thuốc", "Hiện 2 thuốc đã kê, trạng thái đã ký số", {
+  await shot(page, "UTC-RX-01", "Tab Xử trí thuốc", "Hiện 2 thuốc đã kê, trạng thái đã ký số", {
     result: { sel: "main", label: "Đơn thuốc + cảnh báo tương tác (DDI)" },
   });
 

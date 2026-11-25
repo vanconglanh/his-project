@@ -259,8 +259,8 @@ test("UTE full-flow — 1 bệnh nhân đi hết chu trình khám", async ({ pag
     await page.waitForTimeout(3000);
     await dismissOverlays(page);
     await shot(page, "UTC-ENC-02", "Chi tiết lượt khám", "Có thanh công cụ khám + các tab bệnh án", {
-      action: { sel: "[data-tour='enc-sign']", label: "Ký số bệnh án" },
-      result: { sel: "[data-tour='enc-tabs']", label: "Tab: Bệnh án / CLS / Đơn thuốc / Tái khám" },
+      action: { sel: "[data-tour='enc-finish']", label: "Kết thúc khám (kiểm tra + ký số)" },
+      result: { sel: "[data-tour='enc-tabs']", label: "Tab: Bệnh án / Chỉ định / Xử trí thuốc / Kết quả CLS / Tái khám" },
     });
 
     const url = page.url();
@@ -285,7 +285,7 @@ test("UTE full-flow — 1 bệnh nhân đi hết chu trình khám", async ({ pag
 
     // Đơn thuốc
     await goto(page, url.split("?")[0] + "?tab=prescription");
-    await shot(page, "UTC-RX-01", "Tab Đơn thuốc trong lượt khám", "Hiện đơn đã kê + cảnh báo tương tác", {
+    await shot(page, "UTC-RX-01", "Tab Xử trí thuốc trong lượt khám", "Hiện đơn đã kê + cảnh báo tương tác", {
       result: { sel: "main", label: "Đơn thuốc + DDI" },
     });
 
