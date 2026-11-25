@@ -492,8 +492,21 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         }
         var clsSummary = cls.Count == 0 ? null : string.Join(" · ", cls);
 
-        var contentText = OutpatientPrintRules.DropEmptySkeleton(OutpatientPrintRules.HtmlToText(emr?.ContentHtml));
-        var treatment = string.Join("\n", new[] { V("da_xu_ly", "huong_xu_tri", "muc_tieu_dieu_tri"), contentText }
+        // Muc 5 "Da xu tri": lay tu moi don thuoc da ky cua luot kham (tru nhap, huy), luon theo don moi nhat.
+        // Chu bac si da go truoc day o o nay van in ben duoi; ghi chu tu do cu (content_html) khong in nua.
+        var drugs = await conn.QueryAsync<PrescribedDrugLine>(
+            @"SELECT d.name AS DrugName, d.strength AS Strength, d.unit AS Unit, i.quantity AS Quantity,
+                     i.dosage AS Dosage, i.frequency AS Frequency,
+                     i.morning_dose AS MorningDose, i.noon_dose AS NoonDose, i.afternoon_dose AS AfternoonDose,
+                     i.evening_dose AS EveningDose, i.cach_dung AS CachDung, i.note AS Note
+              FROM diab_his_pha_prescription_items i
+              JOIN diab_his_pha_prescriptions p ON p.id = i.prescription_id AND p.tenant_id = i.tenant_id
+              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+              WHERE p.encounter_id = @encId AND p.tenant_id = @tenantId AND p.deleted_at IS NULL AND i.deleted_at IS NULL
+                AND p.status NOT IN ('DRAFT', 'CANCELLED')
+              ORDER BY p.created_at, p.id, i.created_at, i.id",
+            new { encId = encIdStr, tenantId = encounter.TenantId });
+        var treatment = string.Join("\n", new[] { OutpatientPrintRules.PrescribedTreatment(drugs), V("da_xu_ly", "huong_xu_tri", "muc_tieu_dieu_tri") }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
         var arrivedLocal = OutpatientPrintRules.ToVietnamTime(encounter.StartedAt ?? encounter.CreatedAt);

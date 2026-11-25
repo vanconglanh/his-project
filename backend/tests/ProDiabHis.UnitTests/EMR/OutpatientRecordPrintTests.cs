@@ -217,4 +217,25 @@ public class OutpatientRecordPrintTests
             await File.WriteAllBytesAsync(Path.Combine(outDir, "bv01-rat-dai.pdf"), veryLong);
         }
     }
+
+    [Fact]
+    public void PrescribedTreatment_MoiThuocMotDong_KhongLapHamLuong()
+    {
+        var text = OutpatientPrintRules.PrescribedTreatment(new[]
+        {
+            new PrescribedDrugLine { DrugName = "Metformin 500mg", Strength = "500mg", Unit = "Viên", Quantity = 60m,
+                Dosage = "1-0-0-1", Frequency = "Sau ăn", MorningDose = 1, NoonDose = 0, AfternoonDose = 0, EveningDose = 1, CachDung = "Sau ăn" },
+            new PrescribedDrugLine { DrugName = "Amlodipine", Strength = "5mg", Unit = "Viên", Quantity = 30m,
+                Dosage = "5mg", Frequency = "2 lần/ngày", Note = "Uống sau ăn" },
+            new PrescribedDrugLine { DrugName = "Janumet 50mg/500mg", Strength = "50 mg + 500 mg", Unit = "Viên", Quantity = 15m, MorningDose = 0.5m },
+        });
+        Assert.Equal(
+            "1. Metformin 500mg, 60 Viên, sáng 1 - tối 1, Sau ăn\n"
+            + "2. Amlodipine 5mg, 30 Viên, 5mg, 2 lần/ngày, Uống sau ăn\n"
+            + "3. Janumet 50mg/500mg, 15 Viên, sáng 0,5", text);
+    }
+
+    [Fact]
+    public void PrescribedTreatment_KhongCoThuoc_TraNull() =>
+        Assert.Null(OutpatientPrintRules.PrescribedTreatment(Array.Empty<PrescribedDrugLine>()));
 }

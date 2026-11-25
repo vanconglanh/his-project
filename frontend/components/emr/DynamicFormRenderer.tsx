@@ -168,7 +168,7 @@ function GroupCard({
           field={field}
           value={values?.[field.key]}
           onChange={(value) => onChange(field.key, value)}
-          readOnly={readOnly}
+          readOnly={readOnly || !!field.readOnly}
           showError={showRequiredErrors && !!field.required && (
             values?.[field.key] === undefined || values?.[field.key] === null ||
             values?.[field.key] === "" ||
@@ -289,6 +289,8 @@ function FieldRenderer({
           readOnly={readOnly}
           disabled={readOnly}
           aria-required={field.required}
+          placeholder={field.placeholder}
+          rows={field.readOnly && typeof value === "string" ? Math.max(3, value.split("\n").length + 1) : undefined}
           className="min-h-[88px]"
         />
       )}

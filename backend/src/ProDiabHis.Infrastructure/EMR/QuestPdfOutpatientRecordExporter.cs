@@ -422,7 +422,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
             col.Item().PaddingTop(3).EnsureSpace(45).Element(x => LabeledPara(x, "2. Các bộ phận:", ctx.OrganExam));
             col.Item().PaddingTop(3).EnsureSpace(45).Element(x => LabeledPara(x, "3. Tóm tắt kết quả cận lâm sàng:", ctx.ClsSummary));
             col.Item().PaddingTop(3).EnsureSpace(45).Element(x => LabeledPara(x, "4. Chẩn đoán ban đầu:", ctx.InitialDiagnosis));
-            col.Item().PaddingTop(3).EnsureSpace(45).Element(x => LabeledPara(x, "5. Đã xử lý (thuốc, chăm sóc):", ctx.Treatment));
+            col.Item().PaddingTop(3).EnsureSpace(45).Element(x => LabeledPara(x, "5. Đã xử trí (thuốc, chăm sóc):", ctx.Treatment));
             col.Item().PaddingTop(3).EnsureSpace(45).Row(r =>
             {
                 r.RelativeItem().Element(x => LabeledPara(x, "6. Chẩn đoán khi ra viện:", DischargeText(ctx)));

@@ -800,6 +800,10 @@ export interface EmrFormField {
   max?: number;
   /** BM-70: hint hiển thị khi giá trị ngoài khoảng hợp lý */
   plausibleHint?: string;
+  /** Ô chỉ hiển thị (giá trị lấy từ nơi khác), không cho sửa */
+  readOnly?: boolean;
+  /** Gợi ý hiện khi ô trống */
+  placeholder?: string;
 }
 
 export type EmrFormSchema = EmrFormField[];

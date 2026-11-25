@@ -18,6 +18,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useEmr, useEmrTemplates } from "@/lib/hooks/use-emr";
+import { usePrescriptions } from "@/lib/hooks/use-prescriptions";
+import { prescribedTreatment } from "@/lib/utils/prescribed-treatment";
 import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import type { EmrFormSchema, EmrTemplateResponse } from "@/lib/api/types";
@@ -147,6 +149,23 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   const isOutpatient = activeTemplateId === OUTPATIENT_TEMPLATE_ID;
   const showBv01 = isOutpatient || hasBv01Leftover(structuredValues, activeSchema);
 
+  // Mục 5 "Đã xử trí" của mẫu ngoại trú: chỉ hiển thị, lấy từ đơn thuốc đã ký; không ghi vào structured_values
+  const { data: prescriptions, isError: rxError } = usePrescriptions({ encounter_id: encounterId, page_size: 50 });
+  const displaySchema = useMemo(
+    () => (!isOutpatient ? activeSchema : activeSchema?.map((f) => (f.key !== "da_xu_ly" ? f : {
+      ...f,
+      label: "5. Đã xử trí (thuốc, chăm sóc)",
+      readOnly: true,
+      placeholder: rxError ? "Không tải được đơn thuốc." : "Chưa có đơn thuốc đã ký. Muốn sửa, vào tab Đơn thuốc.",
+    })) ?? null),
+    [isOutpatient, activeSchema, rxError],
+  );
+  const displayValues = useMemo(() => {
+    if (!isOutpatient) return structuredValues;
+    const typed = typeof structuredValues.da_xu_ly === "string" ? structuredValues.da_xu_ly.trim() : "";
+    return { ...structuredValues, da_xu_ly: [prescribedTreatment(prescriptions?.data ?? []), typed].filter(Boolean).join("\n") };
+  }, [isOutpatient, structuredValues, prescriptions]);
+
   // BM-64: validate trường required trước khi lưu; chỉ validate khi có schema
   const handleBeforeSave = useCallback((): boolean => {
     if (!activeSchema || activeSchema.length === 0) return true;
@@ -199,8 +218,8 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         <div className="rounded-lg border bg-card p-4">
           <h3 className="mb-3 text-sm font-semibold">Thông tin biểu mẫu có cấu trúc</h3>
           <DynamicFormRenderer
-            schema={activeSchema}
-            values={structuredValues}
+            schema={displaySchema ?? activeSchema}
+            values={displayValues}
             onChange={handleFieldChange}
             readOnly={isSigned || !canEdit}
             showRequiredErrors={showRequiredErrors}

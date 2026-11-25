@@ -434,3 +434,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Mau Benh an ngoai tru mac dinh (9259) - 2026-11-24
 
 - `9259_tt32_outpatient_default.sql`: mau TT32 du o ban in BV-01, la mau mac dinh; bo co mac dinh cua mau Beo phi. Khong sua benh an. Idempotent.
+
+## Nhan "Da xu tri" (9260) - 2026-11-25
+
+- `9260_tt32_label_da_xu_tri.sql`: doi nhan muc 5 cua mau TT32. Khong sua benh an. Idempotent.

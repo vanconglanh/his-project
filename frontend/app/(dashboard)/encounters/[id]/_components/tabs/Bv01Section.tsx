@@ -37,7 +37,7 @@ export const BV01_FIELDS: EmrFormSchema = [
   { key: "kham_cac_bo_phan", label: "Khám các bộ phận", group: G2, ...TA },
   { key: "tom_tat_kqcls", label: "Tóm tắt kết quả cận lâm sàng", group: G2, ...TA },
   { key: "chan_doan_ban_dau", label: "Chẩn đoán ban đầu (kèm mã ICD trong ngoặc)", group: G2, ...TA },
-  { key: "da_xu_ly", label: "Đã xử lý (thuốc, chăm sóc)", group: G2, ...TA },
+  { key: "da_xu_ly", label: "Đã xử trí (thuốc, chăm sóc)", group: G2, ...TA },
   { key: "chan_doan_ra_vien_phu", label: "Chẩn đoán phụ khi ra viện (kèm mã ICD trong ngoặc)", group: G3, ...TA },
   { key: "dieu_tri_tu_ngay", label: "Điều trị ngoại trú từ ngày", type: "date", group: G3 },
   { key: "dieu_tri_den_ngay", label: "Đến ngày", type: "date", group: G3 },

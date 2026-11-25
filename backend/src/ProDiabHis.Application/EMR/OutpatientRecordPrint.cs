@@ -68,6 +68,23 @@ public record OutpatientRecordPdfContext(
     IReadOnlyList<string?>? SheetCounts = null,
     string? SheetOtherName = null);
 
+/// <summary>Mot dong thuoc de ghi vao muc "Da xu tri".</summary>
+public sealed class PrescribedDrugLine
+{
+    public string? DrugName { get; set; }
+    public string? Strength { get; set; }
+    public string? Unit { get; set; }
+    public decimal Quantity { get; set; }
+    public string? Dosage { get; set; }
+    public string? Frequency { get; set; }
+    public decimal? MorningDose { get; set; }
+    public decimal? NoonDose { get; set; }
+    public decimal? AfternoonDose { get; set; }
+    public decimal? EveningDose { get; set; }
+    public string? CachDung { get; set; }
+    public string? Note { get; set; }
+}
+
 /// <summary>Ham thuan (khong I/O) dung cho ban in BV-01 — co unit test.</summary>
 public static class OutpatientPrintRules
 {
@@ -203,6 +220,41 @@ public static class OutpatientPrintRules
         if (!string.IsNullOrWhiteSpace(combined)) lines.Insert(0, combined.Trim());
         return lines.Count == 0 ? null : string.Join("\n", lines);
     }
+
+    /// <summary>
+    /// Muc 5 "Da xu tri": moi thuoc mot dong (ten, ham luong, so luong, cach dung).
+    /// Cung quy tac voi frontend/lib/utils/prescribed-treatment.ts.
+    /// </summary>
+    public static string? PrescribedTreatment(IEnumerable<PrescribedDrugLine> drugs)
+    {
+        var lines = drugs.Select((d, i) =>
+        {
+            var name = (d.DrugName ?? "").Trim();
+            var strength = (d.Strength ?? "").Trim();
+            // Ten thuoc thuong da kem ham luong -> khong lap lai
+            if (strength.Length > 0 && !Numbers(strength).IsSubsetOf(Numbers(name))) name = $"{name} {strength}";
+            var parts = new[] { name, $"{Num(d.Quantity, 2)} {d.Unit?.Trim()}".Trim(), DrugUsage(d) };
+            return $"{i + 1}. " + string.Join(", ", parts.Where(p => p.Length > 0));
+        }).ToList();
+        return lines.Count == 0 ? null : string.Join("\n", lines);
+    }
+
+    private static string DrugUsage(PrescribedDrugLine d)
+    {
+        var doses = new (string Label, decimal? Dose)[]
+            {
+                ("sáng", d.MorningDose), ("trưa", d.NoonDose), ("chiều", d.AfternoonDose), ("tối", d.EveningDose)
+            }
+            .Where(x => x.Dose > 0).Select(x => $"{x.Label} {Num(x.Dose, 2)}").ToList();
+        var parts = doses.Count > 0
+            ? new[] { string.Join(" - ", doses), d.CachDung, d.Note }
+            : new[] { d.Dosage, d.Frequency, d.CachDung, d.Note };
+        return string.Join(", ", parts.Select(p => p?.Trim() ?? "").Where(p => p.Length > 0)
+            .Distinct(StringComparer.OrdinalIgnoreCase));
+    }
+
+    private static HashSet<string> Numbers(string s) =>
+        Regex.Matches(s, @"\d+(?:[.,]\d+)?").Select(m => m.Value.Replace(',', '.')).ToHashSet();
 
     public static int AgeAt(DateOnly dob, DateOnly at)
     {
