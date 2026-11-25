@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname } from "next/navigation";
-import { Menu, Search } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { UserMenu } from "./UserMenu";
@@ -32,22 +32,25 @@ const BREADCRUMB_MAP: Record<string, string> = {
 
 export function AppTopbar() {
   const pathname = usePathname();
-  const { toggleSidebar, setCommandPaletteOpen } = useUiStore();
+  const { sidebarCollapsed, toggleSidebar, setCommandPaletteOpen } = useUiStore();
 
   const segment = "/" + pathname.split("/")[1];
   const pageTitle = BREADCRUMB_MAP[segment] ?? "Pro-Diab HIS";
 
   return (
     <header className="sticky top-0 z-30 flex h-14 shrink-0 items-center gap-3 border-b bg-background/95 backdrop-blur px-4">
-      {/* Mobile sidebar toggle */}
+      {/* Thu gọn / mở rộng menu bên trái (trạng thái được nhớ trên máy) */}
       <Button
         variant="ghost"
         size="icon"
         onClick={toggleSidebar}
-        className="lg:hidden min-h-[44px] min-w-[44px]"
-        aria-label="Toggle menu"
+        className="-ml-2 min-h-[44px] min-w-[44px]"
+        aria-label={sidebarCollapsed ? "Mở rộng menu" : "Thu gọn menu"}
+        aria-expanded={!sidebarCollapsed}
+        title={sidebarCollapsed ? "Mở rộng menu" : "Thu gọn menu"}
+        data-testid="sidebar-toggle"
       >
-        <Menu className="h-5 w-5" aria-hidden="true" />
+        {sidebarCollapsed ? <PanelLeftOpen className="h-5 w-5" aria-hidden="true" /> : <PanelLeftClose className="h-5 w-5" aria-hidden="true" />}
       </Button>
 
       {/* Page title */}
