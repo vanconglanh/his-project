@@ -19,7 +19,7 @@ import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { appendHint } from "@/lib/utils/emr-outpatient";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import { getErrorMessage } from "@/lib/utils/errors";
-import { weekdayVn } from "@/lib/utils/follow-up";
+import { dateVn, weekdayVn } from "@/lib/utils/follow-up";
 import { cn } from "@/lib/utils";
 
 const DEFAULT_HINTS = ["Tái khám theo lịch hẹn", "Mang theo kết quả xét nghiệm", "Tái khám sớm nếu đau tăng"];
@@ -212,7 +212,7 @@ export function FollowUpTabPanel({ encounterId, canEdit, active }: Props) {
                 <input id="fu-date" type="date" disabled={!canEdit} value={data.follow_up_date}
                   onChange={(e) => { if (e.target.value && e.target.value !== data.follow_up_date) void save({ follow_up_date: e.target.value, days_manual: true }); }}
                   className="bg-transparent text-sm outline-none" />
-                <span className="text-[13px] text-muted-foreground" data-testid="followup-weekday">{weekdayVn(data.follow_up_date)}</span>
+                <span className="text-[13px] text-muted-foreground" data-testid="followup-weekday">{dateVn(data.follow_up_date)} · {weekdayVn(data.follow_up_date)}</span>
               </div>
             </div>
           </div>

@@ -459,6 +459,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
           <div className="sticky top-12 max-h-[calc(100vh-9rem)] overflow-y-auto pr-1">
             <EncounterLeftColumn
               encounter={encounter}
+              showToc={activeTab === "emr"}
               canViewClinical={canViewClinical}
               onGoSection={goSection}
               onViewAllergies={() => router.push(`/patients/${encounter.patient_id}`)}
@@ -500,6 +501,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
           </SheetHeader>
           <EncounterLeftColumn
             encounter={encounter}
+            showToc={activeTab === "emr"}
             canViewClinical={canViewClinical}
             onGoSection={(id) => {
               setSheetOpen(false);

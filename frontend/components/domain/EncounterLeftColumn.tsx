@@ -21,12 +21,14 @@ import type { EncounterDetailResponse } from "@/lib/api/types";
 interface Props {
   encounter: EncounterDetailResponse;
   canViewClinical: boolean;
+  /** Mục lục bệnh án chỉ hiện ở tab Bệnh án */
+  showToc: boolean;
   onGoSection: (sectionId: string) => void;
   onViewAllergies: () => void;
   onOpenTimeline: () => void;
 }
 
-export function EncounterLeftColumn({ encounter, canViewClinical, onGoSection, onViewAllergies, onOpenTimeline }: Props) {
+export function EncounterLeftColumn({ encounter, canViewClinical, showToc, onGoSection, onViewAllergies, onOpenTimeline }: Props) {
   const admin = usePatientAdminInfo(encounter);
   const { data: allergies, isLoading } = useAllergies(encounter.patient_id);
   return (
@@ -41,7 +43,7 @@ export function EncounterLeftColumn({ encounter, canViewClinical, onGoSection, o
       {!!allergies?.length && <AllergyAlertCard allergies={allergies} isLoading={isLoading} onViewDetail={onViewAllergies} />}
       {canViewClinical && <VisitSummaryCard encounter={encounter} />}
       <PatientVisitHistoryCard patientId={encounter.patient_id} currentEncounterId={encounter.id} onViewTimeline={onOpenTimeline} />
-      {canViewClinical && <RecordToc encounter={encounter} onGo={onGoSection} />}
+      {canViewClinical && showToc && <RecordToc encounter={encounter} onGo={onGoSection} />}
     </div>
   );
 }

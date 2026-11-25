@@ -18,7 +18,7 @@ export const RxDrugSearch = forwardRef<HTMLInputElement, Props>(function RxDrugS
   const [q, setQ] = useState("");
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(0);
-  const [pos, setPos] = useState<{ left: number; top: number; width: number } | null>(null);
+  const [pos, setPos] = useState<{ left: number; top: number; width: number; up: boolean } | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const list = useRef<HTMLDivElement>(null);
   const term = useDebounce(q.trim(), 250);
@@ -34,8 +34,7 @@ export const RxDrugSearch = forwardRef<HTMLInputElement, Props>(function RxDrugS
       if (!r) return;
       const width = Math.min(860, window.innerWidth - 32);
       const below = window.innerHeight - r.bottom > 300 || r.top < 300;
-      setPos({ left: Math.max(16, Math.min(r.left, window.innerWidth - width - 16)), top: below ? r.bottom + 4 : r.top - 4, width });
-      if (list.current) list.current.style.transform = below ? "" : "translateY(-100%)";
+      setPos({ left: Math.max(16, Math.min(r.left, window.innerWidth - width - 16)), top: below ? r.bottom + 4 : r.top - 4, width, up: !below });
     };
     place();
     const outside = (e: MouseEvent) => {
@@ -63,7 +62,7 @@ export const RxDrugSearch = forwardRef<HTMLInputElement, Props>(function RxDrugS
   };
 
   return (
-    <div ref={box} className="relative w-40">
+    <div ref={box} className="relative w-full">
       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
       <input
         ref={ref}
@@ -92,7 +91,7 @@ export const RxDrugSearch = forwardRef<HTMLInputElement, Props>(function RxDrugS
         }}
       />
       {show && pos && createPortal(
-        <div ref={list} id="rx-drug-list" role="listbox" style={{ left: pos.left, top: pos.top, width: pos.width }}
+        <div ref={list} id="rx-drug-list" role="listbox" style={{ left: pos.left, top: pos.top, width: pos.width, transform: pos.up ? "translateY(-100%)" : undefined }}
           className="fixed z-50 max-h-72 overflow-y-auto rounded-xl border bg-popover p-1.5 text-[13px] shadow-lg [font-family:var(--font-roboto),var(--font-sans)]">
           <div className="grid grid-cols-[90px_1.6fr_1.2fr_80px_1fr_56px_70px] gap-2 px-2 py-1.5 text-xs text-muted-foreground">
             {["Mã", "Tên", "Hoạt chất", "Hàm lượng", "Chức năng thuốc", "ĐVT", "Giá"].map((h) => <span key={h}>{h}</span>)}

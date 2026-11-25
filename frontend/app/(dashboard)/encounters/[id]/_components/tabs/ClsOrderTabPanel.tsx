@@ -167,7 +167,7 @@ export function ClsOrderTabPanel({ encounterId, canEdit: encounterEditable }: Pr
 
   const planRow = rows.find((r) => r.key === planKey);
   const duplicates = pendingPackage?.items.filter((i) => chosen.has(serviceKey(i))).map((i) => find(i)?.name ?? i.code) ?? [];
-  const cols = "grid-cols-[22px_26px_minmax(130px,1.5fr)_minmax(90px,1fr)_56px_92px_92px_132px_56px]";
+  const cols = "grid-cols-[20px_22px_minmax(110px,1.5fr)_minmax(76px,1fr)_46px_74px_78px_116px_52px]";
 
   return (
     <div className="space-y-4 [font-family:var(--font-roboto),var(--font-sans)]" data-testid="cls-order-sheet">
@@ -207,7 +207,7 @@ export function ClsOrderTabPanel({ encounterId, canEdit: encounterEditable }: Pr
         </div>
       )}
 
-      <div className={CARD}>
+      <div className={cn(CARD, "@container")}>
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <h3 className="text-base font-extrabold text-primary [font-family:var(--font-nunito)]">Dịch vụ chỉ định</h3>
           <span className="rounded-full bg-[#EAEDEE] px-2.5 py-0.5 text-xs text-muted-foreground dark:bg-muted">{today.length} dịch vụ</span>
@@ -218,10 +218,10 @@ export function ClsOrderTabPanel({ encounterId, canEdit: encounterEditable }: Pr
             </button>
           )}
         </div>
-        <div className={cn("grid gap-4", canEdit && "xl:grid-cols-[250px_minmax(0,1fr)]")}>
+        <div className={cn("grid gap-4", canEdit && "@min-[890px]:grid-cols-[220px_minmax(0,1fr)]")}>
           {canEdit && <CatalogTree items={catalog?.items} packages={catalog?.packages ?? []} chosen={chosen} onPick={(entry) => addServices([{ entry }])} onPickPackage={pickPackage} />}
           <div className="overflow-x-auto">
-            <div className="min-w-[760px]" role="table" aria-label="Dịch vụ chỉ định">
+            <div className="min-w-[660px]" role="table" aria-label="Dịch vụ chỉ định">
               <div className={cn("grid items-center gap-2 border-b pb-2 text-xs text-muted-foreground", cols)} role="row">
                 <span>#</span>
                 <Checkbox aria-label="Chọn tất cả" disabled={!canEdit || editable.length === 0}
@@ -301,7 +301,7 @@ function SaveState({ dirty, savedAt }: { dirty: boolean; savedAt: string | null 
 }
 
 function Money({ value }: { value: number }) {
-  return <span className={cn("flex min-h-10 items-center rounded-[10px] border bg-muted/60 px-2 text-sm text-primary", VIGA)}>{formatVnd(value)}</span>;
+  return <span className={cn("flex min-h-10 items-center rounded-[10px] border bg-muted/60 px-1.5 text-sm text-primary", VIGA)}>{formatVnd(value)}</span>;
 }
 
 function QuantityInput({ name, value, disabled, onChange }: { name: string; value: number; disabled: boolean; onChange: (n: number) => void }) {
@@ -365,7 +365,7 @@ function CatalogTree({ items, packages, chosen, onPick, onPickPackage }: {
     </div>
   );
   return (
-    <div className="flex max-h-[460px] flex-col self-start rounded-2xl border bg-muted/40 p-3" data-testid="cls-catalog">
+    <div className="flex max-h-60 flex-col @min-[890px]:self-start @min-[890px]:max-h-[460px] rounded-2xl border bg-muted/40 p-3" data-testid="cls-catalog">
       <label htmlFor="cls-search" className={LABEL}>Danh mục dịch vụ</label>
       <div className="relative mb-1">
         <Search className="absolute left-2.5 top-3 h-4 w-4 text-muted-foreground" aria-hidden="true" />

@@ -9,9 +9,9 @@ import { cn } from "@/lib/utils";
 import { RxDrugSearch } from "./RxDrugSearch";
 
 const VIGA = "[font-family:var(--font-viga)]";
-const CELL = "min-h-10 w-full rounded-[10px] border bg-card px-2 text-sm outline-none focus-visible:border-primary disabled:bg-muted/60 disabled:text-muted-foreground";
+const CELL = "min-h-10 w-full min-w-0 rounded-[10px] border bg-card px-1.5 text-sm outline-none focus-visible:border-primary disabled:bg-muted/60 disabled:text-muted-foreground";
 const NUM = cn(CELL, VIGA, "text-primary");
-const RO = cn(VIGA, "flex min-h-10 items-center rounded-[10px] border bg-muted/60 px-2 text-sm text-primary");
+const RO = cn(VIGA, "flex min-h-10 items-center rounded-[10px] border bg-muted/60 px-1.5 text-sm text-primary");
 const BTN = "inline-flex min-h-9 items-center gap-1.5 rounded-lg border bg-card px-3 text-[13px] font-medium hover:bg-accent disabled:pointer-events-none disabled:opacity-50";
 const UNITS = ["Viên", "Gói", "Ống", "Lọ", "ml", "Đơn vị", "Giọt", "Nhát xịt", "mg"];
 const money = (n: number) => Math.round(n).toLocaleString("vi-VN");
@@ -64,24 +64,24 @@ export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyL
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full min-w-[1020px] text-sm">
+        <table className="w-full min-w-[780px] table-fixed text-sm">
           <thead>
-            <tr className="border-b text-left text-xs text-muted-foreground [&>th]:px-1 [&>th]:py-2 [&>th]:font-normal">
-              <th className="w-7">#</th>
-              <th className="w-8"><Checkbox aria-label="Chọn tất cả thuốc" disabled={!editable || rows.length === 0} checked={rows.length > 0 && selected.length === rows.length}
+            <tr className="border-b text-left text-xs text-muted-foreground [&>th]:px-0.5 [&>th]:py-2 [&>th]:font-normal">
+              <th className="w-6">#</th>
+              <th className="w-7"><Checkbox aria-label="Chọn tất cả thuốc" disabled={!editable || rows.length === 0} checked={rows.length > 0 && selected.length === rows.length}
                 onCheckedChange={(c) => setPicked(c ? new Set(rows.map((r) => r.key)) : new Set())} /></th>
               <th>Thuốc</th>
-              {DOSE_KEYS.map(([k, l]) => <th key={k} className="w-14 !text-center">{l}</th>)}
-              <th className="w-20">ĐV dùng</th><th className="w-36">Cách dùng</th><th className="w-16">TG dùng</th><th className="w-16">SL</th>
-              <th className="w-20">Đơn giá</th><th className="w-24">Thành tiền</th><th className="w-8"><span className="sr-only">Xoá</span></th>
+              {DOSE_KEYS.map(([k, l]) => <th key={k} className="w-11 !text-center">{l}</th>)}
+              <th className="w-15">ĐV dùng</th><th className="w-27 2xl:w-36">Cách dùng</th><th className="w-14">TG dùng</th><th className="w-13">SL</th>
+              <th className="w-17">Đơn giá</th><th className="w-20">Thành tiền</th><th className="w-8"><span className="sr-only">Xoá</span></th>
             </tr>
           </thead>
-          <tbody className="[&>tr]:border-b [&>tr>td]:px-1 [&>tr>td]:py-2">
+          <tbody className="[&>tr]:border-b [&>tr>td]:px-0.5 [&>tr>td]:py-2">
             {rows.map((r, i) => (
               <tr key={r.key} data-testid="rx-row">
                 <td className="text-muted-foreground">{i + 1}</td>
                 <td><Checkbox aria-label={`Chọn ${r.name}`} disabled={!editable} checked={picked.has(r.key)} onCheckedChange={() => toggle(r.key)} /></td>
-                <td className="min-w-40">
+                <td className="break-words pr-1.5">
                   {r.drugId ? (
                     <>
                       <p className="font-medium">{r.name}{r.strength && !r.name.replace(/\s/g, "").toLowerCase().includes(r.strength.replace(/\s/g, "").toLowerCase()) ? ` ${r.strength}` : ""}</p>
