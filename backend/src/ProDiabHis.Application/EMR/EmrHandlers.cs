@@ -227,10 +227,11 @@ public class SignEmrCommandHandler : IRequestHandler<SignEmrCommand, Result<EmrC
     private readonly ICurrentUser _user;
     private readonly IAuditService _audit;
     private readonly IEmrSignatureVerifier _verifier;
+    private readonly IDapperConnectionFactory? _dapper;
 
     public SignEmrCommandHandler(IApplicationDbContext db, ITenantProvider tenant,
-        ICurrentUser user, IAuditService audit, IEmrSignatureVerifier verifier)
-    { _db = db; _tenant = tenant; _user = user; _audit = audit; _verifier = verifier; }
+        ICurrentUser user, IAuditService audit, IEmrSignatureVerifier verifier, IDapperConnectionFactory? dapper = null)
+    { _db = db; _tenant = tenant; _user = user; _audit = audit; _verifier = verifier; _dapper = dapper; }
 
     public async Task<Result<EmrContentResponse>> Handle(SignEmrCommand cmd, CancellationToken ct)
     {
@@ -285,6 +286,14 @@ public class SignEmrCommandHandler : IRequestHandler<SignEmrCommand, Result<EmrC
         emr.SignedAt   = now;
         emr.SignedBy   = userId;
         emr.UpdatedBy  = _user.UserId;
+
+        // Chot don thuoc (muc "Da xu tri") tai luc ky. Chi ghi vao EmrContent, KHONG sua version snapshot vi do la payload da ky.
+        if (_dapper is not null && Bv01Fields.IsPrintable(emr.TemplateId))
+        {
+            using var conn = (System.Data.IDbConnection)_dapper.CreateConnection();
+            emr.StructuredValuesJson = Bv01Fields.WithPrescriptionSnapshot(emr.StructuredValuesJson,
+                await PrescribedTreatmentReader.ReadAsync(conn, encIdStr, emr.TenantId));
+        }
 
         // Insert signature record
         var sigEntity = new EmrSignature
@@ -357,6 +366,24 @@ public class UnsignEmrCommandHandler : IRequestHandler<UnsignEmrCommand, Result<
     }
 }
 
+/// <summary>Doc don thuoc da ky (tru nhap, huy) cua luot kham thanh chu muc "Da xu tri".</summary>
+internal static class PrescribedTreatmentReader
+{
+    public static async Task<string?> ReadAsync(System.Data.IDbConnection conn, string encounterId, int tenantId) =>
+        OutpatientPrintRules.PrescribedTreatment(await conn.QueryAsync<PrescribedDrugLine>(
+            @"SELECT d.name AS DrugName, d.strength AS Strength, d.unit AS Unit, i.quantity AS Quantity,
+                     i.dosage AS Dosage, i.frequency AS Frequency,
+                     i.morning_dose AS MorningDose, i.noon_dose AS NoonDose, i.afternoon_dose AS AfternoonDose,
+                     i.evening_dose AS EveningDose, i.cach_dung AS CachDung, i.note AS Note
+              FROM diab_his_pha_prescription_items i
+              JOIN diab_his_pha_prescriptions p ON p.id = i.prescription_id AND p.tenant_id = i.tenant_id
+              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+              WHERE p.encounter_id = @encounterId AND p.tenant_id = @tenantId AND p.deleted_at IS NULL AND i.deleted_at IS NULL
+                AND p.status NOT IN ('DRAFT', 'CANCELLED')
+              ORDER BY p.created_at, p.id, i.created_at, i.id",
+            new { encounterId, tenantId }));
+}
+
 // ────────────────────────────────────────────────
 // Export PDF
 // ────────────────────────────────────────────────
@@ -390,6 +417,8 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         if (!Bv01Fields.IsPrintable(emr?.TemplateId))
             return Result<byte[]>.Failure(Bv01Fields.TemplateNotPrintable,
                 "Chỉ in được bệnh án đã lưu bằng mẫu Bệnh án ngoại trú (TT32).");
+        if (emr!.SignedAt is null)
+            return Result<byte[]>.Failure(Bv01Fields.NotSigned, "Bệnh án chưa ký số. Ký số bệnh án xong mới in được.");
 
         // Chan in khi thieu truong bat buoc — neu ro tung truong
         var missing = OutpatientPrintRules.MissingRequiredFields(patient.FullName, patient.DateOfBirth, patient.Phone, patient.Gender);
@@ -492,21 +521,12 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
         }
         var clsSummary = cls.Count == 0 ? null : string.Join(" · ", cls);
 
-        // Muc 5 "Da xu tri": lay tu moi don thuoc da ky cua luot kham (tru nhap, huy), luon theo don moi nhat.
+        // Muc 5 "Da xu tri": lay tu moi don thuoc da ky cua luot kham (tru nhap, huy).
         // Chu bac si da go truoc day o o nay van in ben duoi; ghi chu tu do cu (content_html) khong in nua.
-        var drugs = await conn.QueryAsync<PrescribedDrugLine>(
-            @"SELECT d.name AS DrugName, d.strength AS Strength, d.unit AS Unit, i.quantity AS Quantity,
-                     i.dosage AS Dosage, i.frequency AS Frequency,
-                     i.morning_dose AS MorningDose, i.noon_dose AS NoonDose, i.afternoon_dose AS AfternoonDose,
-                     i.evening_dose AS EveningDose, i.cach_dung AS CachDung, i.note AS Note
-              FROM diab_his_pha_prescription_items i
-              JOIN diab_his_pha_prescriptions p ON p.id = i.prescription_id AND p.tenant_id = i.tenant_id
-              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-              WHERE p.encounter_id = @encId AND p.tenant_id = @tenantId AND p.deleted_at IS NULL AND i.deleted_at IS NULL
-                AND p.status NOT IN ('DRAFT', 'CANCELLED')
-              ORDER BY p.created_at, p.id, i.created_at, i.id",
-            new { encId = encIdStr, tenantId = encounter.TenantId });
-        var treatment = string.Join("\n", new[] { OutpatientPrintRules.PrescribedTreatment(drugs), V("da_xu_ly", "huong_xu_tri", "muc_tieu_dieu_tri") }
+        // Da chot luc ky thi in dung ban chot; benh an ky truoc khi co ban chot thi lay don hien tai.
+        var prescribed = Bv01Fields.PrescriptionSnapshot(emr?.StructuredValuesJson)
+            ?? await PrescribedTreatmentReader.ReadAsync(conn, encIdStr, encounter.TenantId);
+        var treatment = string.Join("\n", new[] { prescribed, V("da_xu_ly", "huong_xu_tri", "muc_tieu_dieu_tri") }
             .Where(x => !string.IsNullOrWhiteSpace(x)));
 
         var arrivedLocal = OutpatientPrintRules.ToVietnamTime(encounter.StartedAt ?? encounter.CreatedAt);

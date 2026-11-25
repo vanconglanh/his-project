@@ -13,6 +13,29 @@ public static class Bv01Fields
     public const string TemplateId = "aaaaaaaa-0004-0000-0000-000000000004";
     public const string TemplateNotPrintable = "EMR_TEMPLATE_NOT_PRINTABLE";
 
+    public const string NotSigned = "EMR_NOT_SIGNED_FOR_PRINT";
+
+    /// <summary>Don thuoc chot luc ky so (chuoi rong = luc ky khong co don da ky).</summary>
+    public const string PrescriptionSnapshotKey = "don_thuoc_luc_ky";
+
+    /// <summary>null = chua tung chot; chuoi rong = da chot va khong co don.</summary>
+    public static string? PrescriptionSnapshot(string? valuesJson)
+    {
+        if (string.IsNullOrWhiteSpace(valuesJson)) return null;
+        using var doc = JsonDocument.Parse(valuesJson);
+        return doc.RootElement.ValueKind == JsonValueKind.Object
+            && doc.RootElement.TryGetProperty(PrescriptionSnapshotKey, out var v) && v.ValueKind == JsonValueKind.String
+                ? v.GetString() : null;
+    }
+
+    public static string WithPrescriptionSnapshot(string? valuesJson, string? text)
+    {
+        var obj = (string.IsNullOrWhiteSpace(valuesJson) ? null : System.Text.Json.Nodes.JsonNode.Parse(valuesJson))
+            as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+        obj[PrescriptionSnapshotKey] = text ?? "";
+        return obj.ToJsonString();
+    }
+
     public static bool IsPrintable(string? templateId) =>
         string.Equals(templateId, TemplateId, StringComparison.OrdinalIgnoreCase);
 

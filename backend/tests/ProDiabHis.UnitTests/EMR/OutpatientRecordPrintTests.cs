@@ -238,4 +238,15 @@ public class OutpatientRecordPrintTests
     [Fact]
     public void PrescribedTreatment_KhongCoThuoc_TraNull() =>
         Assert.Null(OutpatientPrintRules.PrescribedTreatment(Array.Empty<PrescribedDrugLine>()));
+
+    [Fact]
+    public void PrescriptionSnapshot_PhanBietChuaChotVaChotRong()
+    {
+        Assert.Null(Bv01Fields.PrescriptionSnapshot(null));
+        Assert.Null(Bv01Fields.PrescriptionSnapshot("{\"a\":\"b\"}"));
+        var empty = Bv01Fields.WithPrescriptionSnapshot("{\"a\":\"b\"}", null);
+        Assert.Equal("", Bv01Fields.PrescriptionSnapshot(empty));
+        Assert.Contains("\"a\":\"b\"", empty);
+        Assert.Equal("1. Thuốc", Bv01Fields.PrescriptionSnapshot(Bv01Fields.WithPrescriptionSnapshot(null, "1. Thuốc")));
+    }
 }

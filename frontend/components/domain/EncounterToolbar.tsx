@@ -251,7 +251,7 @@ export function EncounterToolbar({
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
             <DropdownMenuItem onClick={onPrintEncounter} disabled={!canPrintEncounter}>
-              {canPrintEncounter ? "In bệnh án ngoại trú" : "In bệnh án (chỉ mẫu Bệnh án ngoại trú đã lưu)"}
+              {canPrintEncounter ? "In bệnh án ngoại trú" : "In bệnh án (cần mẫu Bệnh án ngoại trú đã ký số)"}
             </DropdownMenuItem>
             <DropdownMenuItem onClick={onPrintCls}>In phiếu chỉ định CLS</DropdownMenuItem>
           </DropdownMenuContent>

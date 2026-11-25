@@ -43,6 +43,7 @@ import {
   useStartEncounter,
 } from "@/lib/hooks/use-encounters";
 import { useEmr, useSignEmr } from "@/lib/hooks/use-emr";
+import { usePrescriptions } from "@/lib/hooks/use-prescriptions";
 import { useCreateVitalSigns, useVitalSigns } from "@/lib/hooks/use-vital-signs";
 import { mergeVitals, mergedToFormDefaults } from "@/lib/utils/vital-merge";
 import type { VitalSignsRequest } from "@/lib/api/types";
@@ -76,6 +77,9 @@ export function EncounterDetailClient({ encounterId }: Props) {
 
   const { data: encounter, isLoading, error: encounterError } = useEncounter(encounterId);
   const { data: emrForPrint } = useEmr(encounterId);
+  // Đơn thuốc chốt lúc ký bệnh án: đơn nháp không vào mục "Đã xử trí"
+  const { data: prescriptionList } = usePrescriptions({ encounter_id: encounterId, page_size: 50 });
+  const draftRxCount = (prescriptionList?.data ?? []).filter((p) => p.status === "DRAFT" && p.items.length > 0).length;
   const { data: lockState } = useEncounterLockState(encounterId);
   const { data: clsRounds } = useClsRounds(encounterId);
   const { data: allergies } = useAllergies(encounter?.patient_id ?? "");
@@ -285,7 +289,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
               body: { room_id: roomId, reason: "Bác sĩ chuyển phòng từ màn khám bệnh" },
             });
         }}
-        canPrintEncounter={emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID}
+        canPrintEncounter={emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID && !!emrForPrint?.signed_at}
         onPrintEncounter={() => window.open(`/encounters/${encounterId}/print`, "_blank")}
         onPrintCls={() => window.open(`/encounters/${encounterId}/cls-print`, "_blank")}
         canManageBilling={has("billing.write")}
@@ -461,6 +465,11 @@ export function EncounterDetailClient({ encounterId }: Props) {
         open={signDialogOpen}
         onClose={() => setSignDialogOpen(false)}
         isLoading={signEmr.isPending}
+        warning={
+          draftRxCount > 0 && emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID
+            ? `Còn ${draftRxCount} đơn thuốc nháp chưa ký. Đơn nháp sẽ không có trong mục "Đã xử trí" và không thêm vào được sau khi ký bệnh án. Nên ký đơn thuốc trước.`
+            : undefined
+        }
         onSign={(sigData, certId) => {
           signEmr.mutate(
             { signature_data: sigData, certificate_id: certId },

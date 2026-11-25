@@ -12,16 +12,18 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { ShieldCheck } from "lucide-react";
+import { AlertTriangle, ShieldCheck } from "lucide-react";
 
 interface Props {
   open: boolean;
   onClose: () => void;
   onSign: (signatureData: string, certificateId: string) => void;
   isLoading?: boolean;
+  /** Cảnh báo không chặn ký, vd còn đơn thuốc nháp */
+  warning?: string;
 }
 
-export function EmrSignDialog({ open, onClose, onSign, isLoading }: Props) {
+export function EmrSignDialog({ open, onClose, onSign, isLoading, warning }: Props) {
   const [pin, setPin] = useState("");
 
   function handleSign() {
@@ -44,6 +46,12 @@ export function EmrSignDialog({ open, onClose, onSign, isLoading }: Props) {
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4 py-2">
+          {warning && (
+            <p role="alert" data-testid="emr-sign-warning" className="flex items-start gap-2 rounded-md border border-amber-300 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-950 dark:text-amber-200">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              {warning}
+            </p>
+          )}
           <div className="space-y-1.5">
             <Label htmlFor="pin-input">PIN USB Token</Label>
             <Input

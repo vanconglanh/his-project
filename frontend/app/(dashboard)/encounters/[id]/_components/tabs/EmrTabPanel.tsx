@@ -163,8 +163,11 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   const displayValues = useMemo(() => {
     if (!isOutpatient) return structuredValues;
     const typed = typeof structuredValues.da_xu_ly === "string" ? structuredValues.da_xu_ly.trim() : "";
-    return { ...structuredValues, da_xu_ly: [prescribedTreatment(prescriptions?.data ?? []), typed].filter(Boolean).join("\n") };
-  }, [isOutpatient, structuredValues, prescriptions]);
+    // Đã ký: hiện bản đơn thuốc chốt lúc ký; chưa ký: theo đơn hiện tại
+    const frozen = isSigned ? emr?.structured_values?.don_thuoc_luc_ky : undefined;
+    const rx = typeof frozen === "string" ? frozen : prescribedTreatment(prescriptions?.data ?? []);
+    return { ...structuredValues, da_xu_ly: [rx, typed].filter(Boolean).join("\n") };
+  }, [isOutpatient, structuredValues, prescriptions, isSigned, emr?.structured_values]);
 
   // BM-64: validate trường required trước khi lưu; chỉ validate khi có schema
   const handleBeforeSave = useCallback((): boolean => {
