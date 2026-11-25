@@ -31,6 +31,8 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { useEmr, useEmrTemplates } from "@/lib/hooks/use-emr";
+import { useFollowUp } from "@/lib/hooks/use-follow-up";
+import { withFollowUpLine } from "@/lib/utils/follow-up";
 import { usePrescriptions } from "@/lib/hooks/use-prescriptions";
 import { prescribedTreatment } from "@/lib/utils/prescribed-treatment";
 import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
@@ -219,10 +221,21 @@ export function EmrTabPanel({ encounterId, canEdit, onGoTab }: Props) {
 
   const showBv01 = !isOutpatient && hasBv01Leftover(structuredValues, activeSchema);
 
-  // Mục "Đã xử trí" của mẫu ngoại trú: thuốc chỉ hiển thị, lấy từ đơn đã ký; đã ký bệnh án thì hiện bản chốt lúc ký
+  // Mục "Đã xử trí" của mẫu ngoại trú: thuốc chỉ hiển thị, lấy từ các toa đã lưu; đã ký bệnh án thì hiện bản chốt lúc ký
   const { data: prescriptions, isError: rxError } = usePrescriptions({ encounter_id: encounterId, page_size: 50 });
   const frozenRx = isSigned ? emr?.structured_values?.don_thuoc_luc_ky : undefined;
   const drugText = typeof frozenRx === "string" ? frozenRx : prescribedTreatment(prescriptions?.data ?? []);
+
+  // Hẹn tái khám đã lưu: ghi một dòng vào đầu ô Hướng điều trị (bác sĩ sửa dòng này thì không ghi đè)
+  const { data: followUp } = useFollowUp(encounterId, isOutpatient);
+  useEffect(() => {
+    if (!isOutpatient || !canEdit || isSigned || emr === undefined) return;
+    if (emr !== null && hydratedEncounterRef.current !== encounterId) return;
+    const next = withFollowUpLine(structuredValues, followUp);
+    if (!next) return;
+    setStructuredValues(next);
+    setDirty(true);
+  }, [isOutpatient, canEdit, isSigned, emr, encounterId, structuredValues, followUp]);
 
   const primary = encounter?.diagnoses?.find((d) => d.type === "PRIMARY");
   const [previewing, setPreviewing] = useState(false);

@@ -40,7 +40,8 @@ public record ClsRoundOrderItemResponse(
     string Name,
     string Status,
     decimal UnitPrice,
-    bool IsFree = false); // BM-16: dich vu nay khong thu phi (khong tinh vao total_amount)
+    bool IsFree = false, // BM-16: dich vu nay khong thu phi (khong tinh vao total_amount)
+    int Quantity = 1);
 
 public record ClsRoundProgressResponse(int Total, int Done, int Pending);
 

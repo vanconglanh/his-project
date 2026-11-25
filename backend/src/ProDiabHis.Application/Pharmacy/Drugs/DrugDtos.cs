@@ -44,7 +44,8 @@ public record DrugMasterResponse(
     DateTime UpdatedAt,
     // Migration 9180 (tham so tuy chon o cuoi de khong pha cac call site positional hien co)
     string? Route = null,
-    string? BhytCode = null);
+    string? BhytCode = null,
+    string? DrugCategory = null);
 
 public record DrugCategory(string Id, string Code, string Name, string? ParentId);
 

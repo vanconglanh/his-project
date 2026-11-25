@@ -33,10 +33,8 @@ public class MedicationRequestMapper : IFhirMapper<PrescriptionResponse, List<Me
                 Medication = new CodeableConcept
                 {
                     Text = item.DrugName,
-                    Coding = new List<Coding>
-                    {
-                        new Coding("http://www.whocc.no/atc", item.DrugId.ToString(), item.DrugName)
-                    }
+                    // Thuoc ngoai danh muc khong co ma
+                    Coding = string.IsNullOrEmpty(item.DrugId) ? new List<Coding>() : new List<Coding> { new Coding("http://www.whocc.no/atc", item.DrugId.ToString(), item.DrugName) }
                 },
                 Subject = new ResourceReference($"Patient/{entity.PatientId}"),
                 Encounter = new ResourceReference($"Encounter/{entity.EncounterId}"),

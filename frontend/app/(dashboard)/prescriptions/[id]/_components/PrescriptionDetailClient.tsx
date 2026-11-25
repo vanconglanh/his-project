@@ -17,7 +17,7 @@ import Link from "next/link";
 import { format, parseISO } from "date-fns";
 import { vi } from "date-fns/locale";
 import { printPrescriptionPdf } from "@/lib/api/prescriptions";
-import { splitCancelNote } from "@/components/domain/PrescriptionForm";
+import { splitCancelNote } from "@/lib/utils/cancel-note";
 
 const STATUS_LABELS: Record<string, string> = {
   DRAFT: "Nháp",

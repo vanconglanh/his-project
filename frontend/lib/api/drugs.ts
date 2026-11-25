@@ -42,6 +42,8 @@ export interface DrugMasterResponse extends DrugMasterRequest {
   id: string;
   tenant_id: string;
   interactions_count?: number;
+  /** Nhóm thuốc, hiện ở cột Chức năng thuốc */
+  drug_category?: string | null;
   created_at: string;
   updated_at: string;
 }

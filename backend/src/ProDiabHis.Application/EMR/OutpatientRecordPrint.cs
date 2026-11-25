@@ -237,35 +237,36 @@ public static class OutpatientPrintRules
     }
 
     /// <summary>
-    /// Muc 5 "Da xu tri": moi thuoc mot dong (ten, ham luong, so luong, cach dung).
+    /// Muc 5 "Da xu tri": moi thuoc mot dong "ten ham luong × tong lieu don vi/ngay, cach dung".
     /// Cung quy tac voi frontend/lib/utils/prescribed-treatment.ts.
     /// </summary>
     public static string? PrescribedTreatment(IEnumerable<PrescribedDrugLine> drugs)
     {
-        var lines = drugs.Select((d, i) =>
+        var lines = drugs.Select(d =>
         {
             var name = (d.DrugName ?? "").Trim();
             var strength = (d.Strength ?? "").Trim();
             // Ten thuoc thuong da kem ham luong -> khong lap lai
             if (strength.Length > 0 && !Numbers(strength).IsSubsetOf(Numbers(name))) name = $"{name} {strength}";
-            var parts = new[] { name, $"{Num(d.Quantity, 2)} {d.Unit?.Trim()}".Trim(), DrugUsage(d) };
-            return $"{i + 1}. " + string.Join(", ", parts.Where(p => p.Length > 0));
-        }).ToList();
+            var unit = (d.Unit ?? "").Trim().ToLowerInvariant();
+            var daily = (d.MorningDose ?? 0) + (d.NoonDose ?? 0) + (d.AfternoonDose ?? 0) + (d.EveningDose ?? 0);
+            // Don cu khong co lieu theo buoi: giu so luong + lieu dang chu
+            var parts = daily > 0
+                ? new[] { $"{name} × {Num(daily, 2)} {unit}".TrimEnd() + "/ngày", LowerFirst(d.CachDung), d.Note }
+                : new[] { name, d.Quantity > 0 ? $"{Num(d.Quantity, 2)} {unit}".Trim() : "", FreeDose(d.Dosage), d.Frequency, d.CachDung, d.Note };
+            return string.Join(", ", parts.Select(p => p?.Trim() ?? "").Where(p => p.Length > 0)
+                .Distinct(StringComparer.OrdinalIgnoreCase));
+        }).Where(l => l.Length > 0).ToList();
         return lines.Count == 0 ? null : string.Join("\n", lines);
     }
 
-    private static string DrugUsage(PrescribedDrugLine d)
+    /// <summary>Bo chuoi lieu theo buoi toan 0 ("0-0-0-0").</summary>
+    private static string? FreeDose(string? dosage) => Regex.IsMatch(dosage ?? "", @"^\s*0(-0)+\s*$") ? null : dosage;
+
+    private static string LowerFirst(string? s)
     {
-        var doses = new (string Label, decimal? Dose)[]
-            {
-                ("sáng", d.MorningDose), ("trưa", d.NoonDose), ("chiều", d.AfternoonDose), ("tối", d.EveningDose)
-            }
-            .Where(x => x.Dose > 0).Select(x => $"{x.Label} {Num(x.Dose, 2)}").ToList();
-        var parts = doses.Count > 0
-            ? new[] { string.Join(" - ", doses), d.CachDung, d.Note }
-            : new[] { d.Dosage, d.Frequency, d.CachDung, d.Note };
-        return string.Join(", ", parts.Select(p => p?.Trim() ?? "").Where(p => p.Length > 0)
-            .Distinct(StringComparer.OrdinalIgnoreCase));
+        var t = (s ?? "").Trim();
+        return t.Length == 0 ? "" : char.ToLowerInvariant(t[0]) + t[1..];
     }
 
     private static HashSet<string> Numbers(string s) =>

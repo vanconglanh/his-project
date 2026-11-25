@@ -59,7 +59,7 @@ public class ReceptionController : ControllerBase
         var result = await _mediator.Send(new CreateServiceOnlyOrderCommand(request), ct);
         if (!result.IsSuccess)
         {
-            var status = result.ErrorCode is "PATIENT_NOT_FOUND" or "SERVICE_NOT_FOUND" or "SERVICE_PACKAGE_NOT_FOUND" ? 404 : 422;
+            var status = result.ErrorCode is "PATIENT_NOT_FOUND" or "SERVICE_NOT_FOUND" or "SERVICE_PACKAGE_NOT_FOUND" ? 404 : result.ErrorCode == "PLANNED_SERVICE_NOT_FOUND" ? 409 : 422;
             return StatusCode(status, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         }
         return StatusCode(201, new { data = result.Value });

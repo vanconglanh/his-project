@@ -78,7 +78,7 @@ public class BillingCalculatorImpl : IBillingCalculator
         {
             var labOrders = await conn.QueryAsync<dynamic>(
                 @"SELECT o.id, o.test_code AS code, o.test_name AS name,
-                         COALESCE(t.default_price, 0) AS price
+                         COALESCE(t.default_price, 0) AS price, o.quantity
                   FROM diab_his_cli_lab_orders o
                   LEFT JOIN diab_his_dict_lab_tests t ON t.code = o.test_code
                   WHERE o.encounter_id = @eid AND o.tenant_id = @tenantId
@@ -95,9 +95,9 @@ public class BillingCalculatorImpl : IBillingCalculator
                     RefId = Guid.TryParse((string)o.id, out var labId) ? labId : null,
                     Code = (string?)o.code,
                     Name = (string)o.name,
-                    Quantity = 1,
+                    Quantity = Convert.ToDecimal(o.quantity),
                     UnitPrice = price,
-                    LineTotal = price
+                    LineTotal = price * Convert.ToDecimal(o.quantity)
                 };
                 if (labId != Guid.Empty) await ApplyPackageCoverageAsync(conn, tenantId, "LAB_ORDER", labId, null, item);
                 items.Add(item);
@@ -105,7 +105,7 @@ public class BillingCalculatorImpl : IBillingCalculator
 
             var radOrders = await conn.QueryAsync<dynamic>(
                 @"SELECT o.id, o.procedure_code AS code, o.procedure_name AS name,
-                         COALESCE(r.default_price, 0) AS price
+                         COALESCE(r.default_price, 0) AS price, o.quantity
                   FROM diab_his_cli_rad_orders o
                   LEFT JOIN diab_his_dict_rad_procedures r ON r.code = o.procedure_code
                   WHERE o.encounter_id = @eid AND o.tenant_id = @tenantId
@@ -122,9 +122,9 @@ public class BillingCalculatorImpl : IBillingCalculator
                     RefId = Guid.TryParse((string)o.id, out var radId) ? radId : null,
                     Code = (string?)o.code,
                     Name = (string)o.name,
-                    Quantity = 1,
+                    Quantity = Convert.ToDecimal(o.quantity),
                     UnitPrice = price,
-                    LineTotal = price
+                    LineTotal = price * Convert.ToDecimal(o.quantity)
                 };
                 if (radId != Guid.Empty) await ApplyPackageCoverageAsync(conn, tenantId, "RAD_ORDER", radId, null, item);
                 items.Add(item);

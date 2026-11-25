@@ -373,21 +373,22 @@ public class UnsignEmrCommandHandler : IRequestHandler<UnsignEmrCommand, Result<
     }
 }
 
-/// <summary>Doc don thuoc da ky (tru nhap, huy) cua luot kham thanh chu muc "Da xu tri".</summary>
+/// <summary>Doc moi don thuoc da luu (tru don huy) cua luot kham thanh chu muc "Da xu tri".</summary>
 internal static class PrescribedTreatmentReader
 {
     public static async Task<string?> ReadAsync(System.Data.IDbConnection conn, string encounterId, int tenantId) =>
         OutpatientPrintRules.PrescribedTreatment(await conn.QueryAsync<PrescribedDrugLine>(
-            @"SELECT d.name AS DrugName, d.strength AS Strength, d.unit AS Unit, i.quantity AS Quantity,
+            @"SELECT COALESCE(d.name, i.drug_name) AS DrugName, COALESCE(d.strength, i.drug_strength) AS Strength,
+                     COALESCE(NULLIF(i.dose_unit, ''), d.unit, i.unit) AS Unit, i.quantity AS Quantity,
                      i.dosage AS Dosage, i.frequency AS Frequency,
                      i.morning_dose AS MorningDose, i.noon_dose AS NoonDose, i.afternoon_dose AS AfternoonDose,
                      i.evening_dose AS EveningDose, i.cach_dung AS CachDung, i.note AS Note
               FROM diab_his_pha_prescription_items i
               JOIN diab_his_pha_prescriptions p ON p.id = i.prescription_id AND p.tenant_id = i.tenant_id
-              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+              LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
               WHERE p.encounter_id = @encounterId AND p.tenant_id = @tenantId AND p.deleted_at IS NULL AND i.deleted_at IS NULL
-                AND p.status NOT IN ('DRAFT', 'CANCELLED')
-              ORDER BY p.created_at, p.id, i.created_at, i.id",
+                AND p.status <> 'CANCELLED'
+              ORDER BY p.created_at, p.id, i.sort_order, i.created_at, i.id",
             new { encounterId, tenantId }));
 }
 

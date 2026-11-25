@@ -7,6 +7,8 @@ import { useEmr } from "@/lib/hooks/use-emr";
 import { useEncounterCls } from "@/lib/hooks/use-encounter-cls";
 import { usePatientAdminInfo } from "@/lib/hooks/use-patient-admin-info";
 import { useAllergies } from "@/lib/hooks/use-patients";
+import { useFollowUp } from "@/lib/hooks/use-follow-up";
+import { dateVn, weekdayVn } from "@/lib/utils/follow-up";
 import { usePrescriptions } from "@/lib/hooks/use-prescriptions";
 import { useEmrFormStore } from "@/lib/stores/emr-form-store";
 import { checkOutpatient, parseIcdLine } from "@/lib/utils/emr-outpatient";
@@ -49,6 +51,7 @@ function VisitSummaryCard({ encounter }: { encounter: EncounterDetailResponse })
   const { data: emr } = useEmr(encounter.id);
   const { data: rx } = usePrescriptions({ encounter_id: encounter.id, page_size: 50 });
   const cls = useEncounterCls(encounter.id);
+  const { data: followUp } = useFollowUp(encounter.id);
   if (!emr) return null;
   const v = emr.structured_values ?? {};
   const str = (k: string) => (typeof v[k] === "string" ? (v[k] as string) : "");
@@ -70,6 +73,7 @@ function VisitSummaryCard({ encounter }: { encounter: EncounterDetailResponse })
       ))}</Group>}
       {cls.orders.length > 0 && <Group title="CHỈ ĐỊNH">{cls.orders.map((o) => <li key={o.id} className="flex gap-2"><FlaskConical className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />{o.name}</li>)}</Group>}
       {drugs.length > 0 && <Group title="THUỐC ĐÃ XỬ TRÍ">{drugs.map((d) => <li key={d} className="flex gap-2"><Pill className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />{d}</li>)}</Group>}
+      {followUp?.saved && followUp.is_enabled && <Group title="TÁI KHÁM"><li>{dateVn(followUp.follow_up_date)} · {weekdayVn(followUp.follow_up_date)}</li></Group>}
     </div>
   );
 }

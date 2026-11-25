@@ -105,6 +105,7 @@ WHERE pr.encounter_id = @eid
   AND pr.tenant_id = @t
   AND pi.tenant_id = @t
   AND pi.bhyt_applicable = 1
+  AND pi.deleted_at IS NULL
   AND pr.deleted_at IS NULL";
 
     /// <summary>

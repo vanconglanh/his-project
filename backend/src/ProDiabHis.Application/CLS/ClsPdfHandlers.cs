@@ -86,8 +86,8 @@ public class GetLabOrdersPdfQueryHandler : IRequestHandler<GetLabOrdersPdfQuery,
 
         // BM-17: co RoundId thi CHI lay dung cac chi dinh cua dot do (khong gop cac dot khac).
         var roundId = q.RoundId?.ToString();
-        var rows = await conn.QueryAsync<(string test_name, string? sample_type, string priority, string? note)>(
-            @"SELECT test_name, sample_type, priority, note FROM diab_his_cli_lab_orders
+        var rows = await conn.QueryAsync<(string test_name, string? sample_type, string priority, string? note, int quantity)>(
+            @"SELECT test_name, sample_type, priority, note, quantity FROM diab_his_cli_lab_orders
               WHERE encounter_id = @encId AND tenant_id = @tenantId AND deleted_at IS NULL
                 AND (@roundId IS NULL OR round_id = @roundId)
               ORDER BY created_at",
@@ -95,7 +95,11 @@ public class GetLabOrdersPdfQueryHandler : IRequestHandler<GetLabOrdersPdfQuery,
 
         var items = rows.Select((r, i) => new ClsOrderSlipItemDto(
             i + 1, r.test_name,
-            string.IsNullOrWhiteSpace(r.sample_type) ? null : $"Mẫu bệnh phẩm: {r.sample_type}",
+            string.Join(" • ", new[]
+            {
+                string.IsNullOrWhiteSpace(r.sample_type) ? null : $"Mẫu bệnh phẩm: {r.sample_type}",
+                r.quantity > 1 ? $"Số lượng: {r.quantity}" : null
+            }.Where(x => x is not null)) is { Length: > 0 } detail ? detail : null,
             r.priority, r.note)).ToList();
 
         if (items.Count == 0)
@@ -138,8 +142,8 @@ public class GetRadOrdersPdfQueryHandler : IRequestHandler<GetRadOrdersPdfQuery,
 
         // BM-17: co RoundId thi CHI lay dung cac chi dinh cua dot do (khong gop cac dot khac).
         var roundId = q.RoundId?.ToString();
-        var rows = await conn.QueryAsync<(string procedure_name, string modality, string? body_part, bool contrast, string priority, string? note)>(
-            @"SELECT procedure_name, modality, body_part, contrast, priority, note FROM diab_his_cli_rad_orders
+        var rows = await conn.QueryAsync<(string procedure_name, string modality, string? body_part, bool contrast, string priority, string? note, int quantity)>(
+            @"SELECT procedure_name, modality, body_part, contrast, priority, note, quantity FROM diab_his_cli_rad_orders
               WHERE encounter_id = @encId AND tenant_id = @tenantId AND deleted_at IS NULL
                 AND (@roundId IS NULL OR round_id = @roundId)
               ORDER BY created_at",
@@ -150,6 +154,7 @@ public class GetRadOrdersPdfQueryHandler : IRequestHandler<GetRadOrdersPdfQuery,
             var detailParts = new List<string> { $"Kỹ thuật: {r.modality}" };
             if (!string.IsNullOrWhiteSpace(r.body_part)) detailParts.Add($"Vùng chụp: {r.body_part}");
             detailParts.Add(r.contrast ? "Có thuốc cản quang" : "Không thuốc cản quang");
+            if (r.quantity > 1) detailParts.Add($"Số lượng: {r.quantity}");
             return new ClsOrderSlipItemDto(i + 1, r.procedure_name, string.Join(" • ", detailParts), r.priority, r.note);
         }).ToList();
 

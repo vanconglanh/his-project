@@ -83,7 +83,7 @@ public class CreateMedRemindersFromPrescriptionHandler
         var items = (await conn.QueryAsync<dynamic>(
             @"SELECT drug_name, dosage, frequency, duration_days
               FROM diab_his_pha_prescription_items
-              WHERE prescription_id = @Id AND tenant_id = @TenantId",
+              WHERE prescription_id = @Id AND tenant_id = @TenantId AND deleted_at IS NULL",
             new { Id = prescriptionId, cmd.TenantId })).ToList();
 
         var today = DateOnly.FromDateTime(DateTime.Today);

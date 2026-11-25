@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Loader2, Paperclip, Search, X } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -20,6 +20,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { usePatientSearch } from "@/lib/hooks/use-patients";
 import { useServices, useServicePackages } from "@/lib/hooks/use-services";
 import { createServiceOnly } from "@/lib/api/reception";
+import { listDuePlannedServices } from "@/lib/api/cls-order-sheet";
+import { formatVnDate } from "@/lib/utils/encounter-format";
 import { uploadFile } from "@/lib/api/files";
 import { formatCurrency } from "@/lib/utils/format";
 import type { PatientResponse } from "@/lib/api/types";
@@ -42,6 +44,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   SERVICE_NOT_FOUND: "Có dịch vụ không tồn tại hoặc đã ngừng sử dụng",
   SERVICE_PACKAGE_NOT_FOUND: "Không tìm thấy gói dịch vụ",
   SERVICE_ONLY_EMPTY: "Vui lòng chọn ít nhất một dịch vụ hoặc gói dịch vụ",
+  PLANNED_SERVICE_NOT_FOUND: "Có dịch vụ chỉ định trước đã được dùng hoặc đã bỏ. Mở lại để tải danh sách mới.",
   SERVICE_PACKAGE_EXPIRED: "Gói dịch vụ đã hết hạn",
 };
 
@@ -66,6 +69,7 @@ export function ServiceOnlyDialog({ open, onOpenChange, initialPatient }: Props)
   const [debouncedQ, setDebouncedQ] = useState("");
   const [serviceIds, setServiceIds] = useState<string[]>([]);
   const [packageIds, setPackageIds] = useState<string[]>([]);
+  const [plannedIds, setPlannedIds] = useState<string[]>([]);
   const [note, setNote] = useState("");
   const [files, setFiles] = useState<File[]>([]);
 
@@ -81,6 +85,7 @@ export function ServiceOnlyDialog({ open, onOpenChange, initialPatient }: Props)
       setSearchQ("");
       setServiceIds([]);
       setPackageIds([]);
+      setPlannedIds([]);
       setNote("");
       setFiles([]);
     }
@@ -93,6 +98,11 @@ export function ServiceOnlyDialog({ open, onOpenChange, initialPatient }: Props)
   const { data: servicesRes, isLoading: loadingServices } = useServices({
     is_active: true,
     page_size: 500,
+  });
+  const { data: duePlanned } = useQuery({
+    queryKey: ["planned-services", "due", patient?.id],
+    queryFn: () => listDuePlannedServices(patient!.id),
+    enabled: open && !!patient,
   });
   const { data: packagesRes } = useServicePackages({ is_active: true });
 
@@ -121,12 +131,14 @@ export function ServiceOnlyDialog({ open, onOpenChange, initialPatient }: Props)
         patient_id: patient!.id,
         service_ids: serviceIds,
         service_package_ids: packageIds,
+        planned_service_ids: plannedIds.length ? plannedIds : undefined,
         note: note.trim() || undefined,
         external_file_ids: externalFileIds.length ? externalFileIds : undefined,
       });
     },
     onSuccess: (res) => {
       qc.invalidateQueries({ queryKey: ["billings"] });
+      qc.invalidateQueries({ queryKey: ["planned-services"] });
       toast.success(
         <span>
           Đã tạo chỉ định dịch vụ, mã hoá đơn {res.billNo}.{" "}
@@ -141,7 +153,7 @@ export function ServiceOnlyDialog({ open, onOpenChange, initialPatient }: Props)
   });
 
   const canSubmit =
-    !!patient && (serviceIds.length > 0 || packageIds.length > 0) && !submit.isPending;
+    !!patient && (serviceIds.length > 0 || packageIds.length > 0 || plannedIds.length > 0) && !submit.isPending;
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -162,7 +174,7 @@ export function ServiceOnlyDialog({ open, onOpenChange, initialPatient }: Props)
                   <span className="font-medium">{patient.full_name}</span>{" "}
                   <span className="text-muted-foreground">({patient.code})</span>
                 </span>
-                <Button type="button" variant="ghost" size="sm" onClick={() => setPatient(null)}>
+                <Button type="button" variant="ghost" size="sm" onClick={() => { setPatient(null); setPlannedIds([]); }}>
                   Đổi
                 </Button>
               </div>
@@ -200,6 +212,21 @@ export function ServiceOnlyDialog({ open, onOpenChange, initialPatient }: Props)
               </>
             )}
           </div>
+
+          {(duePlanned?.length ?? 0) > 0 && (
+            <div className="space-y-2 rounded-md border border-amber-300 bg-amber-50 p-3 dark:border-amber-800 dark:bg-amber-950" data-testid="due-planned">
+              <Label>Bác sĩ đã chỉ định trước, đến ngày thực hiện</Label>
+              {duePlanned!.map((p) => (
+                <label key={p.id} className="flex min-h-11 cursor-pointer items-center gap-3 px-1 text-sm">
+                  <input type="checkbox" className="h-4 w-4" checked={plannedIds.includes(p.id)} onChange={() => toggle(plannedIds, setPlannedIds, p.id)} />
+                  <span className="flex-1">
+                    {p.name}{p.quantity > 1 ? ` × ${p.quantity}` : ""} — {formatCurrency(p.is_free ? 0 : p.unit_price * p.quantity)}
+                    <span className="block text-xs text-muted-foreground">Hẹn {formatVnDate(p.date)}{p.note ? ` · ${p.note}` : ""}</span>
+                  </span>
+                </label>
+              ))}
+            </div>
+          )}
 
           <div className="space-y-2">
             <Label>Dịch vụ</Label>

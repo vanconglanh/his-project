@@ -65,6 +65,7 @@ internal class ClsSlipRow
     public string? SampleType { get; set; }
     public string? BodyPart { get; set; }
     public bool Contrast { get; set; }
+    public int Quantity { get; set; } = 1;
     public string Priority { get; set; } = "NORMAL";
     public string? Note { get; set; }
     public string? RoundId { get; set; }
@@ -85,13 +86,13 @@ internal static class ClsSlipLoader
         var sql = $@"
 SELECT o.id AS Id, 'LAB' AS Kind, o.test_name AS Name, NULL AS Modality, o.sample_type AS SampleType,
        NULL AS BodyPart, 0 AS Contrast, o.priority AS Priority, o.note AS Note,
-       o.round_id AS RoundId, r.round_no AS RoundNo, o.created_at AS CreatedAt
+       o.round_id AS RoundId, r.round_no AS RoundNo, o.created_at AS CreatedAt, o.quantity AS Quantity
 FROM diab_his_cli_lab_orders o
 LEFT JOIN diab_his_cls_order_rounds r ON r.id = o.round_id AND r.tenant_id = o.tenant_id
 WHERE o.encounter_id = @encId AND o.tenant_id = @tenantId AND o.deleted_at IS NULL{roundFilter}
 UNION ALL
 SELECT o.id, 'RAD', o.procedure_name, o.modality, NULL, o.body_part, o.contrast, o.priority, o.note,
-       o.round_id, r.round_no, o.created_at
+       o.round_id, r.round_no, o.created_at, o.quantity
 FROM diab_his_cli_rad_orders o
 LEFT JOIN diab_his_cls_order_rounds r ON r.id = o.round_id AND r.tenant_id = o.tenant_id
 WHERE o.encounter_id = @encId AND o.tenant_id = @tenantId AND o.deleted_at IS NULL{roundFilter}";
@@ -183,6 +184,7 @@ public class GetCombinedClsSlipPdfQueryHandler : IRequestHandler<GetCombinedClsS
             if (!string.IsNullOrWhiteSpace(r.BodyPart)) parts.Add($"Vùng: {r.BodyPart}");
             if (r.Contrast) parts.Add("Có thuốc cản quang");
         }
+        if (r.Quantity > 1) parts.Add($"Số lượng: {r.Quantity}");
         if (multiRound && r.RoundNo.HasValue) parts.Add($"Đợt {r.RoundNo}");
         return parts.Count == 0 ? null : string.Join(" • ", parts);
     }

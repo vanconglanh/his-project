@@ -60,7 +60,7 @@ public class GetDispenseQueueHandler : IRequestHandler<GetDispenseQueueQuery, Re
                FROM diab_his_pha_prescriptions p
                LEFT JOIN diab_his_pat_patients pat ON pat.id = p.patient_id AND pat.tenant_id = p.tenant_id
                LEFT JOIN diab_his_sec_users doc ON doc.id = p.doctor_id
-               LEFT JOIN diab_his_pha_prescription_items pi ON pi.prescription_id = p.id
+               LEFT JOIN diab_his_pha_prescription_items pi ON pi.prescription_id = p.id AND pi.deleted_at IS NULL
                WHERE {wc}
                GROUP BY p.id, p.prescription_no, pat.id, pat.full_name, pat.code, doc.full_name, p.signed_at, p.is_bhyt
                ORDER BY p.signed_at ASC LIMIT @limit OFFSET @offset", prm);
@@ -138,10 +138,11 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
             foreach (var reqItem in cmd.Request.Items)
             {
                 var presItem = await readConn.QueryFirstOrDefaultAsync<dynamic>(
-                    "SELECT id, drug_id, quantity FROM diab_his_pha_prescription_items WHERE id = @id AND tenant_id = @tenantId",
+                    "SELECT id, drug_id, quantity FROM diab_his_pha_prescription_items WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
                     new { id = reqItem.PrescriptionItemId, tenantId });
 
-                if (presItem == null) continue;
+                // Thuoc ngoai danh muc (drug_id NULL) khong co kho de phat: bo qua dong
+                if (presItem == null || presItem.drug_id == null) continue;
 
                 string drugId = (string)presItem.drug_id;
                 decimal neededQty = (decimal)presItem.quantity;

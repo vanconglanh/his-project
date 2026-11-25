@@ -116,6 +116,7 @@ public static class DependencyInjection
 
         // Audit
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ProDiabHis.Application.Encounters.FollowUps.IFollowUpService, ProDiabHis.Application.Encounters.FollowUps.FollowUpService>();
 
         // Goi dinh muc tra truoc (FR-1201..1206)
         services.AddScoped<ProDiabHis.Application.Common.Interfaces.IPackageEntitlementService,

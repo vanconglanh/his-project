@@ -11,6 +11,8 @@ export interface EncounterSaver {
   /** Tra ve true neu luu thanh cong (hoac khong co gi de luu). */
   save: () => Promise<boolean>;
   label: string;
+  /** Bo thay doi chua luu, ve lai du lieu da luu ("Khong luu"). */
+  discard: () => void;
 }
 
 interface DraftState {
@@ -44,17 +46,20 @@ export function useEncounterSaver(
   dirty: boolean,
   save: () => Promise<boolean>,
   label: string,
+  discard?: () => void,
 ) {
   const id = `${encounterId}:${key}`;
   const saveRef = useRef(save);
+  const discardRef = useRef(discard);
   useEffect(() => {
     saveRef.current = save;
+    discardRef.current = discard;
   });
   const setDirty = useEncounterDraftStore((s) => s.setDirty);
   const remove = useEncounterDraftStore((s) => s.remove);
 
   useEffect(() => {
-    savers.set(id, { save: () => saveRef.current(), label });
+    savers.set(id, { save: () => saveRef.current(), label, discard: () => discardRef.current?.() });
     return () => {
       savers.delete(id);
       remove(id);
@@ -88,4 +93,17 @@ export async function saveAllEncounterDrafts(encounterId: string): Promise<{ sav
     }
   }
   return { saved, failed };
+}
+
+/** Tab luu thu cong (hoi truoc khi In / Ket thuc kham). */
+export const MANUAL_SAVE_KEYS = ["cls-orders", "prescription"] as const;
+
+/** Cac saver dang co thay doi trong danh sach key, theo thu tu key. */
+export function dirtySavers(encounterId: string, keys: readonly string[]): EncounterSaver[] {
+  const { dirty } = useEncounterDraftStore.getState();
+  return keys
+    .map((k) => `${encounterId}:${k}`)
+    .filter((id) => dirty[id])
+    .map((id) => savers.get(id))
+    .filter((s): s is EncounterSaver => !!s);
 }

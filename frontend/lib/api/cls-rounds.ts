@@ -22,6 +22,7 @@ export interface ClsRoundOrderItem {
   unit_price: number;
   // BM-16: dich vu nay khong thu phi (rieng dich vu, khac voi "Mien phi" ca dot).
   is_free?: boolean;
+  quantity?: number;
 }
 
 export interface ClsRoundProgress {

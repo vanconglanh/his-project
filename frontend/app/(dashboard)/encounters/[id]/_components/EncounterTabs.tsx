@@ -145,7 +145,7 @@ export function EncounterTabs({
       </TabsList>
 
       <div className="min-h-[520px] pt-4">
-        {(value === "prescription" || value === "diagnosis") && canEdit && (
+        {value === "diagnosis" && canEdit && (
           <div className="mb-3 flex justify-end">
             <EncounterSaveAllButton encounterId={encounter.id} canEdit={canEdit} />
           </div>
@@ -178,10 +178,9 @@ export function EncounterTabs({
 
         <TabsContent value="followup" {...keep("followup")}>
           <FollowUpTabPanel
-            patientId={encounter.patient_id}
-            patientName={encounter.patient_summary?.full_name ?? ""}
-            doctorId={encounter.doctor_id}
+            encounterId={encounter.id}
             canEdit={canEdit}
+            active={value === "followup"}
           />
         </TabsContent>
 

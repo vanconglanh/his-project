@@ -20,6 +20,7 @@ export interface ClsOrderItemRow {
   unit_price?: number | null;
   // BM-16: dich vu nay khong thu phi (khac voi "Mien phi" ap dung ca dot).
   is_free?: boolean;
+  quantity?: number;
 }
 
 const STATUS_MAP: Record<string, { label: string; variant: HisStatusVariant }> = {
@@ -62,7 +63,7 @@ export function ClsOrderItemTable({ items, roundLabel, showPrice = true }: ClsOr
             return (
               <TableRow key={item.id}>
                 <TableCell className="text-xs font-mono tabular-nums">{item.code}</TableCell>
-                <TableCell className="text-sm">{item.name}</TableCell>
+                <TableCell className="text-sm">{item.name}{(item.quantity ?? 1) > 1 ? ` × ${item.quantity}` : ""}</TableCell>
                 <TableCell className="text-xs">{item.kind === "LAB" ? "XN" : "CĐHA"}</TableCell>
                 <TableCell>
                   <HisStatusBadge variant={cfg.variant}>{cfg.label}</HisStatusBadge>
@@ -72,7 +73,7 @@ export function ClsOrderItemTable({ items, roundLabel, showPrice = true }: ClsOr
                     {item.is_free ? (
                       <span className="text-muted-foreground">Không thu phí</span>
                     ) : item.unit_price != null ? (
-                      `${formatVnd(item.unit_price)} ₫`
+                      `${formatVnd(item.unit_price * (item.quantity ?? 1))} ₫`
                     ) : (
                       "—"
                     )}

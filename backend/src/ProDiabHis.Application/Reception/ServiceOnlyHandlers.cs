@@ -14,7 +14,9 @@ public record ServiceOnlyOrderRequest(
     List<Guid>? ServiceIds,
     List<Guid>? ServicePackageIds,
     string? Note,
-    List<Guid>? ExternalFileIds);
+    List<Guid>? ExternalFileIds,
+    /// <summary>Chi dinh truoc theo ngay rieng (tab Chi dinh) dua vao luot khong kham nay</summary>
+    List<Guid>? PlannedServiceIds = null);
 
 public record ServiceOnlyOrderResponse(Guid BillingId, string? BillNo, int ItemCount, decimal PatientPayable);
 
@@ -28,10 +30,11 @@ public class CreateServiceOnlyOrderHandler
     private readonly ITenantProvider _tenant;
     private readonly ICurrentUser _user;
     private readonly IServicePriceResolver _priceResolver;
+    private readonly CLS.IClsPriceLookup _clsPrices;
 
     public CreateServiceOnlyOrderHandler(IApplicationDbContext db, ITenantProvider tenant,
-        ICurrentUser user, IServicePriceResolver priceResolver)
-    { _db = db; _tenant = tenant; _user = user; _priceResolver = priceResolver; }
+        ICurrentUser user, IServicePriceResolver priceResolver, CLS.IClsPriceLookup clsPrices)
+    { _db = db; _tenant = tenant; _user = user; _priceResolver = priceResolver; _clsPrices = clsPrices; }
 
     public async Task<Result<ServiceOnlyOrderResponse>> Handle(CreateServiceOnlyOrderCommand cmd, CancellationToken ct)
     {
@@ -40,12 +43,22 @@ public class CreateServiceOnlyOrderHandler
         var serviceIds = (req.ServiceIds ?? new()).Distinct().ToList();
         var packageIds = (req.ServicePackageIds ?? new()).Distinct().ToList();
 
-        if (serviceIds.Count == 0 && packageIds.Count == 0)
+        var plannedIds = (req.PlannedServiceIds ?? new()).Distinct().ToList();
+
+        if (serviceIds.Count == 0 && packageIds.Count == 0 && plannedIds.Count == 0)
             return Result<ServiceOnlyOrderResponse>.Failure("SERVICE_ONLY_EMPTY", "Vui lòng chọn ít nhất một dịch vụ hoặc gói dịch vụ");
 
         var patientOk = await _db.Patients.AnyAsync(p => p.Id == req.PatientId && p.TenantId == tenantId, ct);
         if (!patientOk)
             return Result<ServiceOnlyOrderResponse>.Failure("PATIENT_NOT_FOUND", "Không tìm thấy bệnh nhân");
+
+        var planned = plannedIds.Count == 0 ? new List<PlannedService>() : await _db.PlannedServices
+            .Where(x => plannedIds.Contains(x.Id) && x.TenantId == tenantId && x.PatientId == req.PatientId
+                && x.Mode == PlannedServiceMode.Date && x.Status == PlannedServiceStatus.Planned && x.DeletedAt == null)
+            .ToListAsync(ct);
+        if (planned.Count != plannedIds.Count)
+            return Result<ServiceOnlyOrderResponse>.Failure("PLANNED_SERVICE_NOT_FOUND",
+                "Có dịch vụ chỉ định trước đã được dùng hoặc đã bỏ. Tải lại rồi thử lại.");
 
         // Gom (serviceId, qty, discount%) tu dich vu le + goi
         var lines = serviceIds.Select(id => (ServiceId: id, Qty: 1, Disc: 0m)).ToList();
@@ -108,10 +121,40 @@ public class CreateServiceOnlyOrderHandler
             billing.Items.Add(item);
         }
 
+        // Chi dinh truoc: gia danh muc CLS, cung cach tinh voi hoa don cua luot kham
+        foreach (var p in planned)
+        {
+            var price = p.IsFree ? 0m : await _clsPrices.GetAsync(p.Kind, p.Code, ct);
+            billing.Items.Add(new BillingItem
+            {
+                BillingId = billing.Id,
+                TenantId = tenantId,
+                ItemType = p.Kind,
+                Code = p.Code,
+                Name = p.Name,
+                Quantity = p.Quantity,
+                UnitPrice = price,
+                LineTotal = price * p.Quantity,
+                BhytApplicable = false
+            });
+            p.Status = PlannedServiceStatus.Converted;
+            p.ConvertedBillingId = billing.Id;
+            p.UpdatedAt = DateTime.UtcNow;
+            p.UpdatedBy = _user.UserId;
+        }
+
         BillingMapper.Recalculate(billing);
         _db.Billings.Add(billing);
         foreach (var it in billing.Items) _db.BillingItems.Add(it);
-        await _db.SaveChangesAsync(ct);
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateConcurrencyException) when (planned.Count > 0)
+        {
+            return Result<ServiceOnlyOrderResponse>.Failure("PLANNED_SERVICE_NOT_FOUND",
+                "Có dịch vụ chỉ định trước vừa được dùng ở nơi khác. Tải lại rồi thử lại.");
+        }
 
         return Result<ServiceOnlyOrderResponse>.Success(new ServiceOnlyOrderResponse(
             billing.Id, billing.BillNo, billing.Items.Count, billing.PatientPayable));

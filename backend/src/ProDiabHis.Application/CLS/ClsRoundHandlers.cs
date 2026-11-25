@@ -36,7 +36,7 @@ internal static class ClsRoundSql
         var roundId = (string)r.id;
 
         var labRows = await conn.QueryAsync<dynamic>($@"
-            SELECT o.id, o.test_code AS code, o.test_name AS name, o.status, o.is_free,
+            SELECT o.id, o.test_code AS code, o.test_name AS name, o.status, o.is_free, o.quantity,
                    COALESCE(d.default_price, 0) AS unit_price
             FROM {LabTable} o
             LEFT JOIN diab_his_dict_lab_tests d ON d.code = o.test_code
@@ -45,11 +45,11 @@ internal static class ClsRoundSql
 
         var labs = labRows.Select(o => new ClsRoundOrderItemResponse(
                 Guid.Parse((string)o.id), ClsOrderKind.Lab, (string)o.code, (string)o.name,
-                (string)o.status, Convert.ToDecimal(o.unit_price), Convert.ToBoolean(o.is_free)))
+                (string)o.status, Convert.ToDecimal(o.unit_price), Convert.ToBoolean(o.is_free), Convert.ToInt32(o.quantity)))
             .ToList();
 
         var radRows = await conn.QueryAsync<dynamic>($@"
-            SELECT o.id, o.procedure_code AS code, o.procedure_name AS name, o.status, o.is_free,
+            SELECT o.id, o.procedure_code AS code, o.procedure_name AS name, o.status, o.is_free, o.quantity,
                    COALESCE(d.default_price, 0) AS unit_price
             FROM {RadTable} o
             LEFT JOIN diab_his_dict_rad_procedures d ON d.code = o.procedure_code
@@ -58,7 +58,7 @@ internal static class ClsRoundSql
 
         var rads = radRows.Select(o => new ClsRoundOrderItemResponse(
                 Guid.Parse((string)o.id), ClsOrderKind.Rad, (string)o.code, (string)o.name,
-                (string)o.status, Convert.ToDecimal(o.unit_price), Convert.ToBoolean(o.is_free)))
+                (string)o.status, Convert.ToDecimal(o.unit_price), Convert.ToBoolean(o.is_free), Convert.ToInt32(o.quantity)))
             .ToList();
 
         var all  = labs.Concat(rads).ToList();
@@ -85,26 +85,26 @@ internal static class ClsRoundSql
     /// <summary>Tinh lai tong tien cua dot theo bang gia dich vu.
     /// BM-16: dich vu danh dau is_free=1 (khong thu phi rieng dich vu do) khong duoc
     /// cong vao tong - doc lap voi "Mien phi ca dot" (payment_status=WAIVED) o buoc Chot.</summary>
-    public static async Task<decimal> RecalcTotalAsync(IDbConnection conn, int tenantId, string roundId)
+    public static async Task<decimal> RecalcTotalAsync(IDbConnection conn, int tenantId, string roundId, IDbTransaction? tx = null)
     {
         var labSum = await conn.ExecuteScalarAsync<decimal?>($@"
-            SELECT COALESCE(SUM(COALESCE(d.default_price,0)),0) FROM {LabTable} o
+            SELECT COALESCE(SUM(COALESCE(d.default_price,0) * o.quantity),0) FROM {LabTable} o
             LEFT JOIN diab_his_dict_lab_tests d ON d.code = o.test_code
             WHERE o.tenant_id=@TId AND o.round_id=@RId AND o.deleted_at IS NULL AND o.status <> 'cancelled'
               AND o.is_free = 0",
-            new { TId = tenantId, RId = roundId }) ?? 0m;
+            new { TId = tenantId, RId = roundId }, tx) ?? 0m;
 
         var radSum = await conn.ExecuteScalarAsync<decimal?>($@"
-            SELECT COALESCE(SUM(COALESCE(d.default_price,0)),0) FROM {RadTable} o
+            SELECT COALESCE(SUM(COALESCE(d.default_price,0) * o.quantity),0) FROM {RadTable} o
             LEFT JOIN diab_his_dict_rad_procedures d ON d.code = o.procedure_code
             WHERE o.tenant_id=@TId AND o.round_id=@RId AND o.deleted_at IS NULL AND o.status <> 'cancelled'
               AND o.is_free = 0",
-            new { TId = tenantId, RId = roundId }) ?? 0m;
+            new { TId = tenantId, RId = roundId }, tx) ?? 0m;
 
         var total = labSum + radSum;
         await conn.ExecuteAsync(
             $"UPDATE {RoundTable} SET total_amount=@Total, updated_at=@Now WHERE id=@Id AND tenant_id=@TId",
-            new { Total = total, Now = DateTime.UtcNow, Id = roundId, TId = tenantId });
+            new { Total = total, Now = DateTime.UtcNow, Id = roundId, TId = tenantId }, tx);
         return total;
     }
 }

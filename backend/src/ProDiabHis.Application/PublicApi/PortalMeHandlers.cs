@@ -37,11 +37,11 @@ public class GetPortalPrescriptionsHandler : IRequestHandler<GetPortalPrescripti
         {
             string id = (string)r.id;
             var itemRows = await conn.QueryAsync<dynamic>(
-                @"SELECT d.name AS drug_name, d.strength AS drug_strength, d.unit,
+                @"SELECT COALESCE(d.name, i.drug_name) AS drug_name, COALESCE(d.strength, i.drug_strength) AS drug_strength, COALESCE(d.unit, i.unit) AS unit,
                          i.dosage, i.frequency, i.duration_days, i.quantity, i.note AS note
                   FROM diab_his_pha_prescription_items i
-                  JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-                  WHERE i.prescription_id = @Id AND i.tenant_id = @TenantId",
+                  LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+                  WHERE i.prescription_id = @Id AND i.tenant_id = @TenantId AND i.deleted_at IS NULL",
                 new { Id = id, q.TenantId });
 
             var items2 = itemRows.Select(i => new PrescriptionItemDto(
@@ -168,10 +168,10 @@ public class GetPortalEncounterDetailHandler
         if (presc != null)
         {
             var itemRows = await conn.QueryAsync<dynamic>(
-                @"SELECT d.name AS drug_name, i.dosage, i.frequency, i.duration_days, i.note AS note
+                @"SELECT COALESCE(d.name, i.drug_name) AS drug_name, i.dosage, i.frequency, i.duration_days, i.note AS note
                   FROM diab_his_pha_prescription_items i
-                  JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-                  WHERE i.prescription_id = @Id AND i.tenant_id = @TenantId",
+                  LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+                  WHERE i.prescription_id = @Id AND i.tenant_id = @TenantId AND i.deleted_at IS NULL",
                 new { Id = (string)presc.id, q.TenantId });
 
             prescItems = itemRows.Select(i => new PortalEncounterPrescriptionItem(

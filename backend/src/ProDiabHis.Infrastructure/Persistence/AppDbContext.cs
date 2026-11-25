@@ -79,6 +79,7 @@ public class AppDbContext : DbContext, IApplicationDbContext
     // Billing / Cashier
     public DbSet<BillingService> BillingServices => Set<BillingService>();
     public DbSet<ServicePackage> ServicePackages => Set<ServicePackage>();
+    public DbSet<PlannedService> PlannedServices => Set<PlannedService>();
     public DbSet<BillingEntity> Billings => Set<BillingEntity>();
     public DbSet<BillingItem> BillingItems => Set<BillingItem>();
     public DbSet<Voucher> Vouchers => Set<Voucher>();

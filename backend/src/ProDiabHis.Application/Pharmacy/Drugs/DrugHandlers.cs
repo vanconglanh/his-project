@@ -274,7 +274,7 @@ public class SearchDrugsHandler : IRequestHandler<SearchDrugsQuery, Result<IRead
                      COALESCE(d.requires_rx, d.requires_prescription, 0) as RequiresPrescription,
                      d.is_psychotropic as IsPsychotropic, d.is_narcotic as IsNarcotic,
                      d.dtqg_drug_code as DtqgDrugCode, d.status as Status,
-                     d.created_at as CreatedAt, d.updated_at as UpdatedAt, 0 as InteractionsCount
+                     d.created_at as CreatedAt, d.updated_at as UpdatedAt, 0 as InteractionsCount, d.drug_category as DrugCategory, d.route as Route
               FROM diab_his_pha_drugs d
               WHERE d.tenant_id = @tenantId AND d.deleted_at IS NULL AND d.status = 'ACTIVE'
                 AND (d.name LIKE @q OR d.code LIKE @q OR d.generic_name LIKE @q)
@@ -285,7 +285,7 @@ public class SearchDrugsHandler : IRequestHandler<SearchDrugsQuery, Result<IRead
         var items = rows.Select(r => new DrugMasterResponse(r.Id?.ToString() ?? "", r.TenantId, r.Code ?? "", r.NameVi ?? "", r.NameEn, r.GenericName,
             r.AtcCode, r.Strength, r.Unit ?? "", r.Form, r.Manufacturer, r.Country, r.Price, r.CategoryId,
             Convert.ToBoolean(r.RequiresPrescription), Convert.ToBoolean(r.IsPsychotropic), Convert.ToBoolean(r.IsNarcotic), r.DtqgDrugCode,
-            r.Status ?? "ACTIVE", 0, r.CreatedAt, r.UpdatedAt)).ToList();
+            r.Status ?? "ACTIVE", 0, r.CreatedAt, r.UpdatedAt, r.Route, null, r.DrugCategory)).ToList();
 
         return Result<IReadOnlyList<DrugMasterResponse>>.Success(items);
     }
@@ -421,6 +421,7 @@ public class SyncCucQldHandler : IRequestHandler<SyncCucQldCommand, Result<SyncJ
 // --- Internal row types -----------------------------------------------
 internal class DrugRow
 {
+    public string? DrugCategory { get; set; }
     // Id co the la INT (diab_his_pha_drugs.ID legacy) hoac CHAR(36) UUID tuy moi truong.
     // Dung object de Dapper khong throw IConvertible exception, sau do .ToString() khi map.
     public object Id { get; set; } = string.Empty;

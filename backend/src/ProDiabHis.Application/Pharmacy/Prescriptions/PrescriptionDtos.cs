@@ -45,6 +45,36 @@ public record SignPrescriptionRequest(
 
 public record CancelPrescriptionRequest(string Reason);
 
+/// <summary>Mot dong thuoc khi luu toa. DrugId rong = thuoc ngoai danh muc (bat buoc DrugName).</summary>
+public record SavePrescriptionItem(
+    string? DrugId,
+    string? DrugName,
+    string? Unit,
+    string? DoseUnit,
+    decimal? MorningDose,
+    decimal? NoonDose,
+    decimal? AfternoonDose,
+    decimal? EveningDose,
+    string? CachDung,
+    string? Route,
+    int DurationDays,
+    decimal Quantity,
+    bool IsManualQuantity = false,
+    string? Instructions = null);
+
+/// <summary>Luu toan bo toa nhap. RowVersion bat buoc khi sua toa da co.</summary>
+public record SavePrescriptionRequest(
+    Guid EncounterId,
+    string? Note,
+    string? AllergyNote,
+    int? DefaultDays,
+    int? RowVersion,
+    IReadOnlyList<SavePrescriptionItem> Items);
+
+public record PrescriptionTemplateRequest(string Name, IReadOnlyList<SavePrescriptionItem> Items);
+
+public record PrescriptionTemplateResponse(Guid Id, string Name, IReadOnlyList<SavePrescriptionItem> Items);
+
 // ── Response DTOs ─────────────────────────────────────────────────────────────
 public record PrescriptionResponse(
     Guid Id,
@@ -69,7 +99,12 @@ public record PrescriptionResponse(
     string? Note,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    int RowVersion = 0);
+    int RowVersion = 0,
+    string? AllergyNote = null,
+    int? DefaultDays = null,
+    string? PrescriptionNo = null,
+    // Canh bao khong chan luu (VD: SL vuot ton kho)
+    IReadOnlyList<string>? Warnings = null);
 
 public record PatientSummary(string FullName, string? Gender, DateOnly? Dob, string? BhytNo);
 
@@ -90,7 +125,12 @@ public record PrescriptionItemResponse(
     decimal? NoonDose = null,
     decimal? AfternoonDose = null,
     decimal? EveningDose = null,
-    string? CachDung = null);
+    string? CachDung = null,
+    string? DoseUnit = null,
+    bool IsManualQuantity = false,
+    decimal UnitPrice = 0,
+    decimal LineTotal = 0,
+    string? GenericName = null);
 
 public record BatchDispensed(string BatchNo, decimal Quantity);
 
