@@ -18,9 +18,10 @@ import {
 
 interface Props {
   onSelect: (template: EmrTemplateResponse) => void;
+  currentName?: string;
 }
 
-export function EmrTemplateSelector({ onSelect }: Props) {
+export function EmrTemplateSelector({ onSelect, currentName }: Props) {
   const { data: templates, isLoading } = useEmrTemplates();
 
   const systemTemplates = templates?.filter((t) => t.is_system) ?? [];
@@ -33,7 +34,7 @@ export function EmrTemplateSelector({ onSelect }: Props) {
         disabled={isLoading}
       >
         <FileText className="h-4 w-4" />
-        Mẫu bệnh án
+        Mẫu bệnh án{currentName && <>: <b>{currentName}</b></>}
         <ChevronDown className="h-3 w-3 opacity-60" />
       </DropdownMenuTrigger>
       <DropdownMenuContent className="w-64" align="start">

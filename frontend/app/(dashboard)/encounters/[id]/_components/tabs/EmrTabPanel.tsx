@@ -1,7 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState, useRef } from "react";
-import { CheckCircle } from "lucide-react";
+import { CheckCircle, Eye, Loader2 } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import apiClient from "@/lib/api/client";
+import { updateEncounter } from "@/lib/api/encounters";
+import { OutpatientRecordForm } from "@/components/emr/OutpatientRecordForm";
+import { useEncounter } from "@/lib/hooks/use-encounters";
+import { useEncounterCls } from "@/lib/hooks/use-encounter-cls";
+import { usePermissions } from "@/lib/hooks/use-permissions";
+import { registerEmrSave, useEmrFormStore } from "@/lib/stores/emr-form-store";
+import { withClsSummary } from "@/lib/utils/emr-outpatient";
+import { getErrorMessage } from "@/lib/utils/errors";
+import { fetchPdfBlobChecked } from "@/lib/utils/printPdfBlob";
 import { Bv01Section, OUTPATIENT_TEMPLATE_ID, hasBv01Leftover } from "./Bv01Section";
 import { EmrEditor } from "@/components/domain/EmrEditor";
 import { EmrTemplateSelector } from "@/components/domain/EmrTemplateSelector";
@@ -24,18 +36,23 @@ import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import type { EmrFormSchema, EmrTemplateResponse } from "@/lib/api/types";
 
-/** Ô chẩn đoán của mẫu ngoại trú: chọn từ danh mục ICD-10, không gõ tay */
-const ICD_FIELDS: Record<string, string> = {
-  chan_doan_ban_dau: "4. Chẩn đoán ban đầu (ICD-10)",
-  chan_doan_ra_vien_phu: "Chẩn đoán phụ khi ra viện (ICD-10)",
-};
-
 interface Props {
   encounterId: string;
   canEdit: boolean;
+  onGoTab: (tab: "cls-orders" | "cls-results" | "prescription") => void;
 }
 
-export function EmrTabPanel({ encounterId, canEdit }: Props) {
+/** UTC -> ngày giờ Việt Nam (yyyy-MM-dd) */
+function vnDate(iso?: string | null): string | undefined {
+  if (!iso) return undefined;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? undefined : d.toLocaleDateString("en-CA", { timeZone: "Asia/Ho_Chi_Minh" });
+}
+
+export function EmrTabPanel({ encounterId, canEdit, onGoTab }: Props) {
+  const { isSuperAdmin } = usePermissions();
+  const { data: encounter, refetch: refetchEncounter } = useEncounter(encounterId);
+  const cls = useEncounterCls(encounterId);
   const { data: emr } = useEmr(encounterId);
   const { data: templates } = useEmrTemplates();
   const [selectedTemplateId, setSelectedTemplateId] = useState<string | undefined>();
@@ -59,6 +76,8 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   const [structuredValues, setStructuredValues] = useState<Record<string, unknown>>({});
 
   const isSigned = !!emr?.signed_at;
+  const activeTemplateId = pickedTemplateThisSession && !isSigned ? selectedTemplateId : emr?.template_id ?? undefined;
+  const isOutpatient = activeTemplateId === OUTPATIENT_TEMPLATE_ID;
 
   // Nạp lại giá trị đã lưu (structured_values) khi mở tab / dữ liệu EMR về,
   // miễn là bác sĩ chưa tự chọn mẫu khác trong phiên hiện tại.
@@ -111,28 +130,67 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
   const [dirty, setDirty] = useState(false);
   const editorSaveRef = useRef<(() => Promise<boolean>) | null>(null);
   const autoSaveRef = useRef<(() => Promise<void>) | null>(null);
-  const latestValuesRef = useRef(structuredValues);
+  // Giá trị gửi lưu = ô đang nhập + tóm tắt CLS tự lấy (chỉ mẫu ngoại trú)
+  const saveValues = useMemo(
+    () => (isOutpatient ? withClsSummary(structuredValues, cls.loadedBadges) : structuredValues),
+    [isOutpatient, structuredValues, cls.loadedBadges],
+  );
+  const latestValuesRef = useRef(saveValues);
   useEffect(() => {
-    latestValuesRef.current = structuredValues;
-  }, [structuredValues]);
+    latestValuesRef.current = saveValues;
+  }, [saveValues]);
+
+  // Lý do đến khám nằm ở lượt khám (bản in đọc từ đó), lưu cùng lúc với bệnh án
+  const savedChief = encounter?.chief_complaint || encounter?.reason_for_visit || "";
+  const [chiefDraft, setChiefDraft] = useState<string | null>(null);
+  const chief = chiefDraft ?? savedChief;
+  const saveChief = useCallback(async (): Promise<boolean> => {
+    const next = chiefDraft?.trim();
+    if (!next || next === savedChief) return true;
+    try {
+      await updateEncounter(encounterId, { chief_complaint: next });
+      await refetchEncounter();
+      setChiefDraft((d) => (d?.trim() === next ? null : d));
+      return true;
+    } catch (err) {
+      toast.error(getErrorMessage(err) || "Chưa lưu được Lý do đến khám");
+      return false;
+    }
+  }, [chiefDraft, savedChief, encounterId, refetchEncounter]);
   const handleSaved = useCallback((d: Date, sent?: Record<string, unknown>) => {
     setLastSaved(d);
     // Bác sĩ gõ tiếp trong lúc đang lưu thì vẫn còn phần chưa lưu
     if (sent === undefined || sent === latestValuesRef.current) setDirty(false);
   }, []);
-  // Tự lưu 30 giây sau lần sửa cuối (trước đây chỉ chạy khi gõ ô nội dung tự do, nay đã bỏ)
+  // Bệnh án tự lưu, không có nút Lưu: mẫu ngoại trú 5 giây sau lần sửa cuối, mẫu khác giữ 30 giây
   useEffect(() => {
     if (!dirty || !canEdit || isSigned) return;
     const t = setTimeout(() => {
-      autoSaveRef.current?.().catch(() => undefined);
-    }, 30_000);
+      saveChief().then((ok) => (ok ? autoSaveRef.current?.() : undefined)).catch(() => undefined);
+    }, isOutpatient ? 5_000 : 30_000);
     return () => clearTimeout(t);
-  }, [dirty, canEdit, isSigned, structuredValues]);
+  }, [dirty, canEdit, isSigned, isOutpatient, saveValues, chiefDraft, saveChief]);
+
+  const saveNow = useCallback(
+    async () => (await saveChief()) && (editorSaveRef.current ? editorSaveRef.current() : true),
+    [saveChief],
+  );
+  // Kết thúc khám lưu bản mới nhất rồi mới ký
+  useEffect(
+    () => registerEmrSave(encounterId, () => (canEdit && !isSigned ? saveNow() : Promise.resolve(true))),
+    [encounterId, canEdit, isSigned, saveNow],
+  );
+  const setLive = useEmrFormStore((s) => s.setLive);
+  const showErrors = useEmrFormStore((s) => !!s.showErrors[encounterId]);
+  useEffect(() => {
+    setLive(encounterId, { isOutpatient, values: structuredValues, chiefComplaint: chief });
+  }, [encounterId, isOutpatient, structuredValues, chief, setLive]);
+  useEffect(() => () => setLive(encounterId, undefined), [encounterId, setLive]);
   useEncounterSaver(
     encounterId,
     "emr",
     dirty && canEdit && !isSigned,
-    async () => (editorSaveRef.current ? editorSaveRef.current() : true),
+    saveNow,
     "Bệnh án",
   );
 
@@ -151,33 +209,33 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
     return emr?.schema_snapshot ?? null;
   }, [pickedTemplateThisSession, isSigned, selectedTemplateSchema, emr?.schema_snapshot]);
 
-  const activeTemplateId = pickedTemplateThisSession && !isSigned ? selectedTemplateId : emr?.template_id ?? undefined;
-  const isOutpatient = activeTemplateId === OUTPATIENT_TEMPLATE_ID;
-  const showBv01 = isOutpatient || hasBv01Leftover(structuredValues, activeSchema);
+  const showBv01 = !isOutpatient && hasBv01Leftover(structuredValues, activeSchema);
 
-  // Mục 5 "Đã xử trí" của mẫu ngoại trú: chỉ hiển thị, lấy từ đơn thuốc đã ký; không ghi vào structured_values
+  // Mục "Đã xử trí" của mẫu ngoại trú: thuốc chỉ hiển thị, lấy từ đơn đã ký; đã ký bệnh án thì hiện bản chốt lúc ký
   const { data: prescriptions, isError: rxError } = usePrescriptions({ encounter_id: encounterId, page_size: 50 });
-  const displaySchema = useMemo(
-    () => (!isOutpatient ? activeSchema : activeSchema?.map((f) => {
-      if (ICD_FIELDS[f.key]) return { ...f, label: ICD_FIELDS[f.key], icdPicker: f.type === "textarea" };
-      if (f.key !== "da_xu_ly") return f;
-      return {
-        ...f,
-        label: "5. Đã xử trí (thuốc, chăm sóc)",
-        readOnly: true,
-        placeholder: rxError ? "Không tải được đơn thuốc." : "Chưa có đơn thuốc đã ký. Muốn sửa, vào tab Đơn thuốc.",
-      };
-    }) ?? null),
-    [isOutpatient, activeSchema, rxError],
-  );
-  const displayValues = useMemo(() => {
-    if (!isOutpatient) return structuredValues;
-    const typed = typeof structuredValues.da_xu_ly === "string" ? structuredValues.da_xu_ly.trim() : "";
-    // Đã ký: hiện bản đơn thuốc chốt lúc ký; chưa ký: theo đơn hiện tại
-    const frozen = isSigned ? emr?.structured_values?.don_thuoc_luc_ky : undefined;
-    const rx = typeof frozen === "string" ? frozen : prescribedTreatment(prescriptions?.data ?? []);
-    return { ...structuredValues, da_xu_ly: [rx, typed].filter(Boolean).join("\n") };
-  }, [isOutpatient, structuredValues, prescriptions, isSigned, emr?.structured_values]);
+  const frozenRx = isSigned ? emr?.structured_values?.don_thuoc_luc_ky : undefined;
+  const drugText = typeof frozenRx === "string" ? frozenRx : prescribedTreatment(prescriptions?.data ?? []);
+
+  const primary = encounter?.diagnoses?.find((d) => d.type === "PRIMARY");
+  const [previewing, setPreviewing] = useState(false);
+  const openPreview = async () => {
+    // Mở tab trước để trình duyệt không chặn cửa sổ bật lên
+    const win = window.open("", "_blank");
+    setPreviewing(true);
+    try {
+      if (canEdit && !isSigned && !(await saveNow())) throw new Error("Chưa lưu được bệnh án");
+      const blob = await fetchPdfBlobChecked(`${apiClient.defaults.baseURL}/encounters/${encounterId}/emr/pdf?preview=true`);
+      const url = URL.createObjectURL(blob);
+      if (win) win.location.href = url;
+      else toast.error("Trình duyệt chặn cửa sổ xem trước, hãy cho phép rồi bấm lại");
+      setTimeout(() => URL.revokeObjectURL(url), 120_000);
+    } catch (err) {
+      win?.close();
+      toast.error(err instanceof Error ? err.message : "Không xem trước được bản in");
+    } finally {
+      setPreviewing(false);
+    }
+  };
 
   // BM-64: validate trường required trước khi lưu; chỉ validate khi có schema
   const handleBeforeSave = useCallback((): boolean => {
@@ -199,7 +257,10 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
       <div className="flex flex-wrap items-center gap-2">
         {canEdit && !isSigned && (
           <div data-tour="enc-emr-template">
-            <EmrTemplateSelector onSelect={handleTemplateSelect} />
+            <EmrTemplateSelector
+              onSelect={handleTemplateSelect}
+              currentName={isOutpatient ? "Bệnh án ngoại trú" : templates?.find((t) => t.id === activeTemplateId)?.name}
+            />
           </div>
         )}
         {isSigned && (
@@ -208,9 +269,15 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
           </HisStatusBadge>
         )}
         {!isSigned && (
-          <span className="ml-auto text-xs text-muted-foreground">
-            {lastSaved ? `Đã lưu lúc ${formatVnTime(lastSaved.toISOString())}` : "Chưa lưu"}
+          <span className="ml-auto flex items-center gap-1.5 text-xs text-muted-foreground" data-testid="emr-saved-at">
+            {dirty ? "Có thay đổi, sẽ tự lưu" : lastSaved ? <><CheckCircle className="h-3.5 w-3.5 text-[#23C559]" aria-hidden="true" />{`Đã lưu lúc ${formatVnTime(lastSaved.toISOString())}`}</> : emr ? null : "Chưa lưu"}
           </span>
+        )}
+        {isOutpatient && (
+          <Button type="button" variant="outline" className={isSigned ? "ml-auto gap-1.5" : "gap-1.5"} onClick={openPreview} disabled={previewing}>
+            {previewing ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
+            Xem trước bản in
+          </Button>
         )}
       </div>
 
@@ -227,12 +294,40 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         </p>
       )}
 
-      {activeSchema && activeSchema.length > 0 && (
+      {isOutpatient && (
+        <OutpatientRecordForm
+          values={structuredValues}
+          onValues={(next) => {
+            setStructuredValues(next);
+            setDirty(true);
+          }}
+          chiefComplaint={chief}
+          onChiefComplaint={(x) => {
+            setChiefDraft(x);
+            setDirty(true);
+          }}
+          readOnly={isSigned || !canEdit}
+          isAdmin={isSuperAdmin}
+          signed={isSigned}
+          showErrors={(showErrors || showRequiredErrors) && !isSigned}
+          drugText={drugText}
+          drugError={rxError}
+          cls={isSigned ? [] : cls.badges}
+          clsPending={isSigned ? { count: 0, names: [] } : cls.pending}
+          hasClsOrder={cls.orders.length > 0}
+          fallbackMain={primary ? `${primary.icd10_code} – ${primary.name}` : undefined}
+          defaultFrom={vnDate(encounter?.started_at ?? encounter?.created_at)}
+          defaultTo={vnDate(encounter?.finished_at)}
+          onGoTab={onGoTab}
+        />
+      )}
+
+      {!isOutpatient && activeSchema && activeSchema.length > 0 && (
         <div className="rounded-lg border bg-card p-4">
           <h3 className="mb-3 text-sm font-semibold">Thông tin biểu mẫu có cấu trúc</h3>
           <DynamicFormRenderer
-            schema={displaySchema ?? activeSchema}
-            values={displayValues}
+            schema={activeSchema}
+            values={structuredValues}
             onChange={handleFieldChange}
             readOnly={isSigned || !canEdit}
             showRequiredErrors={showRequiredErrors}
@@ -240,7 +335,7 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         </div>
       )}
 
-      {canEdit && !isSigned && (!activeSchema || activeSchema.length === 0) && (
+      {canEdit && !isSigned && !isOutpatient && (!activeSchema || activeSchema.length === 0) && (
         <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
           {pickedTemplateThisSession
             ? "Mẫu này chưa có ô biểu mẫu. Hãy chọn mẫu bệnh án khác để ghi bệnh án."
@@ -271,7 +366,7 @@ export function EmrTabPanel({ encounterId, canEdit }: Props) {
         autoSaveRef={autoSaveRef}
         legacyOnly
         templateId={selectedTemplateId}
-        structuredValues={activeSchema || Object.keys(structuredValues).length > 0 ? structuredValues : undefined}
+        structuredValues={activeSchema || Object.keys(saveValues).length > 0 ? saveValues : undefined}
       />
 
       {/* UX-01: xác nhận trước khi đổi mẫu khi form đã có dữ liệu */}

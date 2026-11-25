@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono, Nunito, Roboto, Viga } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getMessages } from "next-intl/server";
 import { ThemeProvider } from "next-themes";
@@ -22,6 +22,11 @@ const jetbrainsMono = JetBrains_Mono({
   variable: "--font-jetbrains-mono",
   display: "swap",
 });
+
+// Màn Bệnh án (Figma DiaB): Roboto nội dung, Nunito tên bệnh nhân/tiêu đề, Viga giá trị số (không có dấu tiếng Việt)
+const roboto = Roboto({ subsets: ["latin", "vietnamese"], weight: ["400", "500", "700"], variable: "--font-roboto", display: "swap", preload: false });
+const nunito = Nunito({ subsets: ["latin", "vietnamese"], weight: ["800"], variable: "--font-nunito", display: "swap", preload: false });
+const viga = Viga({ subsets: ["latin"], weight: ["400"], variable: "--font-viga", display: "swap", preload: false });
 
 export const metadata: Metadata = {
   title: {
@@ -56,7 +61,7 @@ export default async function RootLayout({
 
   return (
     <html lang={locale} suppressHydrationWarning>
-      <body className={`${inter.variable} ${jetbrainsMono.variable} font-sans antialiased`}>
+      <body className={`${inter.variable} ${jetbrainsMono.variable} ${roboto.variable} ${nunito.variable} ${viga.variable} font-sans antialiased`}>
         <ThemeProvider
           attribute="class"
           defaultTheme="system"

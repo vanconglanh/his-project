@@ -6,6 +6,7 @@ import { Label } from "@/components/ui/label";
 import { useEmergencyContacts, usePatient } from "@/lib/hooks/use-patients";
 import { useProvinces, useWardsByProvince } from "@/lib/hooks/use-catalog";
 import { useEncounter } from "@/lib/hooks/use-encounters";
+import { usePermissions } from "@/lib/hooks/use-permissions";
 import { useCodeItems } from "@/lib/hooks/use-codes";
 import { Icd10Picker } from "@/components/domain/Icd10Picker";
 import { CUSTOMER_SOURCE_LABELS } from "@/lib/constants/code-labels";
@@ -80,6 +81,7 @@ interface Props {
 }
 
 export function Bv01Section({ encounterId, activeSchema, values, onChange, readOnly }: Props) {
+  const { isSuperAdmin } = usePermissions();
   const { data: encounter } = useEncounter(encounterId);
   const { data: patient } = usePatient(encounter?.patient_id ?? "");
   const sources = useCodeItems("CUSTOMER_SOURCE", CUSTOMER_SOURCE_LABELS);
@@ -96,7 +98,9 @@ export function Bv01Section({ encounterId, activeSchema, values, onChange, readO
   const relative = contacts?.[0] ?? patient?.guardians?.[0];
 
   const inTemplate = new Set((activeSchema ?? []).map((f) => f.key));
-  const schema = [...BV01_FIELDS, ...LEGACY_FIELDS.filter((f) => !!values[f.key])].filter((f) => !inTemplate.has(f.key));
+  const schema = [...BV01_FIELDS, ...LEGACY_FIELDS.filter((f) => !!values[f.key])].filter((f) => !inTemplate.has(f.key))
+    // Ngày điều trị ngoại trú chỉ admin xem/sửa (backend cũng chặn)
+    .filter((f) => isSuperAdmin || !f.key.startsWith("dieu_tri_"));
   // Tự điền từ lượt khám, bác sĩ sửa được; chỉ lưu khi bác sĩ sửa (bản in dùng cùng quy tắc)
   const shown: EmrFormValues = { ...values };
   if (!shown.dieu_tri_tu_ngay) shown.dieu_tri_tu_ngay = vnDate(encounter?.started_at ?? encounter?.created_at);

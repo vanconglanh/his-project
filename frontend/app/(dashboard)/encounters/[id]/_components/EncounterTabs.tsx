@@ -14,6 +14,7 @@ import { useState } from "react";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/lib/hooks/use-permissions";
+import { EncounterSaveAllButton } from "@/components/domain/EncounterToolbar";
 import { isNursingRole } from "@/lib/utils/roles";
 import { EmrTabPanel } from "./tabs/EmrTabPanel";
 import { HistoryTabPanel } from "./tabs/HistoryTabPanel";
@@ -25,15 +26,16 @@ import { FollowUpTabPanel } from "./tabs/FollowUpTabPanel";
 import { FileTabPanel } from "./tabs/FileTabPanel";
 import type { DiagnosisType, EncounterDetailResponse, Icd10Response } from "@/lib/api/types";
 
+// Thứ tự theo thiết kế; Tiền sử và Chẩn đoán chưa có trong thiết kế nhưng chức năng chưa có chỗ khác nên để cuối
 export const ENCOUNTER_TAB_VALUES = [
   "emr",
-  "history",
   "cls-orders",
-  "cls-results",
-  "diagnosis",
   "prescription",
+  "cls-results",
   "followup",
   "files",
+  "diagnosis",
+  "history",
 ] as const;
 
 export type EncounterTabValue = (typeof ENCOUNTER_TAB_VALUES)[number];
@@ -59,7 +61,7 @@ const TAB_META: Record<
   "cls-orders": { icon: FlaskConical, long: "Chỉ định", short: "Chỉ định" },
   "cls-results": { icon: ClipboardCheck, long: "Kết quả CLS", short: "Kết quả" },
   diagnosis: { icon: Stethoscope, long: "Chẩn đoán", short: "Chẩn đoán" },
-  prescription: { icon: Pill, long: "Đơn thuốc", short: "Đơn thuốc" },
+  prescription: { icon: Pill, long: "Xử trí thuốc", short: "Xử trí thuốc" },
   followup: { icon: CalendarClock, long: "Tái khám", short: "Tái khám" },
   files: { icon: Paperclip, long: "Tập tin", short: "Tập tin" },
 };
@@ -70,12 +72,23 @@ const TRIGGER_CLASS =
   "data-[state=active]:bg-transparent data-[state=active]:shadow-none " +
   "focus-visible:ring-2 focus-visible:ring-[color:var(--focus-ring)]";
 
+export interface TabBadge {
+  text: string;
+  tone: "gray" | "brand" | "amber";
+}
+
+const BADGE_TONE: Record<TabBadge["tone"], string> = {
+  gray: "bg-[#EAEDEE] text-slate-700 dark:bg-slate-700 dark:text-slate-100",
+  brand: "bg-primary text-primary-foreground",
+  amber: "border border-amber-300 bg-amber-50 text-amber-900 dark:bg-amber-950 dark:text-amber-200",
+};
+
 export interface EncounterTabsProps {
   encounter: EncounterDetailResponse;
   value: EncounterTabValue;
   onValueChange: (v: EncounterTabValue) => void;
   canEdit: boolean;
-  counters?: Partial<Record<EncounterTabValue, number>>;
+  counters?: Partial<Record<EncounterTabValue, TabBadge[]>>;
   onAddDiagnosis: (item: Icd10Response, type: DiagnosisType) => void;
   onDeleteDiagnosis: (id: string) => void;
 }
@@ -96,7 +109,10 @@ export function EncounterTabs({
   // HIS-006: KHONG unmount tab khi chuyen tab (truoc day Radix unmount TabsContent khong active
   // -> mat sach du lieu dang nhap). Tab chi mount lan dau khi duoc mo (tranh tai het API luc vao
   // trang), sau do giu nguyen va chi an bang CSS.
-  const [visited, setVisited] = useState<ReadonlySet<EncounterTabValue>>(() => new Set([value]));
+  const [visited, setVisited] = useState<ReadonlySet<EncounterTabValue>>(
+    // Tab Bệnh án luôn nạp: mục lục và hộp thoại Kết thúc khám đọc nội dung đang nhập
+    () => new Set<EncounterTabValue>(isNursing ? [value] : [value, "emr"]),
+  );
   if (!visited.has(value)) setVisited(new Set(visited).add(value));
   const keep = (tab: EncounterTabValue) =>
     visited.has(tab) ? ({ forceMount: true as const, className: "data-[state=inactive]:hidden" }) : {};
@@ -105,7 +121,7 @@ export function EncounterTabs({
     <Tabs value={value} onValueChange={(v) => onValueChange(v as EncounterTabValue)}>
       <TabsList
         className={cn(
-          "sticky top-14 z-10 flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-none",
+          "sticky top-[6.9rem] z-10 flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-none",
           "border-b border-border bg-card/95 p-0 backdrop-blur"
         )}
         data-tour="enc-tabs"
@@ -113,25 +129,30 @@ export function EncounterTabs({
         {visibleTabValues.map((tab) => {
           const meta = TAB_META[tab];
           const Icon = meta.icon;
-          const count = counters?.[tab];
+          const badges = counters?.[tab] ?? [];
           return (
             <TabsTrigger key={tab} value={tab} className={TRIGGER_CLASS}>
               <Icon className="h-4 w-4" aria-hidden="true" />
               <span className="hidden xl:inline">{meta.long}</span>
               <span className="xl:hidden">{meta.short}</span>
-              {!!count && count > 0 && (
-                <span className="ml-1 rounded-full bg-[color:var(--status-warning)]/10 px-1.5 text-xs font-medium tabular-nums text-[color:var(--status-warning)]">
-                  {count}
+              {badges.map((b) => (
+                <span key={b.text} className={cn("rounded-full px-2 text-xs font-medium tabular-nums", BADGE_TONE[b.tone])}>
+                  {b.text}
                 </span>
-              )}
+              ))}
             </TabsTrigger>
           );
         })}
       </TabsList>
 
       <div className="min-h-[520px] pt-4">
+        {(value === "prescription" || value === "diagnosis" || value === "history") && canEdit && (
+          <div className="mb-3 flex justify-end">
+            <EncounterSaveAllButton encounterId={encounter.id} canEdit={canEdit} />
+          </div>
+        )}
         <TabsContent value="emr" {...keep("emr")}>
-          <EmrTabPanel encounterId={encounter.id} canEdit={canEdit} />
+          <EmrTabPanel encounterId={encounter.id} canEdit={canEdit} onGoTab={onValueChange} />
         </TabsContent>
 
         <TabsContent value="history" {...keep("history")}>

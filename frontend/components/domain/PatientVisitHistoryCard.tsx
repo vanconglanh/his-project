@@ -28,6 +28,9 @@ export function PatientVisitHistoryCard({
         <CardTitle className="text-sm font-semibold flex items-center gap-1.5">
           <History className="h-4 w-4" aria-hidden="true" />
           Lịch sử khám
+          <Link href={`/patients/${patientId}`} className="ml-auto text-xs font-normal text-primary hover:underline">
+            Xem tất cả
+          </Link>
         </CardTitle>
       </CardHeader>
       <CardContent className="px-4 pb-3 space-y-2">
@@ -59,7 +62,7 @@ export function PatientVisitHistoryCard({
           </ul>
         )}
         <Button variant="ghost" size="sm" className="h-7 px-0 text-xs" onClick={onViewTimeline}>
-          Xem tất cả
+          Diễn biến lượt khám này
         </Button>
       </CardContent>
     </Card>

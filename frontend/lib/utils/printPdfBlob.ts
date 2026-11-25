@@ -62,6 +62,11 @@ export class PdfApiError extends Error {
  * kèm code/message/details để màn gọi hiển thị rõ (vd danh sách trường thiếu).
  */
 export async function printPdfBlobChecked(url: string): Promise<void> {
+  await printBlob(await fetchPdfBlobChecked(url));
+}
+
+/** Tải PDF, lỗi API ném PdfApiError. */
+export async function fetchPdfBlobChecked(url: string): Promise<Blob> {
   const resp = await fetch(url, { credentials: "include", headers: getAuthHeader() });
   if (!resp.ok) {
     let code: string | undefined;
@@ -77,7 +82,7 @@ export async function printPdfBlobChecked(url: string): Promise<void> {
     }
     throw new PdfApiError(resp.status, code, message, details);
   }
-  await printBlob(await resp.blob());
+  return resp.blob();
 }
 
 async function printBlob(blob: Blob): Promise<void> {

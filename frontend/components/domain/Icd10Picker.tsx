@@ -34,9 +34,11 @@ interface Props {
   /** Ô gọn trong biểu mẫu: không có nút Chính/Phụ, danh sách chỉ hiện khi đang chọn */
   compact?: boolean;
   inputId?: string;
+  placeholder?: string;
+  invalid?: boolean;
 }
 
-export function Icd10Picker({ onSelect, className, compact, inputId }: Props) {
+export function Icd10Picker({ onSelect, className, compact, inputId, placeholder, invalid }: Props) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [selectedType, setSelectedType] = useState<DiagnosisType>("PRIMARY");
@@ -102,13 +104,14 @@ export function Icd10Picker({ onSelect, className, compact, inputId }: Props) {
         <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
         <Input
           id={inputId}
-          className="pl-9"
+          className={cn("pl-9", compact && placeholder && "min-h-10 rounded-[10px]", invalid && "border-destructive")}
+          aria-invalid={invalid}
           autoComplete="off"
           onFocus={() => setOpen(true)}
           onKeyDown={(e) => {
             if (compact && e.key === "Escape") setOpen(false);
           }}
-          placeholder="Tìm ICD-10 (VD: đái tháo đường, E11...)"
+          placeholder={placeholder ?? "Tìm ICD-10 (VD: đái tháo đường, E11...)"}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);

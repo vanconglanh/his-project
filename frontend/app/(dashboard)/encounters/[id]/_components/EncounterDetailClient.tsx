@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { AlertTriangle, ArrowLeft, ShieldAlert } from "lucide-react";
@@ -17,11 +17,12 @@ import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { EncounterLockBanner } from "@/components/domain/EncounterLockBanner";
 import { EncounterToolbar } from "@/components/domain/EncounterToolbar";
-import { EncounterPatientSidebar } from "@/components/domain/EncounterPatientSidebar";
-import { PatientStripBar } from "@/components/domain/PatientStripBar";
 import { EncounterTimeline } from "@/components/domain/EncounterTimeline";
 import { EncounterAmendDialog } from "@/components/domain/EncounterAmendDialog";
 import { EmrSignDialog } from "@/components/domain/EmrSignDialog";
+import { EncounterFixedSection } from "@/components/domain/EncounterFixedSection";
+import { EncounterLeftColumn } from "@/components/domain/EncounterLeftColumn";
+import { FinishEncounterDialog, type FinishCheck } from "@/components/domain/FinishEncounterDialog";
 import { VitalSignsHistoryDrawer } from "@/components/domain/VitalSignsHistoryDrawer";
 import { VitalSignsForm } from "@/components/domain/VitalSignsForm";
 import { InBodyImportPanel } from "@/components/domain/InBodyImportPanel";
@@ -31,6 +32,7 @@ import {
   isEncounterTabValue,
   NURSING_VISIBLE_TABS,
   type EncounterTabValue,
+  type TabBadge,
 } from "./EncounterTabs";
 import { isNursingRole } from "@/lib/utils/roles";
 import {
@@ -47,8 +49,10 @@ import { usePrescriptions } from "@/lib/hooks/use-prescriptions";
 import { useCreateVitalSigns, useVitalSigns } from "@/lib/hooks/use-vital-signs";
 import { mergeVitals, mergedToFormDefaults } from "@/lib/utils/vital-merge";
 import type { VitalSignsRequest } from "@/lib/api/types";
-import { useClsRounds } from "@/lib/hooks/use-cls-rounds";
-import { useAllergies } from "@/lib/hooks/use-patients";
+import { useEncounterCls } from "@/lib/hooks/use-encounter-cls";
+import { useInlineVitals } from "@/lib/hooks/use-inline-vitals";
+import { saveEmrNow, useEmrFormStore } from "@/lib/stores/emr-form-store";
+import { checkOutpatient } from "@/lib/utils/emr-outpatient";
 import {
   useReassignTicket,
   useReceptionQueue,
@@ -56,10 +60,18 @@ import {
   useWaitClsTicket,
 } from "@/lib/hooks/use-reception";
 import { usePermissions } from "@/lib/hooks/use-permissions";
-import { useBillingsByEncounter, useCreateBilling } from "@/lib/hooks/use-billing";
-import { toast } from "sonner";
+import { useAppointments } from "@/lib/hooks/use-appointments";
 import { OUTPATIENT_TEMPLATE_ID } from "./tabs/Bv01Section";
 import type { DiagnosisType, Icd10Response } from "@/lib/api/types";
+
+function readSeen(key: string): ReadonlySet<string> {
+  if (typeof window === "undefined") return new Set();
+  try {
+    return new Set(JSON.parse(localStorage.getItem(key) ?? "[]") as string[]);
+  } catch {
+    return new Set();
+  }
+}
 
 interface Props {
   encounterId: string;
@@ -81,14 +93,11 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const { data: prescriptionList } = usePrescriptions({ encounter_id: encounterId, page_size: 50 });
   const draftRxCount = (prescriptionList?.data ?? []).filter((p) => p.status === "DRAFT" && p.items.length > 0).length;
   const { data: lockState } = useEncounterLockState(encounterId);
-  const { data: clsRounds } = useClsRounds(encounterId);
-  const { data: allergies } = useAllergies(encounter?.patient_id ?? "");
+  const cls = useEncounterCls(encounterId);
+  const { data: appointments } = useAppointments({ q: encounter?.patient_summary?.full_name ?? "", page_size: 10 });
+  const live = useEmrFormStore((s) => s.live[encounterId]);
+  const setShowErrors = useEmrFormStore((s) => s.setShowErrors);
   const { data: queue } = useReceptionQueue();
-
-  // Item 5 — kiểm tra lượt khám đã có hoá đơn chưa để tránh lập trùng
-  const { data: billings, isLoading: isBillingLoading } = useBillingsByEncounter(encounterId);
-  const createBilling = useCreateBilling();
-  const existingBilling = billings?.[0];
 
   const startEncounter = useStartEncounter(encounterId);
   const closeEncounter = useCloseEncounter(encounterId);
@@ -102,6 +111,8 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const resumeTicket = useResumeTicket();
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [finishOpen, setFinishOpen] = useState(false);
+  const [finishing, setFinishing] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [vitalDrawerOpen, setVitalDrawerOpen] = useState(false);
   const [vitalFormOpen, setVitalFormOpen] = useState(false);
@@ -165,14 +176,57 @@ export function EncounterDetailClient({ encounterId }: Props) {
   const canEdit =
     encounter?.status === "IN_PROGRESS" && !isLocked && !isOtherDoctorCase;
 
-  const counters = useMemo<Partial<Record<EncounterTabValue, number>>>(
-    () => ({
-      history: allergies?.length ?? 0,
-      "cls-orders": clsRounds?.meta.unpaid_rounds ?? 0,
-      diagnosis: encounter?.diagnoses.length ?? 0,
-    }),
-    [allergies?.length, clsRounds?.meta.unpaid_rounds, encounter?.diagnoses.length]
+  // BM-61: lễ tân không xem sinh hiệu và nội dung lâm sàng
+  const isLeTan = roles.some((r) => r === "le_tan" || r.toLowerCase().includes("letan") || r.toLowerCase().includes("le tan"));
+  const canViewClinical = !isLeTan || has("encounter.clinical_view");
+  const vitalFallback = useMemo<object[]>(
+    () => [...((encounter?.vital_signs ?? []) as object[]), ...(encounter?.vital_signs_latest ? [encounter.vital_signs_latest as object] : [])],
+    [encounter?.vital_signs, encounter?.vital_signs_latest],
   );
+  const inlineVitals = useInlineVitals(encounterId, vitalFallback, canViewClinical);
+
+  // Kết quả CLS bác sĩ chưa mở xem: ghi nhớ theo người dùng trên máy đang dùng
+  const seenKey = `cls-seen:${currentUserId ?? ""}:${encounterId}`;
+  const [seen, setSeen] = useState<ReadonlySet<string>>(() => readSeen(seenKey));
+  const resultKey = cls.resultIds.join(",");
+  useEffect(() => {
+    if (activeTab !== "cls-results" || !resultKey) return;
+    const next = new Set([...readSeen(seenKey), ...resultKey.split(",")]);
+    try {
+      localStorage.setItem(seenKey, JSON.stringify([...next]));
+    } catch {
+      /* trình duyệt chặn lưu: chỉ mất ghi nhớ đã xem */
+    }
+    setSeen(next);
+  }, [activeTab, resultKey, seenKey]);
+
+  const counters = useMemo<Partial<Record<EncounterTabValue, TabBadge[]>>>(() => {
+    const gray = (n: number): TabBadge[] => (n > 0 ? [{ text: String(n), tone: "gray" }] : []);
+    const fresh = cls.resultIds.filter((id) => !seen.has(id)).length;
+    const drugs = (prescriptionList?.data ?? [])
+      .filter((p) => !String(p.status).toUpperCase().startsWith("CANCEL"))
+      .reduce((n, p) => n + p.items.length, 0);
+    const followups = (appointments?.data ?? []).filter(
+      (a) => a.patient_ref === encounter?.patient_id && (a.status === "PENDING" || a.status === "CONFIRMED"),
+    ).length;
+    return {
+      "cls-orders": gray(cls.orders.length),
+      prescription: gray(drugs),
+      "cls-results": [
+        ...(fresh > 0 ? [{ text: `${fresh} mới`, tone: "brand" as const }] : []),
+        ...(cls.pending.count > 0 ? [{ text: `Chờ ${cls.pending.count}`, tone: "amber" as const }] : []),
+      ],
+      followup: gray(followups),
+    };
+  }, [cls, seen, prescriptionList, appointments, encounter?.patient_id]);
+
+  const goSection = useCallback((id: string) => {
+    if (activeTab !== "emr") handleTabChange("emr");
+    setTimeout(() => {
+      if (id === "top") document.querySelector("main")?.scrollTo({ top: 0, behavior: "smooth" });
+      else document.getElementById(id)?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+  }, [activeTab, handleTabChange]);
 
   const handleAddDiagnosis = useCallback(
     (item: Icd10Response, type: DiagnosisType) => {
@@ -236,11 +290,55 @@ export function EncounterDetailClient({ encounterId }: Props) {
 
   const patientName = encounter.patient_summary?.full_name ?? "Bệnh nhân";
   const isWaitingCls = ticket?.status === "WAITING_CLS";
-  const vital = (encounter.vital_signs_latest ?? null) as Record<string, number> | null;
-  const bloodPressure =
-    vital?.bp_systolic != null && vital?.bp_diastolic != null
-      ? `${vital.bp_systolic}/${vital.bp_diastolic}`
-      : null;
+
+  // Kiểm tra trước khi kết thúc khám
+  const isOutpatientRecord = live ? live.isOutpatient : emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID;
+  const recordValues = live?.values ?? emrForPrint?.structured_values ?? {};
+  const primaries = encounter.diagnoses.filter((d) => d.type === "PRIMARY");
+  const isEmrSigned = encounter.has_emr_signed || !!emrForPrint?.signed_at;
+  const hasChief = !!(live?.chiefComplaint.trim() || encounter.chief_complaint?.trim() || encounter.reason_for_visit?.trim());
+  const closeThenGo = (id: string) => {
+    setFinishOpen(false);
+    goSection(id);
+  };
+  const checks: FinishCheck[] = [];
+  if (!hasChief) checks.push({ level: "block", title: "Thiếu: Lý do đến khám", desc: "Nhập lý do đến khám" });
+  if (isOutpatientRecord) {
+    const c = checkOutpatient(recordValues, primaries.length > 0);
+    if (c.missingHistory) checks.push({ level: "block", title: "Thiếu: Quá trình bệnh lý", desc: "Nhập quá trình bệnh lý" });
+    if (c.missingMainDiagnosis) checks.push({ level: "block", title: "Thiếu: Chẩn đoán chính", desc: "Chọn chẩn đoán chính kèm mã ICD" });
+    if (checks.length === 0) checks.push({ level: "ok", title: "Đủ các mục bắt buộc để in bệnh án" });
+    if (c.summaryEmpty && !isEmrSigned)
+      checks.push({ level: "warn", title: "Chưa điền Tổng kết ra viện", desc: "Không chặn · vẫn kết thúc khám được.", action: { label: "Điền ngay", onClick: () => closeThenGo("emr-sec-v") } });
+    const mainCode = recordValues.chan_doan_ra_vien_icd;
+    if (typeof mainCode === "string" && mainCode && primaries.length === 1 && primaries[0].icd10_code.toUpperCase() !== mainCode.toUpperCase())
+      checks.push({ level: "warn", title: "Chẩn đoán chính lệch giữa hai nơi", desc: `Bệnh án: ${mainCode}; tab Chẩn đoán: ${primaries[0].icd10_code} (dùng cho BHYT, hệ thống không tự đổi).` });
+  } else {
+    if (!emrForPrint && !live) checks.push({ level: "block", title: "Thiếu: Bệnh án", desc: "Chưa có bệnh án để ký số" });
+    if (primaries.length === 0) checks.push({ level: "block", title: "Thiếu: Chẩn đoán chính", desc: "Thêm chẩn đoán chính ở tab Chẩn đoán" });
+    if (checks.length === 0) checks.push({ level: "ok", title: "Đủ các mục bắt buộc" });
+  }
+  if (primaries.length > 1) checks.push({ level: "block", title: `Đang có ${primaries.length} chẩn đoán chính`, desc: "Chỉ giữ đúng 1 ở tab Chẩn đoán" });
+  if (draftRxCount > 0 && !isEmrSigned)
+    checks.push({ level: "warn", title: `Còn ${draftRxCount} đơn thuốc nháp chưa ký`, desc: "Đơn nháp không vào mục Đã xử trí và không thêm được sau khi ký bệnh án." });
+  if (cls.pending.count > 0) checks.push({ level: "warn", title: `Đang chờ ${cls.pending.count} kết quả cận lâm sàng`, desc: "Không chặn kết thúc khám." });
+
+  const confirmFinish = async () => {
+    if (isEmrSigned) {
+      closeEncounter.mutate(undefined, { onSuccess: () => setFinishOpen(false) });
+      return;
+    }
+    setFinishing(true);
+    try {
+      // Lưu bản mới nhất trước khi ký; lưu lỗi thì không ký
+      if (await saveEmrNow(encounterId)) {
+        setFinishOpen(false);
+        setSignDialogOpen(true);
+      }
+    } finally {
+      setFinishing(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -261,10 +359,6 @@ export function EncounterDetailClient({ encounterId }: Props) {
         roomName={encounter.room_name}
         isWaitingCls={isWaitingCls}
         hasTicket={!!ticket}
-        isEmrSigned={encounter.has_emr_signed}
-        diagnosisCount={encounter.diagnoses.length}
-        hasChiefComplaint={!!encounter.chief_complaint?.trim()}
-        primaryDiagnosisCount={encounter.diagnoses.filter((d) => d.type === "PRIMARY").length}
         canEdit={!!canEdit}
         isPending={
           startEncounter.isPending ||
@@ -274,14 +368,16 @@ export function EncounterDetailClient({ encounterId }: Props) {
           resumeTicket.isPending
         }
         onStart={() => startEncounter.mutate()}
-        onSignEmr={() => setSignDialogOpen(true)}
         onWaitForCls={() => {
           if (ticket) waitClsTicket.mutate({ ticketId: ticket.id });
         }}
         onResume={() => {
           if (ticket) resumeTicket.mutate({ ticketId: ticket.id });
         }}
-        onClose={() => closeEncounter.mutate()}
+        onFinish={() => {
+          setShowErrors(encounterId, true);
+          setFinishOpen(true);
+        }}
         onTransferRoom={(roomId) => {
           if (ticket)
             reassignTicket.mutate({
@@ -292,27 +388,6 @@ export function EncounterDetailClient({ encounterId }: Props) {
         canPrintEncounter={emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID && !!emrForPrint?.signed_at}
         onPrintEncounter={() => window.open(`/encounters/${encounterId}/print`, "_blank")}
         onPrintCls={() => window.open(`/encounters/${encounterId}/cls-print`, "_blank")}
-        canManageBilling={has("billing.write")}
-        hasBilling={!!existingBilling}
-        isBillingLoading={isBillingLoading}
-        isCreatingBilling={createBilling.isPending}
-        onCreateBilling={() => {
-          createBilling.mutate(
-            { encounter_id: encounterId },
-            {
-              onSuccess: (billing) => {
-                toast.success("Đã lập hoá đơn cho lượt khám");
-                router.push(`/billings/${billing.id}`);
-              },
-              onError: () => {
-                toast.error("Lập hoá đơn thất bại, vui lòng thử lại");
-              },
-            }
-          );
-        }}
-        onViewBilling={() => {
-          if (existingBilling) router.push(`/billings/${existingBilling.id}`);
-        }}
       />
 
       {isLocked && (
@@ -345,33 +420,31 @@ export function EncounterDetailClient({ encounterId }: Props) {
         </Alert>
       )}
 
-      <PatientStripBar
-        className="lg:hidden"
-        fullName={patientName}
-        subtitle={encounter.reason_for_visit}
-        bloodPressure={bloodPressure}
-        bloodPressureAbnormal={
-          !!vital && (Number(vital.bp_systolic) > 140 || Number(vital.bp_diastolic) > 90)
-        }
-        onOpenProfile={() => setSheetOpen(true)}
-      />
-
-      <div className="grid grid-cols-12 gap-4 xl:gap-6">
-        <aside className="hidden lg:col-span-4 lg:block xl:col-span-3">
-          <div className="sticky top-[7rem] max-h-[calc(100vh-8rem)] space-y-4 overflow-y-auto pr-1">
-            <EncounterPatientSidebar
+      <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-5">
+        <aside className="hidden lg:block">
+          <div className="sticky top-[4.5rem] max-h-[calc(100vh-9rem)] overflow-y-auto pr-1">
+            <EncounterLeftColumn
               encounter={encounter}
-              variant="desktop"
-              canEdit={!!canEdit}
-              onOpenVitalDrawer={() => setVitalDrawerOpen(true)}
-              onOpenVitalForm={() => setVitalFormOpen(true)}
-              onOpenTimeline={() => setTimelineOpen(true)}
+              canViewClinical={canViewClinical}
+              onGoSection={goSection}
               onNavigateHistoryTab={() => handleTabChange("history")}
+              onOpenTimeline={() => setTimelineOpen(true)}
             />
           </div>
         </aside>
 
-        <section className="col-span-12 lg:col-span-8 xl:col-span-9">
+        <section className="min-w-0 space-y-3">
+          <EncounterFixedSection
+            encounter={encounter}
+            vitals={inlineVitals}
+            canViewClinical={canViewClinical}
+            canEditVitals={!!canEdit}
+            onOpenVitalHistory={() => setVitalDrawerOpen(true)}
+            onOpenVitalImport={() => setVitalFormOpen(true)}
+          />
+          <Button variant="outline" size="sm" className="lg:hidden" onClick={() => setSheetOpen(true)}>
+            Ghi chú, tóm tắt và lịch sử khám
+          </Button>
           <EncounterTabs
             encounter={encounter}
             value={activeTab}
@@ -384,26 +457,24 @@ export function EncounterDetailClient({ encounterId }: Props) {
         </section>
       </div>
 
-      {/* Hồ sơ bệnh nhân — drawer cho tablet dọc */}
+      {/* Cột trái — drawer cho tablet dọc */}
       <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
         <SheetContent side="right" className="overflow-y-auto px-6 pb-6 sm:max-w-xl">
           <SheetHeader>
-            <SheetTitle>Hồ sơ bệnh nhân</SheetTitle>
+            <SheetTitle>Thông tin lượt khám</SheetTitle>
           </SheetHeader>
-          <EncounterPatientSidebar
+          <EncounterLeftColumn
             encounter={encounter}
-            variant="drawer"
-            canEdit={!!canEdit}
-            onOpenVitalDrawer={() => setVitalDrawerOpen(true)}
-            onOpenVitalForm={() => {
+            canViewClinical={canViewClinical}
+            onGoSection={(id) => {
               setSheetOpen(false);
-              setVitalFormOpen(true);
+              goSection(id);
             }}
-            onOpenTimeline={() => setTimelineOpen(true)}
             onNavigateHistoryTab={() => {
               setSheetOpen(false);
               handleTabChange("history");
             }}
+            onOpenTimeline={() => setTimelineOpen(true)}
           />
         </SheetContent>
       </Sheet>
@@ -461,6 +532,15 @@ export function EncounterDetailClient({ encounterId }: Props) {
         </SheetContent>
       </Sheet>
 
+      <FinishEncounterDialog
+        open={finishOpen}
+        onOpenChange={setFinishOpen}
+        checks={checks}
+        isSigned={isEmrSigned}
+        isLoading={finishing || closeEncounter.isPending}
+        onConfirm={confirmFinish}
+      />
+
       <EmrSignDialog
         open={signDialogOpen}
         onClose={() => setSignDialogOpen(false)}
@@ -473,7 +553,12 @@ export function EncounterDetailClient({ encounterId }: Props) {
         onSign={(sigData, certId) => {
           signEmr.mutate(
             { signature_data: sigData, certificate_id: certId },
-            { onSuccess: () => setSignDialogOpen(false) }
+            {
+              onSuccess: () => {
+                setSignDialogOpen(false);
+                closeEncounter.mutate();
+              },
+            }
           );
         }}
       />

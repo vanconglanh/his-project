@@ -30,7 +30,7 @@ export const encounterDetailTour: TourDefinition = {
       selector: '[data-tour="enc-vital"]',
       title: "Ghi sinh hiệu",
       description:
-        "Ghi các chỉ số sinh hiệu (nhiệt độ, mạch, huyết áp, SpO2...) bằng cách nhập tay, hoặc nhập từ file PDF máy đo InBody nếu phòng khám có tích hợp — chỉ số bất thường sẽ được cảnh báo màu đỏ.",
+        "Nhập thẳng vào ô, rời ô là lưu. Bấm Chỉ số khác để nhập SpO2, đường huyết, đau; nhập từ máy InBody ở liên kết bên cạnh. Chỉ số bất thường hiện màu đỏ.",
       side: "left",
       align: "start",
     },
@@ -38,23 +38,15 @@ export const encounterDetailTour: TourDefinition = {
       selector: '[data-tour="enc-tabs"]',
       title: "Các tab nghiệp vụ trong ca khám",
       description:
-        "Chuyển qua các tab: Tiền sử, Cận lâm sàng (chỉ định XN/CĐHA), Kết quả CLS, Chẩn đoán ICD-10, Đơn thuốc, Tái khám, Tập tin — thao tác đúng thứ tự để bệnh án đầy đủ trước khi kết thúc.",
+        "Chuyển qua các tab: Bệnh án, Chỉ định, Xử trí thuốc, Kết quả CLS, Tái khám, Tập tin, Chẩn đoán, Tiền sử. Số ở cuối tab là số mục hoặc kết quả mới.",
       side: "bottom",
       align: "start",
-    },
-    {
-      selector: '[data-tour="enc-sign"]',
-      title: "Ký số bệnh án",
-      description:
-        "Sau khi hoàn tất nội dung khám, bấm \"Ký số bệnh án\" để khoá nội dung EMR. Bệnh án đã ký chỉ có thể sửa bằng bản đính chính, không sửa trực tiếp được nữa.",
-      side: "bottom",
-      align: "end",
     },
     {
       selector: '[data-tour="enc-finish"]',
       title: "Kết thúc khám",
       description:
-        "Bấm \"Kết thúc khám\" để đóng lượt khám. Hệ thống sẽ nhắc nếu chưa có chẩn đoán ICD-10 (thiếu sẽ không xuất được XML giám định BHYT) hoặc bệnh án chưa ký số.",
+        "Bấm \"Kết thúc khám\" để kiểm tra mục còn thiếu, ký số bệnh án và đóng lượt khám trong một bước.",
       side: "bottom",
       align: "end",
     },
