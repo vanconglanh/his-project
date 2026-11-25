@@ -35,7 +35,7 @@ public static class ClsSlipGroups
     {
         "LAB" => "XÉT NGHIỆM",
         "US" => "SIÊU ÂM",
-        "XRAY" => "X-QUANG",
+        "XRAY" or "XQ" => "X-QUANG",
         "ECG" => "ĐIỆN TIM",
         "CT" => "CHỤP CẮT LỚP VI TÍNH (CT)",
         "MRI" => "CỘNG HƯỞNG TỪ (MRI)",
@@ -89,13 +89,13 @@ SELECT o.id AS Id, 'LAB' AS Kind, o.test_name AS Name, NULL AS Modality, o.sampl
        o.round_id AS RoundId, r.round_no AS RoundNo, o.created_at AS CreatedAt, o.quantity AS Quantity
 FROM diab_his_cli_lab_orders o
 LEFT JOIN diab_his_cls_order_rounds r ON r.id = o.round_id AND r.tenant_id = o.tenant_id
-WHERE o.encounter_id = @encId AND o.tenant_id = @tenantId AND o.deleted_at IS NULL{roundFilter}
+WHERE o.encounter_id = @encId AND o.tenant_id = @tenantId AND o.deleted_at IS NULL AND LOWER(o.status) <> 'cancelled'{roundFilter}
 UNION ALL
 SELECT o.id, 'RAD', o.procedure_name, o.modality, NULL, o.body_part, o.contrast, o.priority, o.note,
        o.round_id, r.round_no, o.created_at, o.quantity
 FROM diab_his_cli_rad_orders o
 LEFT JOIN diab_his_cls_order_rounds r ON r.id = o.round_id AND r.tenant_id = o.tenant_id
-WHERE o.encounter_id = @encId AND o.tenant_id = @tenantId AND o.deleted_at IS NULL{roundFilter}";
+WHERE o.encounter_id = @encId AND o.tenant_id = @tenantId AND o.deleted_at IS NULL AND LOWER(o.status) <> 'cancelled'{roundFilter}";
         var rows = (await conn.QueryAsync<ClsSlipRow>(sql, new { encId, tenantId, ids })).ToList();
         return rows
             .OrderBy(r => ClsSlipGroups.Rank(r.Group))
@@ -126,66 +126,13 @@ public class GetClsSlipItemsQueryHandler : IRequestHandler<GetClsSlipItemsQuery,
 
 public class GetCombinedClsSlipPdfQueryHandler : IRequestHandler<GetCombinedClsSlipPdfQuery, Result<byte[]>>
 {
-    private readonly IDapperConnectionFactory _db;
-    private readonly ITenantProvider _tenant;
-    private readonly IClsOrderSlipPdfBuilder _builder;
+    private readonly ClsSlipPrinter _printer;
+    public GetCombinedClsSlipPdfQueryHandler(ClsSlipPrinter printer) => _printer = printer;
 
-    public GetCombinedClsSlipPdfQueryHandler(IDapperConnectionFactory db, ITenantProvider tenant, IClsOrderSlipPdfBuilder builder)
-    { _db = db; _tenant = tenant; _builder = builder; }
-
-    public async Task<Result<byte[]>> Handle(GetCombinedClsSlipPdfQuery q, CancellationToken ct)
+    public Task<Result<byte[]>> Handle(GetCombinedClsSlipPdfQuery q, CancellationToken ct)
     {
-        using var conn = (System.Data.IDbConnection)_db.CreateConnection();
-        var tenantId = _tenant.TenantId;
-        var encId = q.EncounterId.ToString();
-
-        var (enc, dxCode, dxName, lh) = await ClsPdfQueryHelper.LoadCommonAsync(conn, encId, tenantId);
-        if (enc == null)
-            return Result<byte[]>.Failure("ENCOUNTER_NOT_FOUND", "Không tìm thấy lượt khám");
-
-        var rows = await ClsSlipLoader.LoadAsync(conn, encId, tenantId, q.RoundIds);
-        var wanted = q.Groups is { Count: > 0 }
-            ? new HashSet<string>(q.Groups.Select(g => g.Trim().ToUpperInvariant()))
-            : null;
-        if (wanted != null) rows = rows.Where(r => wanted.Contains(r.Group)).ToList();
-
-        if (rows.Count == 0)
-            return Result<byte[]>.Failure("CLS_SLIP_EMPTY", "Không có chỉ định nào thuộc loại đã chọn để in");
-
-        var multiRound = rows.Select(r => r.RoundId).Distinct().Count() > 1;
-        var groups = rows
-            .GroupBy(r => r.Group)
-            .Select(g => new ClsOrderSlipGroup(
-                ClsSlipGroups.Label(g.Key),
-                g.Select((r, i) => new ClsOrderSlipItemDto(i + 1, r.Name, Detail(r, multiRound), r.Priority, r.Note)).ToList()))
-            .ToList();
-
-        var data = new ClsOrderSlipData(
-            lh, "PHIẾU CHỈ ĐỊNH CẬN LÂM SÀNG", "(Cận lâm sàng)",
-            enc.EncounterNo ?? q.EncounterId.ToString("N")[..8].ToUpper(),
-            DateTime.Now,
-            enc.PatientCode ?? "", enc.PatientFullName ?? "", enc.PatientGender,
-            enc.PatientDob.HasValue ? DateOnly.FromDateTime(enc.PatientDob.Value) : null,
-            dxCode, dxName, enc.DoctorFullName,
-            groups.SelectMany(g => g.Items).ToList(), enc.PatientDobYearOnly);
-
-        return Result<byte[]>.Success(_builder.BuildCombinedOrderSlip(data, groups));
-    }
-
-    private static string? Detail(ClsSlipRow r, bool multiRound)
-    {
-        var parts = new List<string>();
-        if (r.Kind == "LAB")
-        {
-            if (!string.IsNullOrWhiteSpace(r.SampleType)) parts.Add($"Mẫu bệnh phẩm: {r.SampleType}");
-        }
-        else
-        {
-            if (!string.IsNullOrWhiteSpace(r.BodyPart)) parts.Add($"Vùng: {r.BodyPart}");
-            if (r.Contrast) parts.Add("Có thuốc cản quang");
-        }
-        if (r.Quantity > 1) parts.Add($"Số lượng: {r.Quantity}");
-        if (multiRound && r.RoundNo.HasValue) parts.Add($"Đợt {r.RoundNo}");
-        return parts.Count == 0 ? null : string.Join(" • ", parts);
+        var wanted = q.Groups is { Count: > 0 } ? new HashSet<string>(q.Groups.Select(g => g.Trim().ToUpperInvariant())) : null;
+        return _printer.PrintAsync(q.EncounterId, q.RoundIds, r => wanted is null || wanted.Contains(r.Group),
+            "CLS_SLIP_EMPTY", "Không có chỉ định nào thuộc loại đã chọn để in", ct);
     }
 }

@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { Copy, FileText, Plus, Trash2, X } from "lucide-react";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { DrugMasterResponse } from "@/lib/api/drugs";
-import { DOSE_KEYS, patchRow, rowFromDrug, rowOffCatalog, toNum, type RxRow } from "@/lib/utils/rx-draft";
+import { autoQty, DOSE_KEYS, dailyDose, patchRow, rowFromDrug, rowOffCatalog, toNum, type RxRow } from "@/lib/utils/rx-draft";
 import { cn } from "@/lib/utils";
 import { RxDrugSearch } from "./RxDrugSearch";
 
@@ -99,7 +99,12 @@ export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyL
                 <td><input aria-label={`Đơn vị dùng: ${r.name}`} list="rx-units" maxLength={r.drugId ? 50 : 20} disabled={!editable} value={r.doseUnit} className={CELL} onChange={(e) => patch(r.key, { doseUnit: e.target.value })} /></td>
                 <td><input aria-label={`Cách dùng: ${r.name}`} list="rx-usages" maxLength={100} disabled={!editable} value={r.usage} className={CELL} onChange={(e) => patch(r.key, { usage: e.target.value })} /></td>
                 <td>{num(r, "days", "TG dùng")}</td>
-                <td>{num(r, "qty", "Số lượng")}</td>
+                <td>
+                  {num(r, "qty", "Số lượng")}
+                  {dailyDose(r) > 0 && toNum(r.qty) !== toNum(autoQty(r)) && (
+                    <p className="mt-0.5 text-[10.5px] leading-tight text-amber-700 dark:text-amber-400" data-testid="rx-qty-warning" title={`Tổng liều × số ngày = ${autoQty(r)}. Vẫn lưu và in được.`}>≠ {autoQty(r)}</p>
+                  )}
+                </td>
                 <td><span className={RO}>{money(r.price)}</span></td>
                 <td><span className={RO}>{money(toNum(r.qty) * r.price)}</span></td>
                 <td>{editable && <button type="button" aria-label={`Xoá ${r.name}`} className="rounded p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => onRows(rows.filter((x) => x.key !== r.key))}><X className="h-4 w-4" aria-hidden="true" /></button>}</td>
@@ -123,6 +128,11 @@ export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyL
         <datalist id="rx-usages">{usages.map((u) => <option key={u} value={u} />)}</datalist>
       </div>
 
+      {rows.some((r) => dailyDose(r) > 0 && toNum(r.qty) !== toNum(autoQty(r))) && (
+        <p className="mt-2 text-xs text-amber-700 dark:text-amber-400" data-testid="rx-qty-note">
+          {rows.filter((r) => dailyDose(r) > 0 && toNum(r.qty) !== toNum(autoQty(r))).map((r) => `${r.name}: SL ${r.qty || 0}, tổng liều × số ngày = ${autoQty(r)}`).join(" · ")}. Vẫn lưu và in được.
+        </p>
+      )}
       <div className="mt-3 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
         <span>Tổng {rows.length} thuốc</span>
         <span className="ml-auto">Tổng tiền <b className={cn("text-lg font-normal text-primary", VIGA)}>{money(total)}</b> đ</span>

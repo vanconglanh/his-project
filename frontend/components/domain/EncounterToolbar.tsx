@@ -47,6 +47,7 @@ export interface EncounterToolbarProps {
   /** Chỉ bệnh án đã lưu bằng mẫu Bệnh án ngoại trú mới in được. */
   canPrintEncounter?: boolean;
   onPrintCls: () => void;
+  onPrintRx: () => void;
 }
 
 /** HIS-006: canh bao roi trang khi con du lieu chua luu (gan o thanh hanh dong, luon co tren man kham). */
@@ -114,6 +115,7 @@ export function EncounterToolbar({
   onPrintEncounter,
   canPrintEncounter = true,
   onPrintCls,
+  onPrintRx,
 }: EncounterToolbarProps) {
   useUnsavedGuard(encounterId ?? "");
   const isWaiting = status === "WAITING";
@@ -192,7 +194,8 @@ export function EncounterToolbar({
             <DropdownMenuItem onClick={onPrintEncounter} disabled={!canPrintEncounter}>
               {canPrintEncounter ? "In bệnh án ngoại trú" : "In bệnh án (cần mẫu Bệnh án ngoại trú đã ký số)"}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={onPrintCls}>In phiếu chỉ định CLS</DropdownMenuItem>
+            <DropdownMenuItem onClick={onPrintCls}>In phiếu chỉ định</DropdownMenuItem>
+            <DropdownMenuItem onClick={onPrintRx}>In đơn thuốc</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 

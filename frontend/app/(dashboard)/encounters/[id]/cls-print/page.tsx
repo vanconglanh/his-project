@@ -1,13 +1,7 @@
-import type { Metadata } from "next";
-import ClsOrderPrintClient from "./_components/ClsOrderPrintClient";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "In phiếu chỉ định CLS — Pro-Diab HIS" };
-
-interface Props {
-  params: Promise<{ id: string }>;
-}
-
-export default async function ClsPrintPage({ params }: Props) {
+// HIS-041: trang in HTML cũ đã thay bằng PDF xem trước trong màn khám (nút In)
+export default async function Page({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
-  return <ClsOrderPrintClient encounterId={id} />;
+  redirect(`/encounters/${id}?tab=cls-orders`);
 }

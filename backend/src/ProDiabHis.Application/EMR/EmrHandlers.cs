@@ -446,40 +446,8 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
 
         // Header theo chi nhanh, fallback tenant
         using var conn = (System.Data.IDbConnection)_dapper.CreateConnection();
-        var tenant = await conn.QueryFirstOrDefaultAsync<OrgRow>(
-            "SELECT name AS Name, address AS Address, logo_url AS LogoUrl FROM diab_his_sys_tenants WHERE id = @tenantId",
-            new { tenantId = encounter.TenantId }) ?? new OrgRow();
-        var branch = new OrgRow();
-        if (encounter.BranchId is not null)
-            branch = await conn.QueryFirstOrDefaultAsync<OrgRow>(
-                @"SELECT name AS Name, address AS Address, logo_url AS LogoUrl FROM diab_his_sys_branches
-                  WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
-                new { id = encounter.BranchId, tenantId = encounter.TenantId }) ?? new OrgRow();
-        var header = new OutpatientPrintHeader(
-            OutpatientPrintRules.Line1,
-            FirstNonEmpty(branch.Name, tenant.Name) ?? "Phòng khám",
-            OutpatientPrintRules.Line3,
-            FirstNonEmpty(branch.Address, tenant.Address),
-            FirstNonEmpty(branch.LogoUrl, tenant.LogoUrl));
-
-        // Dia chi: so nha/duong + ten phuong/quan/tinh (in nhu nguoi benh nhap, khong chuan hoa)
-        var units = new List<string>();
-        try
-        {
-            foreach (var (table, code) in new[] {
-                ("diab_his_cat_wards", patient.WardCode),
-                ("diab_his_cat_districts", patient.DistrictCode),
-                ("diab_his_cat_provinces", patient.ProvinceCode) })
-            {
-                if (string.IsNullOrWhiteSpace(code)) continue;
-                var n = await conn.QueryFirstOrDefaultAsync<string?>(
-                    $"SELECT name_with_type FROM {table} WHERE code = @code", new { code });
-                // Ho so cu luu TEN thay vi ma -> in nguyen gia tri; ma so khong co trong danh muc thi bo qua
-                if (!string.IsNullOrWhiteSpace(n)) units.Add(n!);
-                else if (code.Any(char.IsLetter)) units.Add(code.Trim());
-            }
-        }
-        catch (Exception) { /* danh muc chua co tren moi truong cu -> chi in phan so nha */ }
+        var header = await Printing.DiabPrintLoader.HeaderAsync(conn, encounter.TenantId, encounter.BranchId);
+        var address = await Printing.DiabPrintLoader.AddressAsync(conn, patient);
 
         // Noi gioi thieu: theo nhom khai o danh muc nguon khach (ban ghi de cua tenant thang ban he thong); khong khai -> Tu den
         var sourceExtra = string.IsNullOrEmpty(patient.CustomerSource) ? null : await conn.QueryFirstOrDefaultAsync<string?>(
@@ -585,7 +553,7 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
             Occupation: patient.Occupation,
             Phone: OutpatientPrintRules.Phone(patient.Phone),
             Email: patient.Email,
-            Address: OutpatientPrintRules.AddressLine(patient.Street, units),
+            Address: address,
             RelativeName: relName is null ? null : relRole is null ? relName : $"{relName} ({relRole})",
             RelativePhone: relName is null ? null : OutpatientPrintRules.Phone(relative?.Phone ?? guardian?.Phone),
             ArrivedAtLocal: arrivedLocal,
@@ -631,13 +599,6 @@ public class ExportEmrPdfCommandHandler : IRequestHandler<ExportEmrPdfCommand, R
     {
         public string? Modality { get; set; }
         public long Total { get; set; }
-    }
-
-    private sealed class OrgRow
-    {
-        public string? Name { get; set; }
-        public string? Address { get; set; }
-        public string? LogoUrl { get; set; }
     }
 
     private static string? FirstNonEmpty(params string?[] xs) => xs.FirstOrDefault(x => !string.IsNullOrWhiteSpace(x))?.Trim();

@@ -1,175 +1,88 @@
 using Dapper;
 using MediatR;
 using ProDiabHis.Application.Common;
-using ProDiabHis.Application.Reports;
 
 namespace ProDiabHis.Application.CLS;
 
-// ────────────── Queries ──────────────
-// BM-17: RoundId optional (null = hanh vi cu, giu tuong thich nguoc cho noi con goi khong
-// truyen dot) - khi co RoundId, PHIEU CHI IN DUNG cac chi dinh cua dot do, tranh gop tat
-// ca cac dot (ke ca da thanh toan/mien phi) va bi trung dich vu giua cac dot.
+// BM-17: RoundId optional - khi co RoundId, phieu chi in dung cac chi dinh cua dot do.
 public record GetLabOrdersPdfQuery(Guid EncounterId, Guid? RoundId = null) : IRequest<Result<byte[]>>;
 public record GetRadOrdersPdfQuery(Guid EncounterId, Guid? RoundId = null) : IRequest<Result<byte[]>>;
 
 internal class ClsSlipEncounterRow
 {
-    public string? PatientCode { get; set; }
-    public string? PatientFullName { get; set; }
-    public string? PatientGender { get; set; }
-    public DateTime? PatientDob { get; set; }
-    public bool PatientDobYearOnly { get; set; }
+    public string PatientId { get; set; } = "";
+    public int? BranchId { get; set; }
     public string? DoctorFullName { get; set; }
-    public string? EncounterNo { get; set; }
 }
 
-/// <summary>Helper dung chung: lay thong tin lượt khám + benh nhan + bac si + chan doan chinh + letterhead.</summary>
-internal static class ClsPdfQueryHelper
-{
-    public static async Task<(ClsSlipEncounterRow? enc, string? dxCode, string? dxName, LetterheadDto lh)> LoadCommonAsync(
-        System.Data.IDbConnection conn, string encId, int tenantId)
-    {
-        var enc = await conn.QueryFirstOrDefaultAsync<ClsSlipEncounterRow>(
-            @"SELECT pat.code AS PatientCode, pat.full_name AS PatientFullName, pat.gender AS PatientGender,
-                     pat.date_of_birth AS PatientDob, pat.dob_year_only AS PatientDobYearOnly, doc.full_name AS DoctorFullName, e.encounter_no AS EncounterNo
-              FROM diab_his_enc_encounters e
-              LEFT JOIN diab_his_pat_patients pat ON pat.id = e.patient_id AND pat.tenant_id = e.tenant_id
-              LEFT JOIN diab_his_sec_users doc ON doc.id = e.doctor_id
-              WHERE e.id = @encId AND e.tenant_id = @tenantId AND e.deleted_at IS NULL",
-            new { encId, tenantId });
-
-        (string? dxCode, string? dxName) dx = (null, null);
-        if (enc != null)
-        {
-            var dxRow = await conn.QueryFirstOrDefaultAsync<(string icd10_code, string name)?>(
-                @"SELECT icd10_code, name FROM diab_his_enc_diagnoses
-                  WHERE encounter_id = @encId AND tenant_id = @tenantId AND type = 'PRIMARY' AND deleted_at IS NULL
-                  ORDER BY created_at LIMIT 1",
-                new { encId, tenantId });
-            if (dxRow != null) dx = (dxRow.Value.icd10_code, dxRow.Value.name);
-        }
-
-        var lh = await conn.QueryFirstOrDefaultAsync<LetterheadDto>(
-            @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName, address AS Address,
-                     phone AS Phone, email AS Email, email_support AS EmailSupport, logo_url AS LogoUrl,
-                     slogan AS Slogan, website AS Website
-              FROM diab_his_sys_tenants
-              WHERE id = @tenantId",
-            new { tenantId });
-        lh ??= new LetterheadDto("Pro-Diab HIS", null, null, null, null, null, null, null);
-
-        return (enc, dx.dxCode, dx.dxName, lh);
-    }
-}
-
-// ────────────────────────────────────────────────
-// Phieu chi dinh Xet nghiem
-// ────────────────────────────────────────────────
+// HIS-041: phieu XN / CDHA rieng chi la phieu gop loc theo loai, chung 1 mau in.
 public class GetLabOrdersPdfQueryHandler : IRequestHandler<GetLabOrdersPdfQuery, Result<byte[]>>
 {
-    private readonly IDapperConnectionFactory _db;
-    private readonly ITenantProvider _tenant;
-    private readonly IClsOrderSlipPdfBuilder _builder;
+    private readonly ClsSlipPrinter _printer;
+    public GetLabOrdersPdfQueryHandler(ClsSlipPrinter printer) => _printer = printer;
 
-    public GetLabOrdersPdfQueryHandler(IDapperConnectionFactory db, ITenantProvider tenant, IClsOrderSlipPdfBuilder builder)
-    { _db = db; _tenant = tenant; _builder = builder; }
-
-    public async Task<Result<byte[]>> Handle(GetLabOrdersPdfQuery q, CancellationToken ct)
-    {
-        using var conn = (System.Data.IDbConnection)_db.CreateConnection();
-        var tenantId = _tenant.TenantId;
-        var encId = q.EncounterId.ToString();
-
-        var (enc, dxCode, dxName, lh) = await ClsPdfQueryHelper.LoadCommonAsync(conn, encId, tenantId);
-        if (enc == null)
-            return Result<byte[]>.Failure("ENCOUNTER_NOT_FOUND", "Không tìm thấy lượt khám");
-
-        // BM-17: co RoundId thi CHI lay dung cac chi dinh cua dot do (khong gop cac dot khac).
-        var roundId = q.RoundId?.ToString();
-        var rows = await conn.QueryAsync<(string test_name, string? sample_type, string priority, string? note, int quantity)>(
-            @"SELECT test_name, sample_type, priority, note, quantity FROM diab_his_cli_lab_orders
-              WHERE encounter_id = @encId AND tenant_id = @tenantId AND deleted_at IS NULL
-                AND (@roundId IS NULL OR round_id = @roundId)
-              ORDER BY created_at",
-            new { encId, tenantId, roundId });
-
-        var items = rows.Select((r, i) => new ClsOrderSlipItemDto(
-            i + 1, r.test_name,
-            string.Join(" • ", new[]
-            {
-                string.IsNullOrWhiteSpace(r.sample_type) ? null : $"Mẫu bệnh phẩm: {r.sample_type}",
-                r.quantity > 1 ? $"Số lượng: {r.quantity}" : null
-            }.Where(x => x is not null)) is { Length: > 0 } detail ? detail : null,
-            r.priority, r.note)).ToList();
-
-        if (items.Count == 0)
-            return Result<byte[]>.Failure("LAB_ORDER_EMPTY", "Chưa có chỉ định xét nghiệm cho lượt khám này");
-
-        var data = new ClsOrderSlipData(
-            lh, "PHIẾU CHỈ ĐỊNH XÉT NGHIỆM", "(Xét nghiệm)",
-            enc.EncounterNo ?? q.EncounterId.ToString("N")[..8].ToUpper(),
-            DateTime.Now,
-            enc.PatientCode ?? "", enc.PatientFullName ?? "", enc.PatientGender,
-            enc.PatientDob.HasValue ? DateOnly.FromDateTime(enc.PatientDob.Value) : null,
-            dxCode, dxName, enc.DoctorFullName, items, enc.PatientDobYearOnly);
-
-        var pdf = _builder.BuildLabOrderSlip(data);
-        return Result<byte[]>.Success(pdf);
-    }
+    public Task<Result<byte[]>> Handle(GetLabOrdersPdfQuery q, CancellationToken ct) =>
+        _printer.PrintAsync(q.EncounterId, q.RoundId is { } r ? new[] { r } : null, x => x.Kind == "LAB",
+            "LAB_ORDER_EMPTY", "Chưa có chỉ định xét nghiệm cho lượt khám này", ct);
 }
 
-// ────────────────────────────────────────────────
-// Phieu chi dinh Chan doan hinh anh
-// ────────────────────────────────────────────────
 public class GetRadOrdersPdfQueryHandler : IRequestHandler<GetRadOrdersPdfQuery, Result<byte[]>>
+{
+    private readonly ClsSlipPrinter _printer;
+    public GetRadOrdersPdfQueryHandler(ClsSlipPrinter printer) => _printer = printer;
+
+    public Task<Result<byte[]>> Handle(GetRadOrdersPdfQuery q, CancellationToken ct) =>
+        _printer.PrintAsync(q.EncounterId, q.RoundId is { } r ? new[] { r } : null, x => x.Kind != "LAB",
+            "RAD_ORDER_EMPTY", "Chưa có chỉ định CĐHA cho lượt khám này", ct);
+}
+
+/// <summary>Nap chi dinh va in PHIEU CHI DINH theo Figma.</summary>
+public class ClsSlipPrinter
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ITenantProvider _tenant;
-    private readonly IClsOrderSlipPdfBuilder _builder;
+    private readonly Printing.DiabPrintLoader _loader;
+    private readonly Printing.IDiabPrintPdfBuilder _builder;
 
-    public GetRadOrdersPdfQueryHandler(IDapperConnectionFactory db, ITenantProvider tenant, IClsOrderSlipPdfBuilder builder)
-    { _db = db; _tenant = tenant; _builder = builder; }
+    public ClsSlipPrinter(IDapperConnectionFactory db, ITenantProvider tenant, Printing.DiabPrintLoader loader, Printing.IDiabPrintPdfBuilder builder)
+    { _db = db; _tenant = tenant; _loader = loader; _builder = builder; }
 
-    public async Task<Result<byte[]>> Handle(GetRadOrdersPdfQuery q, CancellationToken ct)
+    internal async Task<Result<byte[]>> PrintAsync(Guid encounterId, IReadOnlyList<Guid>? roundIds, Func<ClsSlipRow, bool> filter,
+        string emptyCode, string emptyMessage, CancellationToken ct)
     {
-        using var conn = (System.Data.IDbConnection)_db.CreateConnection();
+        using var conn = _db.CreateConnection();
         var tenantId = _tenant.TenantId;
-        var encId = q.EncounterId.ToString();
-
-        var (enc, dxCode, dxName, lh) = await ClsPdfQueryHelper.LoadCommonAsync(conn, encId, tenantId);
-        if (enc == null)
+        var encId = encounterId.ToString();
+        var enc = await conn.QueryFirstOrDefaultAsync<ClsSlipEncounterRow>(
+            @"SELECT e.patient_id AS PatientId, e.branch_id AS BranchId, doc.full_name AS DoctorFullName
+              FROM diab_his_enc_encounters e
+              LEFT JOIN diab_his_sec_users doc ON doc.id = e.doctor_id
+              WHERE e.id = @encId AND e.tenant_id = @tenantId AND e.deleted_at IS NULL", new { encId, tenantId });
+        var patient = enc is null ? null : await _loader.PatientAsync(conn, enc.PatientId, tenantId, ct);
+        if (enc is null || patient is null)
             return Result<byte[]>.Failure("ENCOUNTER_NOT_FOUND", "Không tìm thấy lượt khám");
 
-        // BM-17: co RoundId thi CHI lay dung cac chi dinh cua dot do (khong gop cac dot khac).
-        var roundId = q.RoundId?.ToString();
-        var rows = await conn.QueryAsync<(string procedure_name, string modality, string? body_part, bool contrast, string priority, string? note, int quantity)>(
-            @"SELECT procedure_name, modality, body_part, contrast, priority, note, quantity FROM diab_his_cli_rad_orders
-              WHERE encounter_id = @encId AND tenant_id = @tenantId AND deleted_at IS NULL
-                AND (@roundId IS NULL OR round_id = @roundId)
-              ORDER BY created_at",
-            new { encId, tenantId, roundId });
+        var rows = (await ClsSlipLoader.LoadAsync(conn, encId, tenantId, roundIds)).Where(filter).ToList();
+        if (rows.Count == 0) return Result<byte[]>.Failure(emptyCode, emptyMessage);
 
-        var items = rows.Select((r, i) =>
-        {
-            var detailParts = new List<string> { $"Kỹ thuật: {r.modality}" };
-            if (!string.IsNullOrWhiteSpace(r.body_part)) detailParts.Add($"Vùng chụp: {r.body_part}");
-            detailParts.Add(r.contrast ? "Có thuốc cản quang" : "Không thuốc cản quang");
-            if (r.quantity > 1) detailParts.Add($"Số lượng: {r.quantity}");
-            return new ClsOrderSlipItemDto(i + 1, r.procedure_name, string.Join(" • ", detailParts), r.priority, r.note);
-        }).ToList();
+        var data = new Printing.DiabOrderPrint(
+            await Printing.DiabPrintLoader.HeaderAsync(conn, tenantId, enc.BranchId), patient,
+            EMR.OutpatientPrintRules.ToVietnamTime(rows.Max(r => r.CreatedAt)),
+            await _loader.DiagnosisAsync(encId, tenantId, ct),
+            rows.Select(r => new Printing.DiabOrderLine(Printing.DiabPrintRules.Category(r.Group), r.Name, Math.Max(r.Quantity, 1), Remark(r))).ToList(),
+            EMR.OutpatientPrintRules.DoctorTitle(enc.DoctorFullName));
+        return Result<byte[]>.Success(await _builder.BuildOrdersAsync(data, ct));
+    }
 
-        if (items.Count == 0)
-            return Result<byte[]>.Failure("RAD_ORDER_EMPTY", "Chưa có chỉ định CĐHA cho lượt khám này");
-
-        var data = new ClsOrderSlipData(
-            lh, "PHIẾU CHỈ ĐỊNH CHẨN ĐOÁN HÌNH ẢNH", "(Chẩn đoán hình ảnh)",
-            enc.EncounterNo ?? q.EncounterId.ToString("N")[..8].ToUpper(),
-            DateTime.Now,
-            enc.PatientCode ?? "", enc.PatientFullName ?? "", enc.PatientGender,
-            enc.PatientDob.HasValue ? DateOnly.FromDateTime(enc.PatientDob.Value) : null,
-            dxCode, dxName, enc.DoctorFullName, items, enc.PatientDobYearOnly);
-
-        var pdf = _builder.BuildRadOrderSlip(data);
-        return Result<byte[]>.Success(pdf);
+    /// <summary>Chi in khi bac si co ghi: muc uu tien, can quang, ghi chu (nguoi thuc hien can biet).</summary>
+    private static string? Remark(ClsSlipRow r)
+    {
+        var parts = new List<string>();
+        var p = r.Priority.Trim().ToUpperInvariant();
+        if (p == "STAT") parts.Add("Cấp cứu");
+        else if (p == "URGENT") parts.Add("Ưu tiên");
+        if (r.Contrast) parts.Add("có thuốc cản quang");
+        if (!string.IsNullOrWhiteSpace(r.Note)) parts.Add(r.Note.Trim());
+        return parts.Count == 0 ? null : string.Join(", ", parts);
     }
 }

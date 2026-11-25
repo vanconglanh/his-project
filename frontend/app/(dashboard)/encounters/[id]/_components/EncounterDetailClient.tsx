@@ -60,6 +60,9 @@ import {
   useWaitClsTicket,
 } from "@/lib/hooks/use-reception";
 import { usePermissions } from "@/lib/hooks/use-permissions";
+import { ClsPrintDialog } from "@/components/domain/cls/ClsPrintDialog";
+import { RxPrintDialog } from "@/components/domain/prescriptions/RxPrintDialog";
+import { useClsRounds } from "@/lib/hooks/use-cls-rounds";
 import { useFollowUp } from "@/lib/hooks/use-follow-up";
 import { ConfirmChoiceDialog } from "@/components/domain/ConfirmChoiceDialog";
 import { dirtySavers, MANUAL_SAVE_KEYS } from "@/lib/stores/encounter-draft-store";
@@ -115,6 +118,8 @@ export function EncounterDetailClient({ encounterId }: Props) {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [printing, setPrinting] = useState<"cls" | "rx" | null>(null);
+  const { data: clsRounds } = useClsRounds(encounterId);
   const [unsaved, setUnsaved] = useState<{ kind: "print" | "finish"; labels: string[]; run: () => void } | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
@@ -421,7 +426,8 @@ export function EncounterDetailClient({ encounterId }: Props) {
         }}
         canPrintEncounter={emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID && !!emrForPrint?.signed_at}
         onPrintEncounter={() => guardUnsaved("print", () => openTab(`/encounters/${encounterId}/print`))}
-        onPrintCls={() => guardUnsaved("print", () => openTab(`/encounters/${encounterId}/cls-print`))}
+        onPrintCls={() => guardUnsaved("print", () => setPrinting("cls"))}
+        onPrintRx={() => guardUnsaved("print", () => setPrinting("rx"))}
       />
 
       {isLocked && (
@@ -565,6 +571,15 @@ export function EncounterDetailClient({ encounterId }: Props) {
           </div>
         </SheetContent>
       </Sheet>
+
+      <ClsPrintDialog
+        encounterId={encounterId}
+        rounds={clsRounds?.rounds ?? []}
+        initialRoundIds={[]}
+        open={printing === "cls"}
+        onOpenChange={(o) => !o && setPrinting(null)}
+      />
+      <RxPrintDialog encounterId={encounterId} open={printing === "rx"} onOpenChange={(o) => !o && setPrinting(null)} />
 
       <ConfirmChoiceDialog
         open={!!unsaved}

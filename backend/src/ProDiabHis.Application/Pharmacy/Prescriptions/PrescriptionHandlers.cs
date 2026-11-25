@@ -1146,97 +1146,23 @@ public class GetPrescriptionPdfHandler : IRequestHandler<GetPrescriptionPdfQuery
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
-    private readonly IPrescriptionPdfBuilder _pdfBuilder;
+    private readonly Printing.DiabPrintLoader _loader;
+    private readonly Printing.IDiabPrintPdfBuilder _builder;
 
-    public GetPrescriptionPdfHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IPrescriptionPdfBuilder pdfBuilder)
-    {
-        _db = db;
-        _currentUser = currentUser;
-        _pdfBuilder = pdfBuilder;
-    }
+    public GetPrescriptionPdfHandler(IDapperConnectionFactory db, ICurrentUser currentUser, Printing.DiabPrintLoader loader, Printing.IDiabPrintPdfBuilder builder)
+    { _db = db; _currentUser = currentUser; _loader = loader; _builder = builder; }
 
     public async Task<Result<byte[]>> Handle(GetPrescriptionPdfQuery q, CancellationToken ct)
     {
         using var conn = ((IDbConnection)_db.CreateConnection());
         var tenantId = _currentUser.TenantId!.Value;
         var presId = q.Id.ToString();
-
-        // Header don thuoc + benh nhan + bac si + chan doan tu encounter
-        var pres = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfHeaderRow>(
-            @"SELECT p.id as PrescriptionId, p.prescription_no as Code, p.created_at as PrescribedAt, p.note as Note,
-                     p.diagnosis_icd10 as DiagnosisCode,
-                     pat.full_name as PatientFullName, pat.gender as PatientGender,
-                     pat.date_of_birth as PatientDateOfBirth, pat.street_enc as PatientAddress,
-                     doc.full_name as DoctorFullName
-              FROM diab_his_pha_prescriptions p
-              LEFT JOIN diab_his_pat_patients pat ON pat.id = p.patient_id AND pat.tenant_id = p.tenant_id
-              LEFT JOIN diab_his_sec_users doc ON doc.id = p.doctor_id
-              WHERE p.id = @presId AND p.tenant_id = @tenantId AND p.deleted_at IS NULL",
-            new { presId, tenantId });
-
-        if (pres == null)
+        var data = await _loader.PrescriptionAsync(conn, presId, tenantId, null, ct);
+        if (data is null)
             return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
-
-        // Ten chan doan (neu co) tu bang diagnoses khop ma ICD-10 chinh cua don thuoc (qua encounter)
-        string? diagnosisName = null;
-        if (!string.IsNullOrWhiteSpace(pres.DiagnosisCode))
-        {
-            diagnosisName = await conn.ExecuteScalarAsync<string>(
-                @"SELECT d.name FROM diab_his_enc_diagnoses d
-                  JOIN diab_his_pha_prescriptions p ON p.encounter_id = d.encounter_id AND p.tenant_id = d.tenant_id
-                  WHERE p.id = @presId AND p.tenant_id = @tenantId AND d.icd10_code = @code AND d.deleted_at IS NULL
-                  LIMIT 1",
-                new { presId, tenantId, code = pres.DiagnosisCode });
-        }
-
-        // Danh sach thuoc trong don
-        var itemRows = await conn.QueryAsync<PrescriptionPdfItemRow>(
-            @"SELECT COALESCE(d.name, i.drug_name) as DrugName, COALESCE(d.strength, i.drug_strength) as Strength, COALESCE(d.unit, i.unit) as Unit,
-                     i.dosage as Dosage, i.frequency as Frequency, i.route as Route,
-                     i.duration_days as DurationDays, i.quantity as Quantity, i.note as Instructions
-              FROM diab_his_pha_prescription_items i
-              LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL
-              ORDER BY i.sort_order, i.created_at",
-            new { presId, tenantId });
-
-        // Letterhead phong kham (giong ExportReportHandler)
-        var lh = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfLetterheadRow>(
-            @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName,
-                     address AS Address, phone AS Phone, email AS Email, email_support AS EmailSupport,
-                     slogan AS Slogan, website AS Website
-              FROM diab_his_sys_tenants
-              WHERE id = @tenantId",
-            new { tenantId });
-
-        byte[]? logoBytes = null; // Logo tenant tuy chinh khong duoc fetch qua HTTP o day; PrescriptionPdfBuilder fallback sang logo bundled
-
-        var items = itemRows.Select((r, idx) => new PrescriptionPdfItem(
-            idx + 1, r.DrugName, r.Strength, r.Unit, r.Quantity, r.Dosage, r.Frequency, r.Route, r.DurationDays, r.Instructions)).ToList();
-
-        var pdfData = new PrescriptionPdfData(
-            PrescriptionCode: pres.Code ?? presId,
-            PrescribedAt: pres.PrescribedAt,
-            Note: pres.Note,
-            ClinicName: lh?.ClinicName ?? "Pro-Diab HIS",
-            ClinicAddress: lh?.Address,
-            ClinicPhone: lh?.Phone,
-            CskcbCode: lh?.CskcbCode,
-            ClinicLogo: logoBytes,
-            PatientFullName: pres.PatientFullName ?? "",
-            PatientGender: pres.PatientGender,
-            PatientDateOfBirth: pres.PatientDateOfBirth.HasValue ? DateOnly.FromDateTime(pres.PatientDateOfBirth.Value) : null,
-            PatientAddress: PiiCrypto.Unprotect(pres.PatientAddress),
-            DiagnosisCode: pres.DiagnosisCode,
-            DiagnosisName: diagnosisName,
-            DoctorFullName: pres.DoctorFullName,
-            Items: items,
-            ClinicCompanyName: lh?.CompanyName,
-            ClinicSlogan: lh?.Slogan,
-            ClinicWebsite: lh?.Website,
-            ClinicEmail: lh?.EmailSupport ?? lh?.Email);
-
-        var pdf = _pdfBuilder.Build(pdfData);
+        if (data.Lines.Count == 0)
+            return Result<byte[]>.Failure("PRESCRIPTION_EMPTY", "Đơn thuốc chưa có thuốc để in.");
+        var pdf = await _builder.BuildPrescriptionAsync(data, ct);
 
         // Record print event
         await conn.ExecuteAsync(
@@ -1251,134 +1177,20 @@ public class GetPrescriptionPdfHandler : IRequestHandler<GetPrescriptionPdfQuery
 public class GetPortalPrescriptionPdfHandler : IRequestHandler<GetPortalPrescriptionPdfQuery, Result<byte[]>>
 {
     private readonly IDapperConnectionFactory _db;
-    private readonly IPrescriptionPdfBuilder _pdfBuilder;
+    private readonly Printing.DiabPrintLoader _loader;
+    private readonly Printing.IDiabPrintPdfBuilder _builder;
 
-    public GetPortalPrescriptionPdfHandler(IDapperConnectionFactory db, IPrescriptionPdfBuilder pdfBuilder)
-    {
-        _db = db;
-        _pdfBuilder = pdfBuilder;
-    }
+    public GetPortalPrescriptionPdfHandler(IDapperConnectionFactory db, Printing.DiabPrintLoader loader, Printing.IDiabPrintPdfBuilder builder)
+    { _db = db; _loader = loader; _builder = builder; }
 
     public async Task<Result<byte[]>> Handle(GetPortalPrescriptionPdfQuery q, CancellationToken ct)
     {
         using var conn = ((IDbConnection)_db.CreateConnection());
-        var tenantId = q.TenantId;
-        var presId = q.PrescriptionId.ToString();
-        var patientId = q.PatientId.ToString();
-
-        // Header don thuoc + benh nhan + bac si + chan doan tu encounter — BAT BUOC p.patient_id = @patientId
-        var pres = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfHeaderRow>(
-            @"SELECT p.id as PrescriptionId, p.prescription_no as Code, p.created_at as PrescribedAt, p.note as Note,
-                     p.diagnosis_icd10 as DiagnosisCode,
-                     pat.full_name as PatientFullName, pat.gender as PatientGender,
-                     pat.date_of_birth as PatientDateOfBirth, pat.street_enc as PatientAddress,
-                     doc.full_name as DoctorFullName
-              FROM diab_his_pha_prescriptions p
-              LEFT JOIN diab_his_pat_patients pat ON pat.id = p.patient_id AND pat.tenant_id = p.tenant_id
-              LEFT JOIN diab_his_sec_users doc ON doc.id = p.doctor_id
-              WHERE p.id = @presId AND p.tenant_id = @tenantId AND p.patient_id = @patientId AND p.deleted_at IS NULL",
-            new { presId, tenantId, patientId });
-
-        if (pres == null)
+        var data = await _loader.PrescriptionAsync(conn, q.PrescriptionId.ToString(), q.TenantId, q.PatientId.ToString(), ct);
+        if (data is null)
             return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
-
-        string? diagnosisName = null;
-        if (!string.IsNullOrWhiteSpace(pres.DiagnosisCode))
-        {
-            diagnosisName = await conn.ExecuteScalarAsync<string>(
-                @"SELECT d.name FROM diab_his_enc_diagnoses d
-                  JOIN diab_his_pha_prescriptions p ON p.encounter_id = d.encounter_id AND p.tenant_id = d.tenant_id
-                  WHERE p.id = @presId AND p.tenant_id = @tenantId AND d.icd10_code = @code AND d.deleted_at IS NULL
-                  LIMIT 1",
-                new { presId, tenantId, code = pres.DiagnosisCode });
-        }
-
-        var itemRows = await conn.QueryAsync<PrescriptionPdfItemRow>(
-            @"SELECT COALESCE(d.name, i.drug_name) as DrugName, COALESCE(d.strength, i.drug_strength) as Strength, COALESCE(d.unit, i.unit) as Unit,
-                     i.dosage as Dosage, i.frequency as Frequency, i.route as Route,
-                     i.duration_days as DurationDays, i.quantity as Quantity, i.note as Instructions
-              FROM diab_his_pha_prescription_items i
-              LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL
-              ORDER BY i.sort_order, i.created_at",
-            new { presId, tenantId });
-
-        var lh = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfLetterheadRow>(
-            @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName,
-                     address AS Address, phone AS Phone, email AS Email, email_support AS EmailSupport,
-                     slogan AS Slogan, website AS Website
-              FROM diab_his_sys_tenants
-              WHERE id = @tenantId",
-            new { tenantId });
-
-        var items = itemRows.Select((r, idx) => new PrescriptionPdfItem(
-            idx + 1, r.DrugName, r.Strength, r.Unit, r.Quantity, r.Dosage, r.Frequency, r.Route, r.DurationDays, r.Instructions)).ToList();
-
-        var pdfData = new PrescriptionPdfData(
-            PrescriptionCode: pres.Code ?? presId,
-            PrescribedAt: pres.PrescribedAt,
-            Note: pres.Note,
-            ClinicName: lh?.ClinicName ?? "Pro-Diab HIS",
-            ClinicAddress: lh?.Address,
-            ClinicPhone: lh?.Phone,
-            CskcbCode: lh?.CskcbCode,
-            ClinicLogo: null,
-            PatientFullName: pres.PatientFullName ?? "",
-            PatientGender: pres.PatientGender,
-            PatientDateOfBirth: pres.PatientDateOfBirth.HasValue ? DateOnly.FromDateTime(pres.PatientDateOfBirth.Value) : null,
-            PatientAddress: PiiCrypto.Unprotect(pres.PatientAddress),
-            DiagnosisCode: pres.DiagnosisCode,
-            DiagnosisName: diagnosisName,
-            DoctorFullName: pres.DoctorFullName,
-            Items: items,
-            ClinicCompanyName: lh?.CompanyName,
-            ClinicSlogan: lh?.Slogan,
-            ClinicWebsite: lh?.Website,
-            ClinicEmail: lh?.EmailSupport ?? lh?.Email);
-
-        var pdf = _pdfBuilder.Build(pdfData);
-        return Result<byte[]>.Success(pdf);
+        return Result<byte[]>.Success(await _builder.BuildPrescriptionAsync(data, ct));
     }
-}
-
-internal class PrescriptionPdfHeaderRow
-{
-    public string? PrescriptionId { get; set; }
-    public string? Code { get; set; }
-    public DateTime PrescribedAt { get; set; }
-    public string? Note { get; set; }
-    public string? PatientFullName { get; set; }
-    public string? PatientGender { get; set; }
-    public DateTime? PatientDateOfBirth { get; set; }
-    public string? PatientAddress { get; set; }
-    public string? DoctorFullName { get; set; }
-    public string? DiagnosisCode { get; set; }
-}
-
-internal class PrescriptionPdfItemRow
-{
-    public string DrugName { get; set; } = "";
-    public string? Strength { get; set; }
-    public string? Unit { get; set; }
-    public string Dosage { get; set; } = "";
-    public string Frequency { get; set; } = "";
-    public string Route { get; set; } = "ORAL";
-    public int DurationDays { get; set; }
-    public decimal Quantity { get; set; }
-    public string? Instructions { get; set; }
-}
-
-internal class PrescriptionPdfLetterheadRow
-{
-    public string? ClinicName { get; set; }
-    public string? CskcbCode { get; set; }
-    public string? CompanyName { get; set; }
-    public string? Address { get; set; }
-    public string? Phone { get; set; }
-    public string? Email { get; set; }
-    public string? EmailSupport { get; set; }
-    public string? Slogan { get; set; }
-    public string? Website { get; set; }
 }
 
 public class GetPrintHistoryHandler : IRequestHandler<GetPrintHistoryQuery, Result<IReadOnlyList<PrintHistoryItem>>>

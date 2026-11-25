@@ -22,19 +22,19 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
     public const string LogoHttpClient = "print-logo";
 
     // Token mau
-    private const string Cari = "#01645A";
-    private const string Amber = "#E5B542";
-    private const string Ink = "#111515";
-    private const string Muted = "#5E6566";
+    internal const string Cari = "#01645A";
+    internal const string Amber = "#E5B542";
+    internal const string Ink = "#111515";
+    internal const string Muted = "#5E6566";
     private const string Line = "#DADEDF";
-    private const string Soft = "#F4F7F7";
+    internal const string Soft = "#F4F7F7";
     private const string Mint = "#E6F2EF";
 
-    private const string FNunito = "Nunito";
-    private const string FRoboto = "Roboto";
-    private const string FViga = "Viga";
+    internal const string FNunito = "Nunito";
+    internal const string FRoboto = "Roboto";
+    internal const string FViga = "Viga";
 
-    private const float SideMargin = 34f;  // 45,35 px
+    internal const float SideMargin = 34f;  // 45,35 px
     private const float LineH = 15f;       // 20 px
     private const float BodyFont = 9.5f;
 
@@ -53,7 +53,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         EnsureFonts();
     }
 
-    private static readonly string? Watermark = LoadWatermark();
+    internal static readonly string? Watermark = LoadWatermark();
 
     private static string? LoadWatermark()
     {
@@ -83,7 +83,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
 
     public async Task<byte[]> ExportAsync(OutpatientRecordPdfContext ctx, CancellationToken ct = default)
     {
-        var logo = await LoadLogoAsync(ctx.Header.LogoUrl, ct);
+        var logo = await LoadLogoAsync(_http, _logger, ctx.Header.LogoUrl, ct);
 
         // Luot 1: ban 2 trang. Neu than trang tran (>1 trang than) -> ban nhieu trang.
         var pdf = Build(ctx, logo, multiPage: false, 0).GeneratePdf();
@@ -102,7 +102,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
     }
 
     // ───────────────────────── Logo ─────────────────────────
-    private async Task<byte[]?> LoadLogoAsync(string? url, CancellationToken ct)
+    internal static async Task<byte[]?> LoadLogoAsync(IHttpClientFactory? http, ILogger? logger, string? url, CancellationToken ct)
     {
         try
         {
@@ -115,8 +115,8 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
             }
             if (url.StartsWith("http://", StringComparison.OrdinalIgnoreCase) || url.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
             {
-                if (_http is null) return ReportPdfCommon.DefaultLogo;
-                var client = _http.CreateClient(LogoHttpClient);
+                if (http is null) return ReportPdfCommon.DefaultLogo;
+                var client = http.CreateClient(LogoHttpClient);
                 var bytes = await client.GetByteArrayAsync(url, ct);
                 return bytes.Length > 0 ? bytes : ReportPdfCommon.DefaultLogo;
             }
@@ -127,7 +127,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         }
         catch (Exception ex)
         {
-            _logger?.LogWarning(ex, "Khong tai duoc logo ban in, dung logo mac dinh");
+            logger?.LogWarning(ex, "Khong tai duoc logo ban in, dung logo mac dinh");
             return ReportPdfCommon.DefaultLogo;
         }
     }
@@ -194,7 +194,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         });
     }
 
-    private static void Header(IContainer c, OutpatientPrintHeader h, byte[]? logo, string title)
+    internal static void Header(IContainer c, OutpatientPrintHeader h, byte[]? logo, string title, float titleSize = 16.5f)
     {
         c.Column(col =>
         {
@@ -217,7 +217,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                             t.Item().PaddingTop(1.5f).Text(h.Address).FontSize(6.75f).FontColor(Muted);
                     });
                     row.AutoItem().AlignMiddle().AlignRight().Text(title)
-                        .FontFamily(FNunito).ExtraBold().FontSize(16.5f).FontColor(Cari);
+                        .FontFamily(FNunito).ExtraBold().FontSize(titleSize).FontColor(Cari);
                 });
         });
     }
@@ -250,7 +250,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
     }
 
     /// <summary>Khung vien bo goc (QuestPDF 2024.12 chua co CornerRadius) — ve bang SVG. radius: px Figma.</summary>
-    private static void RoundedBox(IContainer c, float radiusPx, Action<IContainer> content)
+    internal static void RoundedBox(IContainer c, float radiusPx, Action<IContainer> content)
     {
         var rad = radiusPx * 0.75f;
         c.Layers(l =>
@@ -298,7 +298,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         ? $"<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'><rect x='0.4' y='0.4' width='7.2' height='7.2' rx='1' fill='{Cari}' stroke='{Cari}' stroke-width='0.8'/><path d='M1.8 4.1 L3.4 5.6 L6.3 2.5' fill='none' stroke='white' stroke-width='1.1'/></svg>"
         : $"<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 8 8'><rect x='0.4' y='0.4' width='7.2' height='7.2' rx='1' fill='white' stroke='{Muted}' stroke-width='0.8'/></svg>";
 
-    private static void Check(RowDescriptor r, bool on, string label)
+    internal static void Check(RowDescriptor r, bool on, string label)
     {
         r.AutoItem().AlignMiddle().Width(8).Height(8).Svg(CheckboxSvg(on));
         r.AutoItem().AlignMiddle().PaddingLeft(3).PaddingRight(10).Text(label).FontSize(8).Medium();
@@ -319,7 +319,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         });
     }
 
-    private static void KeyValue(IContainer c, string label, string? value, float labelWidth = 84f)
+    internal static void KeyValue(IContainer c, string label, string? value, float labelWidth = 84f)
     {
         c.Row(r =>
         {
