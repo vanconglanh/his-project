@@ -120,7 +120,7 @@ export function EncounterTabs({
     <Tabs value={value} onValueChange={(v) => onValueChange(v as EncounterTabValue)}>
       <TabsList
         className={cn(
-          "sticky top-[6.9rem] z-10 flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-none",
+          "sticky top-[99px] z-10 md:top-[91px] flex h-auto w-full justify-start gap-1 overflow-x-auto rounded-none",
           "border-b border-border bg-card/95 p-0 backdrop-blur"
         )}
         data-tour="enc-tabs"

@@ -120,7 +120,7 @@ export function EncounterToolbar({
   const isInProgress = status === "IN_PROGRESS";
 
   return (
-    <div className="sticky top-0 z-20 -mx-4 flex min-h-14 flex-wrap items-center gap-2 border-b border-border bg-card/95 px-4 py-2 backdrop-blur xl:-mx-6 xl:px-6">
+    <div className="sticky -top-4 z-20 -mx-4 flex min-h-[61px] flex-wrap items-center gap-2 border-b border-border bg-card/95 px-4 py-2 backdrop-blur md:-top-6 md:-mx-6 md:px-6">
       {isWaitingCls ? (
         <HisStatusBadge variant="waiting">Chờ kết quả CLS</HisStatusBadge>
       ) : (

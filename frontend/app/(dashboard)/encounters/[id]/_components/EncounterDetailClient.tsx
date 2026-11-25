@@ -425,7 +425,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
 
       <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-5">
         <aside className="hidden lg:block">
-          <div className="sticky top-[4.5rem] max-h-[calc(100vh-9rem)] overflow-y-auto pr-1">
+          <div className="sticky top-12 max-h-[calc(100vh-9rem)] overflow-y-auto pr-1">
             <EncounterLeftColumn
               encounter={encounter}
               canViewClinical={canViewClinical}

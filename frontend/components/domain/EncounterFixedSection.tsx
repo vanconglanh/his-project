@@ -36,12 +36,13 @@ export function EncounterFixedSection(props: EncounterFixedSectionProps) {
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // Vùng cuộn của trang là <main>; 110px = thanh hành động + dòng thu gọn
+    // Vùng cuộn của trang là <main>; 115px = thanh hành động (61) + dòng thu gọn (54).
+    // Mốc top của các thanh dính đã trừ padding của <main> (16px, từ md là 24px): trình duyệt tính sticky từ trong padding
     const io = new IntersectionObserver(([e]) => {
       const gone = !e.isIntersecting && e.boundingClientRect.top < (e.rootBounds?.top ?? 0);
       setPassed(gone);
       if (!gone) setExpanded(false);
-    }, { root: el.closest("main"), rootMargin: "-110px 0px 0px 0px" });
+    }, { root: el.closest("main"), rootMargin: "-115px 0px 0px 0px" });
     io.observe(el);
     return () => io.disconnect();
   }, []);
@@ -49,7 +50,7 @@ export function EncounterFixedSection(props: EncounterFixedSectionProps) {
   return (
     <>
       {/* Luôn có trong DOM (cao 0) để nội dung không nhảy khi dòng thu gọn xuất hiện */}
-      <div className="sticky top-14 z-20 !mb-0 h-0">
+      <div className="sticky top-[45px] z-20 !mb-0 h-0 md:top-[37px]">
         {passed && (
           <div className="max-h-[70vh] overflow-y-auto bg-background/95 pb-1.5 pt-1 backdrop-blur" data-testid="enc-fixed-compact">
             {expanded ? <FullSection {...props} onCollapse={() => setExpanded(false)} /> : <CompactLine {...props} onExpand={() => setExpanded(true)} />}
