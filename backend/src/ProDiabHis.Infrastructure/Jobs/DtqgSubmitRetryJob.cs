@@ -60,7 +60,7 @@ public class DtqgSubmitRetryJob
                 new { code = result.MaDonThuoc, rc = retryCount + 1, id = submissionId });
 
             await conn.ExecuteAsync(
-                "UPDATE pha_prescriptions SET dtqg_code = @code, dtqg_status = 'ACCEPTED', status = 'SUBMITTED_DTQG', UPDATED_AT = NOW() WHERE ID = @presId",
+                "UPDATE diab_his_pha_prescriptions SET dtqg_code = @code, dtqg_pushed_at = NOW(), status = 'SUBMITTED_DTQG', updated_at = NOW() WHERE id = @presId",
                 new { code = result.MaDonThuoc, presId = (int)sub.prescription_id });
 
             _logger.LogInformation("DtqgSubmitRetryJob: submission {Id} accepted, ma_don_thuoc={Code}", submissionId, result.MaDonThuoc);

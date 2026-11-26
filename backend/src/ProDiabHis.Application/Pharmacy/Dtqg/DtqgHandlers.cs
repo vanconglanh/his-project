@@ -38,7 +38,7 @@ public class SubmitDtqgHandler : IRequestHandler<SubmitDtqgCommand, Result<DtqgS
         var tenantId = _currentUser.TenantId!.Value;
 
         var pres = await conn.QueryFirstOrDefaultAsync<dynamic>(
-            "SELECT ID, status, dtqg_code, dtqg_status FROM pha_prescriptions WHERE ID = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
+            "SELECT id AS ID, status, dtqg_code FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.PrescriptionId.ToString(), tenantId });
 
         if (pres == null)
@@ -80,7 +80,7 @@ public class SubmitDtqgHandler : IRequestHandler<SubmitDtqgCommand, Result<DtqgS
                 new { maDonThuoc = submitResult.MaDonThuoc, id = submissionId });
 
             await conn.ExecuteAsync(
-                "UPDATE pha_prescriptions SET dtqg_code = @code, dtqg_status = 'ACCEPTED', status = 'SUBMITTED_DTQG', UPDATED_AT = NOW() WHERE ID = @presId AND tenant_id = @tenantId",
+                "UPDATE diab_his_pha_prescriptions SET dtqg_code = @code, dtqg_pushed_at = NOW(), status = 'SUBMITTED_DTQG', updated_at = NOW() WHERE id = @presId AND tenant_id = @tenantId",
                 new { code = submitResult.MaDonThuoc, presId = (int)pres.ID, tenantId });
 
             var sub = await GetSubmissionById(conn, submissionId);
@@ -142,7 +142,7 @@ public class GetDtqgStatusHandler : IRequestHandler<GetDtqgStatusQuery, Result<D
         // dung ExecuteScalarAsync<int?> khien Dapper Convert.ToInt32 chuoi GUID -> FormatException -> HTTP 500.
         // Doc dung kieu string? theo tien le da dung o cac handler khac (vd dong 385, DispensingHandlers:277).
         var presId = await conn.ExecuteScalarAsync<string?>(
-            $"SELECT ID FROM pha_prescriptions WHERE ID = @id AND tenant_id = @tenantId AND deleted_at IS NULL AND {BranchSql.Condition("")}",
+            $"SELECT id AS ID FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL AND {BranchSql.Condition("")}",
             new { id = q.PrescriptionId.ToString(), tenantId, branchId, ignoreBranch });
 
         if (string.IsNullOrEmpty(presId))
@@ -184,8 +184,8 @@ public class RetryDtqgHandler : IRequestHandler<RetryDtqgCommand, Result<DtqgSub
         var sub = await conn.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT s.id, s.prescription_id, s.retry_count, s.status
               FROM diab_his_int_dtqg_submissions s
-              JOIN pha_prescriptions p ON p.ID = s.prescription_id
-              WHERE p.ID = @presId AND p.tenant_id = @tenantId
+              JOIN diab_his_pha_prescriptions p ON p.id = s.prescription_id
+              WHERE p.id = @presId AND p.tenant_id = @tenantId
               ORDER BY s.created_at DESC LIMIT 1",
             new { presId = cmd.PrescriptionId.ToString(), tenantId });
 
