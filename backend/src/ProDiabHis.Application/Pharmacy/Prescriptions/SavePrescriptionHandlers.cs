@@ -172,6 +172,21 @@ public class SavePrescriptionHandler : IRequestHandler<SavePrescriptionCommand, 
         if (patientId == null)
             return Result<PrescriptionResponse>.Failure("ENCOUNTER_NOT_FOUND", "Không tìm thấy lượt khám.");
 
+        // Bat buoc co chan doan (ban dau / chinh / phu trong benh an, hoac chan doan cua luot kham) moi luu duoc don
+        var hasDiagnosis = await conn.ExecuteScalarAsync<int>(
+            @"SELECT EXISTS (SELECT 1 FROM diab_his_enc_diagnoses
+                             WHERE encounter_id = @id AND tenant_id = @tenantId AND deleted_at IS NULL)
+                  OR EXISTS (SELECT 1 FROM diab_his_enc_emr_contents
+                             WHERE encounter_id = @id AND tenant_id = @tenantId AND deleted_at IS NULL
+                               AND (TRIM(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(structured_values_json, '$.chan_doan_ban_dau')), '')) NOT IN ('', 'null')
+                                 OR TRIM(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(structured_values_json, '$.chan_doan_ra_vien_ten')), '')) NOT IN ('', 'null')
+                                 OR TRIM(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(structured_values_json, '$.chan_doan_ra_vien_icd')), '')) NOT IN ('', 'null')
+                                 OR TRIM(COALESCE(JSON_UNQUOTE(JSON_EXTRACT(structured_values_json, '$.chan_doan_ra_vien_phu')), '')) NOT IN ('', 'null')))",
+            new { id = req.EncounterId.ToString(), tenantId });
+        if (hasDiagnosis == 0)
+            return Result<PrescriptionResponse>.Failure("DIAGNOSIS_REQUIRED",
+                "Chưa có chẩn đoán. Nhập chẩn đoán ban đầu, chẩn đoán chính hoặc chẩn đoán phụ ở tab Bệnh án trước khi lưu đơn thuốc.");
+
         var drugIds = req.Items.Where(i => !string.IsNullOrWhiteSpace(i.DrugId)).Select(i => i.DrugId!).Distinct().ToList();
         var drugs = drugIds.Count == 0
             ? new Dictionary<string, DrugInfo>()

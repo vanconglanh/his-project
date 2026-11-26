@@ -22,6 +22,7 @@ import { useActiveMedications, useAllergies } from "@/lib/hooks/use-patients";
 import { useCancelPrescription, useDdiCheck, usePrescriptions, usePrescriptionTemplates, useSavePrescription } from "@/lib/hooks/use-prescriptions";
 import { useEncounterSaver } from "@/lib/stores/encounter-draft-store";
 import { splitCancelNote } from "@/lib/utils/cancel-note";
+import { saveEmrNow } from "@/lib/stores/emr-form-store";
 import { formatVnTime } from "@/lib/utils/encounter-format";
 import { getErrorMessage } from "@/lib/utils/errors";
 import { draftFrom, draftKey, emptyDraft, mergeRows, patchRow, rowFromDrug, rowFromItem, rowKey, rowOffCatalog, rowToItem, signBlocker, type RxDraft, type RxRow } from "@/lib/utils/rx-draft";
@@ -92,6 +93,8 @@ export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
         toast.error("Có dòng thuốc ngoài danh mục chưa nhập tên thuốc");
         return null;
       }
+      // Chẩn đoán vừa chọn ở tab Bệnh án có thể chưa tự lưu: lưu bệnh án trước, backend kiểm có chẩn đoán
+      await saveEmrNow(encounterId).catch(() => false);
       try {
         const saved = await saveRx.mutateAsync({
           id: current?.id,
