@@ -1,5 +1,4 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
-import type { RefreshTokenResponse } from "./types";
 
 // Base URL cho API.
 // - Neu NEXT_PUBLIC_API_BASE_URL duoc set tuong minh (khi non-empty) -> dung gia tri do.
@@ -23,24 +22,6 @@ export const apiClient = axios.create({
   },
   timeout: 30000,
 });
-
-// Track refresh state to avoid parallel refresh calls
-let isRefreshing = false;
-let refreshQueue: Array<{
-  resolve: (token: string) => void;
-  reject: (error: unknown) => void;
-}> = [];
-
-function processQueue(error: unknown, token: string | null = null) {
-  refreshQueue.forEach(({ resolve, reject }) => {
-    if (error) {
-      reject(error);
-    } else {
-      resolve(token!);
-    }
-  });
-  refreshQueue = [];
-}
 
 // Request interceptor: inject access token + chi nhánh đang làm việc
 apiClient.interceptors.request.use(
@@ -94,86 +75,33 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
-    // Get refresh token
-    let refreshToken: string | null = null;
-    if (typeof window !== "undefined") {
-      const raw = localStorage.getItem("auth-store");
-      if (raw) {
-        try {
-          const parsed = JSON.parse(raw);
-          refreshToken = parsed?.state?.refreshToken ?? null;
-        } catch {
-          // ignore
-        }
-      }
+    // Gia hạn qua lõi phiên chung (khoá giữa các tab, dùng lại token tab khác vừa gia hạn,
+    // lỗi mạng KHÔNG đăng xuất). Xem lib/auth/session.ts.
+    // Các API đăng nhập/gia hạn tự xử lý 401 của chúng (sai mật khẩu, mã 2FA sai...)
+    if ((originalRequest.url ?? "").startsWith("/auth/")) {
+      return Promise.reject(error);
     }
-
-    if (!refreshToken) {
-      redirectToLogin();
+    // Chưa đăng nhập thì không có phiên để gia hạn
+    const { readStoredAuth } = await import("@/lib/auth/session");
+    if (!readStoredAuth()?.refreshToken) {
       return Promise.reject(error);
     }
 
-    if (isRefreshing) {
-      return new Promise<string>((resolve, reject) => {
-        refreshQueue.push({ resolve, reject });
-      }).then((token) => {
-        originalRequest.headers.Authorization = `Bearer ${token}`;
-        return apiClient(originalRequest);
-      });
-    }
-
     originalRequest._retry = true;
-    isRefreshing = true;
-
+    const sentToken = String(originalRequest.headers?.Authorization ?? "").replace(/^Bearer\s+/, "") || null;
     try {
-      // BM-86: backend nhan body snake_case (refresh_token). Truoc day gui { refreshToken }
-      // (camelCase) -> 400 VALIDATION_ERROR -> moi lan access token het han (~15') refresh THAT BAI
-      // -> redirectToLogin() -> nguoi dung bi dang xuat giua chung du dang thao tac. Gui dung ten field
-      // de phien tu gia han bang refresh token hop le (KHONG keo dai thoi han token).
-      // BM-86: response bọc trong envelope { data: {...}, meta } (giống mọi API khác, xem lib/api/*.ts
-      // dùng data.data). Trước đây đọc thẳng data.accessToken -> undefined -> retry gửi "Bearer undefined"
-      // -> 401 -> vẫn bị đăng xuất dù refresh trả 200. Phải bóc envelope: data.data.accessToken.
-      const { data: envelope } = await axios.post<{ data: RefreshTokenResponse }>(
-        `${API_BASE_URL}/api/v1/auth/refresh`,
-        { refresh_token: refreshToken }
-      );
-
-      const payload = envelope.data;
-      const newToken = payload.accessToken;
-
-      // Update store
-      if (typeof window !== "undefined") {
-        const raw = localStorage.getItem("auth-store");
-        if (raw) {
-          try {
-            const parsed = JSON.parse(raw);
-            parsed.state.accessToken = newToken;
-            parsed.state.refreshToken = payload.refreshToken;
-            localStorage.setItem("auth-store", JSON.stringify(parsed));
-          } catch {
-            // ignore
-          }
-        }
-      }
-
-      processQueue(null, newToken);
+      const { refreshSession } = await import("@/lib/auth/session");
+      const newToken = await refreshSession(sentToken);
       originalRequest.headers.Authorization = `Bearer ${newToken}`;
       return apiClient(originalRequest);
     } catch (refreshError) {
-      processQueue(refreshError, null);
-      redirectToLogin();
-      return Promise.reject(refreshError);
-    } finally {
-      isRefreshing = false;
+      const mod = await import("@/lib/auth/session");
+      if (refreshError instanceof mod.SessionRejectedError) {
+        await mod.logoutWithReason("UNAUTHORIZED", `${originalRequest.url ?? ""} status=${refreshError.status ?? ""}`);
+      }
+      return Promise.reject(error);
     }
   }
 );
-
-function redirectToLogin() {
-  if (typeof window !== "undefined") {
-    localStorage.removeItem("auth-store");
-    window.location.href = "/login";
-  }
-}
 
 export default apiClient;

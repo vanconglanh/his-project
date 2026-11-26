@@ -39,8 +39,15 @@ export const useAuthStore = create<AuthState & AuthActions>()(
       permissions: [],
       roles: [],
 
-      setAuth: (user, accessToken, refreshToken, permissions = [], roles = []) =>
-        set({ user, accessToken, refreshToken, isAuthenticated: true, permissions, roles }),
+      setAuth: (user, accessToken, refreshToken, permissions = [], roles = []) => {
+        // Phiên mới: đặt lại mốc thao tác cuối dùng chung các tab (lib/auth/session.ts)
+        try {
+          localStorage.setItem("his-last-activity", String(Date.now()));
+        } catch {
+          // ignore
+        }
+        set({ user, accessToken, refreshToken, isAuthenticated: true, permissions, roles });
+      },
 
       clearAuth: () =>
         set({

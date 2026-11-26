@@ -5,6 +5,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { login as apiLogin, logout as apiLogout, ssoLogout } from "@/lib/api/auth";
 import type { LoginRequest, LoginResponse } from "@/lib/api/types";
+import { reportLogout } from "@/lib/auth/session";
 
 export function useAuth() {
   const router = useRouter();
@@ -52,6 +53,7 @@ export function useAuth() {
     const { refreshToken } = useAuthStore.getState();
     // Single logout SSO: BE trả endSessionUrl khi phiên là SSO; phiên mật khẩu → null.
     let endSessionUrl: string | null = null;
+    await reportLogout("USER_LOGOUT");
     try {
       if (refreshToken) {
         await apiLogout(refreshToken);
