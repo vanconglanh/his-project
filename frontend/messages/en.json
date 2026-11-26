@@ -126,6 +126,7 @@
     "bhyt": "Health Insurance",
     "tenants": "Clinics",
     "branches": "Branches",
+    "warehouseConfig": "Warehouse config",
     "rooms": "Exam rooms",
     "vouchers": "Vouchers",
     "users": "Users",

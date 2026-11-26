@@ -6,7 +6,7 @@ using ProDiabHis.Application.Common;
 namespace ProDiabHis.Application.Pharmacy.Drugs;
 
 // --- Commands & Queries -------------------------------------------------
-public record ListDrugsQuery(string? Q, string? Status, bool? RequiresPrescription, string? AtcCode, int? CategoryId, int Page, int PageSize)
+public record ListDrugsQuery(string? Q, string? Status, bool? RequiresPrescription, string? AtcCode, int? CategoryId, int Page, int PageSize, string? ItemType = null)
     : IRequest<Result<PagedResult<DrugMasterResponse>>>;
 public record GetDrugQuery(string Id) : IRequest<Result<DrugMasterResponse>>;
 public record CreateDrugCommand(DrugMasterRequest Request) : IRequest<Result<DrugMasterResponse>>;
@@ -46,6 +46,7 @@ public class ListDrugsHandler : IRequestHandler<ListDrugsQuery, Result<PagedResu
         if (!string.IsNullOrWhiteSpace(q.Status)) { where.Add("d.status = @status"); prm.Add("status", q.Status); }
         if (q.RequiresPrescription.HasValue) { where.Add("d.requires_prescription = @rx"); prm.Add("rx", q.RequiresPrescription.Value ? 1 : 0); }
         if (!string.IsNullOrWhiteSpace(q.AtcCode)) { where.Add("d.atc_code = @atcCode"); prm.Add("atcCode", q.AtcCode); }
+        if (!string.IsNullOrWhiteSpace(q.ItemType)) { where.Add("d.item_type = @itemType"); prm.Add("itemType", q.ItemType); }
 
         var wc = string.Join(" AND ", where);
         var total = await conn.ExecuteScalarAsync<int>($"SELECT COUNT(*) FROM diab_his_pha_drugs d WHERE {wc}", prm);
@@ -62,6 +63,11 @@ public class ListDrugsHandler : IRequestHandler<ListDrugsQuery, Result<PagedResu
                       d.is_psychotropic as IsPsychotropic, d.is_narcotic as IsNarcotic,
                       d.dtqg_drug_code as DtqgDrugCode, d.status as Status,
                       d.route as Route, d.bhyt_code as BhytCode,
+                      d.item_type as ItemType, d.pack_unit as PackUnit, d.pack_factor as PackFactor, d.pack_desc as PackDesc,
+                      d.pack_price as PackPrice, d.pack_price_overridden as PackPriceOverridden, d.min_stock as MinStock,
+                      d.track_lot as TrackLot, d.usage_kind as UsageKind, d.tpcn_ingredients as TpcnIngredients,
+                      d.tpcn_announce_no as TpcnAnnounceNo, d.storage_condition as StorageCondition,
+                      d.mandatory_warning as MandatoryWarning, d.allow_retail as AllowRetail,
                       d.created_at as CreatedAt, d.updated_at as UpdatedAt,
                       (SELECT COUNT(*) FROM diab_his_pha_ddi_rules r WHERE (r.drug1_id = d.ID OR r.drug2_id = d.ID) AND r.deleted_at IS NULL) as InteractionsCount
                FROM diab_his_pha_drugs d WHERE {wc}
@@ -76,7 +82,9 @@ public class ListDrugsHandler : IRequestHandler<ListDrugsQuery, Result<PagedResu
             r.AtcCode, r.Strength, r.Unit ?? "", r.Form, r.Manufacturer, r.Country,
             r.Price, r.CategoryId, Convert.ToBoolean(r.RequiresPrescription), Convert.ToBoolean(r.IsPsychotropic), Convert.ToBoolean(r.IsNarcotic),
             r.DtqgDrugCode, r.Status ?? "ACTIVE", r.InteractionsCount, r.CreatedAt, r.UpdatedAt,
-            r.Route, r.BhytCode);
+            r.Route, r.BhytCode, r.ItemType ?? "THUOC", r.PackUnit, r.PackFactor ?? 1, r.PackDesc, r.PackPrice,
+            Convert.ToBoolean(r.PackPriceOverridden ?? 0), r.MinStock, Convert.ToBoolean(r.TrackLot ?? 1), r.UsageKind ?? "SALE",
+            r.TpcnIngredients, r.TpcnAnnounceNo, r.StorageCondition, r.MandatoryWarning, Convert.ToBoolean(r.AllowRetail ?? 0));
 }
 
 public class GetDrugHandler : IRequestHandler<GetDrugQuery, Result<DrugMasterResponse>>
@@ -101,6 +109,11 @@ public class GetDrugHandler : IRequestHandler<GetDrugQuery, Result<DrugMasterRes
                      d.is_psychotropic as IsPsychotropic, d.is_narcotic as IsNarcotic,
                      d.dtqg_drug_code as DtqgDrugCode, d.status as Status,
                      d.route as Route, d.bhyt_code as BhytCode,
+                      d.item_type as ItemType, d.pack_unit as PackUnit, d.pack_factor as PackFactor, d.pack_desc as PackDesc,
+                      d.pack_price as PackPrice, d.pack_price_overridden as PackPriceOverridden, d.min_stock as MinStock,
+                      d.track_lot as TrackLot, d.usage_kind as UsageKind, d.tpcn_ingredients as TpcnIngredients,
+                      d.tpcn_announce_no as TpcnAnnounceNo, d.storage_condition as StorageCondition,
+                      d.mandatory_warning as MandatoryWarning, d.allow_retail as AllowRetail,
                      d.created_at as CreatedAt, d.updated_at as UpdatedAt,
                      (SELECT COUNT(*) FROM diab_his_pha_ddi_rules r WHERE (r.drug1_id = d.ID OR r.drug2_id = d.ID) AND r.deleted_at IS NULL) as InteractionsCount
               FROM diab_his_pha_drugs d
@@ -115,7 +128,9 @@ public class GetDrugHandler : IRequestHandler<GetDrugQuery, Result<DrugMasterRes
             row.AtcCode, row.Strength, row.Unit ?? "", row.Form, row.Manufacturer, row.Country,
             row.Price, row.CategoryId, Convert.ToBoolean(row.RequiresPrescription), Convert.ToBoolean(row.IsPsychotropic), Convert.ToBoolean(row.IsNarcotic),
             row.DtqgDrugCode, row.Status ?? "ACTIVE", row.InteractionsCount, row.CreatedAt, row.UpdatedAt,
-            row.Route, row.BhytCode));
+            row.Route, row.BhytCode, row.ItemType ?? "THUOC", row.PackUnit, row.PackFactor ?? 1, row.PackDesc, row.PackPrice,
+            Convert.ToBoolean(row.PackPriceOverridden ?? 0), row.MinStock, Convert.ToBoolean(row.TrackLot ?? 1), row.UsageKind ?? "SALE",
+            row.TpcnIngredients, row.TpcnAnnounceNo, row.StorageCondition, row.MandatoryWarning, Convert.ToBoolean(row.AllowRetail ?? 0)));
     }
 }
 
@@ -132,26 +147,36 @@ public class CreateDrugHandler : IRequestHandler<CreateDrugCommand, Result<DrugM
         var tenantId = _currentUser.TenantId!.Value;
         var r = cmd.Request;
 
-        // Check duplicate
-        var exists = await conn.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM diab_his_pha_drugs WHERE tenant_id = @tenantId AND code = @code AND deleted_at IS NULL",
-            new { tenantId, code = r.Code });
-        if (exists > 0)
-            return Result<DrugMasterResponse>.Failure("DRUG_CODE_EXISTS", "Mã thuốc đã tồn tại.");
+        var itemType = DrugItemRules.NormalizeType(r.ItemType);
+        var pack = DrugItemRules.ResolvePack(r);
+        // HIS-044 / K-104: ma hang tu sinh TH/TP/VT + so thu tu, khong nhan ma nhap tay.
+        if (conn.State != ConnectionState.Open) conn.Open();
+        using var tx = conn.BeginTransaction();
+        var code = await DrugItemRules.NextCodeAsync(conn, tx, tenantId, itemType);
 
         var newId = Guid.NewGuid().ToString();
         await conn.ExecuteAsync(
-            // BUG-03: ghi ca `name` (cot chuan 9005, nguon that de doc/tim kiem) LAN `name_vi`
-            // (giu dong bo, tranh lech pha 2 cot trung nghia nhu loi cu).
+            // BUG-03: ghi ca `name` (cot chuan 9005) LAN `name_vi` (giu dong bo).
             @"INSERT INTO diab_his_pha_drugs (id, tenant_id, code, name, name_vi, name_en, generic_name, atc_code, strength, unit, form,
-              manufacturer, country, price, category_id, requires_prescription, is_psychotropic, is_narcotic, dtqg_drug_code, status, created_at, updated_at)
+              manufacturer, country, price, category_id, requires_prescription, is_psychotropic, is_narcotic, dtqg_drug_code, status,
+              item_type, pack_unit, pack_factor, pack_desc, pack_price, pack_price_overridden, min_stock, track_lot, usage_kind,
+              tpcn_ingredients, tpcn_announce_no, storage_condition, mandatory_warning, allow_retail, created_at, updated_at)
               VALUES (@newId, @tenantId, @code, @nameVi, @nameVi, @nameEn, @genericName, @atcCode, @strength, @unit, @form,
-              @manufacturer, @country, @price, @categoryId, @rx, @psycho, @narcotic, @dtqgCode, @status, NOW(), NOW())",
-            new { newId, tenantId, code = r.Code, nameVi = r.NameVi, nameEn = r.NameEn, genericName = r.GenericName,
+              @manufacturer, @country, @price, @categoryId, @rx, @psycho, @narcotic, @dtqgCode, @status,
+              @itemType, @packUnit, @packFactor, @packDesc, @packPrice, @packOverridden, @minStock, @trackLot, @usageKind,
+              @tpcnIngredients, @tpcnAnnounceNo, @storageCondition, @mandatoryWarning, @allowRetail, NOW(), NOW())",
+            new { newId, tenantId, code, nameVi = r.NameVi, nameEn = r.NameEn, genericName = r.GenericName,
                   atcCode = r.AtcCode, strength = r.Strength, unit = r.Unit, form = r.Form,
-                  manufacturer = r.Manufacturer, country = r.Country, price = r.Price, categoryId = r.CategoryId,
-                  rx = r.RequiresPrescription ? 1 : 0, psycho = r.IsPsychotropic ? 1 : 0,
-                  narcotic = r.IsNarcotic ? 1 : 0, dtqgCode = r.DtqgDrugCode, status = r.Status });
+                  manufacturer = r.Manufacturer, country = r.Country, price = pack.UnitPrice, categoryId = r.CategoryId,
+                  rx = itemType == "THUOC" && r.RequiresPrescription ? 1 : 0, psycho = r.IsPsychotropic ? 1 : 0,
+                  narcotic = r.IsNarcotic ? 1 : 0, dtqgCode = r.DtqgDrugCode, status = r.Status,
+                  itemType, packUnit = r.PackUnit, packFactor = pack.Factor, packDesc = r.PackDesc,
+                  packPrice = pack.PackPrice, packOverridden = pack.Overridden ? 1 : 0, minStock = r.MinStock,
+                  trackLot = (r.TrackLot ?? true) ? 1 : 0, usageKind = r.UsageKind == "CONSUME" ? "CONSUME" : "SALE",
+                  tpcnIngredients = r.TpcnIngredients, tpcnAnnounceNo = r.TpcnAnnounceNo,
+                  storageCondition = r.StorageCondition, mandatoryWarning = r.MandatoryWarning,
+                  allowRetail = (r.AllowRetail ?? false) ? 1 : 0 }, tx);
+        tx.Commit();
 
         return await new GetDrugHandler(_db, _currentUser).Handle(new GetDrugQuery(newId), ct);
     }
@@ -176,17 +201,31 @@ public class UpdateDrugHandler : IRequestHandler<UpdateDrugCommand, Result<DrugM
         if (exists == 0)
             return Result<DrugMasterResponse>.Failure("DRUG_NOT_FOUND", "Không tìm thấy thuốc.");
 
+        var pack = DrugItemRules.ResolvePack(r);
         await conn.ExecuteAsync(
             @"UPDATE diab_his_pha_drugs SET name=@nameVi, name_vi=@nameVi, name_en=@nameEn, generic_name=@genericName,
               atc_code=@atcCode, strength=@strength, unit=@unit, form=@form, manufacturer=@manufacturer,
               country=@country, price=@price, category_id=@categoryId, requires_prescription=@rx,
-              is_psychotropic=@psycho, is_narcotic=@narcotic, dtqg_drug_code=@dtqgCode, status=@status, updated_at=NOW()
+              is_psychotropic=@psycho, is_narcotic=@narcotic, dtqg_drug_code=@dtqgCode, status=@status,
+              item_type=COALESCE(@itemType, item_type), pack_unit=@packUnit, pack_factor=@packFactor, pack_desc=@packDesc,
+              pack_price=@packPrice, pack_price_overridden=@packOverridden, min_stock=@minStock,
+              track_lot=COALESCE(@trackLot, track_lot), usage_kind=COALESCE(@usageKind, usage_kind),
+              tpcn_ingredients=@tpcnIngredients, tpcn_announce_no=@tpcnAnnounceNo, storage_condition=@storageCondition,
+              mandatory_warning=@mandatoryWarning, allow_retail=COALESCE(@allowRetail, allow_retail), updated_at=NOW()
               WHERE id=@id AND tenant_id=@tenantId",
             new { nameVi = r.NameVi, nameEn = r.NameEn, genericName = r.GenericName, atcCode = r.AtcCode,
                   strength = r.Strength, unit = r.Unit, form = r.Form, manufacturer = r.Manufacturer,
-                  country = r.Country, price = r.Price, categoryId = r.CategoryId,
+                  country = r.Country, price = pack.UnitPrice, categoryId = r.CategoryId,
                   rx = r.RequiresPrescription ? 1 : 0, psycho = r.IsPsychotropic ? 1 : 0,
                   narcotic = r.IsNarcotic ? 1 : 0, dtqgCode = r.DtqgDrugCode, status = r.Status,
+                  itemType = r.ItemType is null ? null : DrugItemRules.NormalizeType(r.ItemType),
+                  packUnit = r.PackUnit, packFactor = pack.Factor, packDesc = r.PackDesc,
+                  packPrice = pack.PackPrice, packOverridden = pack.Overridden ? 1 : 0, minStock = r.MinStock,
+                  trackLot = r.TrackLot is null ? (int?)null : (r.TrackLot.Value ? 1 : 0),
+                  usageKind = r.UsageKind is null ? null : (r.UsageKind == "CONSUME" ? "CONSUME" : "SALE"),
+                  tpcnIngredients = r.TpcnIngredients, tpcnAnnounceNo = r.TpcnAnnounceNo,
+                  storageCondition = r.StorageCondition, mandatoryWarning = r.MandatoryWarning,
+                  allowRetail = r.AllowRetail is null ? (int?)null : (r.AllowRetail.Value ? 1 : 0),
                   id = cmd.Id, tenantId });
 
         return await new GetDrugHandler(_db, _currentUser).Handle(new GetDrugQuery(cmd.Id), ct);
@@ -448,4 +487,41 @@ internal class DrugRow
     // Migration 9180
     public string? Route { get; set; }
     public string? BhytCode { get; set; }
+    // Migration 9262
+    public string? ItemType { get; set; }
+    public string? PackUnit { get; set; }
+    public int? PackFactor { get; set; }
+    public string? PackDesc { get; set; }
+    public decimal? PackPrice { get; set; }
+    public int? PackPriceOverridden { get; set; }
+    public int? MinStock { get; set; }
+    public int? TrackLot { get; set; }
+    public string? UsageKind { get; set; }
+    public string? TpcnIngredients { get; set; }
+    public string? TpcnAnnounceNo { get; set; }
+    public string? StorageCondition { get; set; }
+    public string? MandatoryWarning { get; set; }
+    public int? AllowRetail { get; set; }
+}
+
+// --- Dem so hang theo loai (tab Tat ca / Thuoc / TPCN / Vat tu tren man Danh muc hang hoa) ---
+public record DrugTypeCountsQuery : IRequest<Result<IReadOnlyDictionary<string, int>>>;
+
+public class DrugTypeCountsHandler : IRequestHandler<DrugTypeCountsQuery, Result<IReadOnlyDictionary<string, int>>>
+{
+    private readonly IDapperConnectionFactory _db;
+    private readonly ICurrentUser _currentUser;
+    public DrugTypeCountsHandler(IDapperConnectionFactory db, ICurrentUser currentUser) { _db = db; _currentUser = currentUser; }
+
+    public async Task<Result<IReadOnlyDictionary<string, int>>> Handle(DrugTypeCountsQuery q, CancellationToken ct)
+    {
+        using var conn = ((IDbConnection)_db.CreateConnection());
+        var rows = await conn.QueryAsync<(string ItemType, int Cnt)>(
+            @"SELECT COALESCE(item_type, 'THUOC') AS ItemType, COUNT(*) AS Cnt FROM diab_his_pha_drugs
+              WHERE tenant_id = @tenantId AND deleted_at IS NULL GROUP BY COALESCE(item_type, 'THUOC')",
+            new { tenantId = _currentUser.TenantId!.Value });
+        var dict = new Dictionary<string, int> { ["THUOC"] = 0, ["TPCN"] = 0, ["VATTU"] = 0 };
+        foreach (var r in rows) dict[r.ItemType] = r.Cnt;
+        return Result<IReadOnlyDictionary<string, int>>.Success(dict);
+    }
 }

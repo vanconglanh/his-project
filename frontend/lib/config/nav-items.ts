@@ -314,6 +314,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         permissions: ["tenant.read"],
       },
       {
+        href: "/admin/warehouses",
+        labelKey: "warehouseConfig",
+        icon: Warehouse,
+        // Figma Kho 02.2: WarehouseConfig POST/PUT enforce warehouse.config o backend
+        permissions: ["warehouse.config"],
+      },
+      {
         href: "/admin/rooms",
         labelKey: "rooms",
         icon: DoorOpen,

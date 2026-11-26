@@ -14,6 +14,38 @@ public class PharmacyWarehouseController : ControllerBase
     public PharmacyWarehouseController(IMediator mediator) => _mediator = mediator;
 
     // ─── Warehouses ───────────────────────────────────────────────────────────
+    // ─── Cau hinh kho (Figma 02.2, K-101/K-504) ───────────────────────────────
+    [HttpGet("api/v1/pharmacy/warehouse-config")]
+    [RequirePermission("warehouse.read")]
+    public async Task<IActionResult> ListWarehouseConfig(CancellationToken ct)
+    {
+        var result = await _mediator.Send(new ListWarehouseConfigQuery(), ct);
+        return Ok(new { data = result.Value });
+    }
+
+    [HttpPost("api/v1/pharmacy/warehouse-config")]
+    [RequirePermission("warehouse.config")]
+    public Task<IActionResult> CreateWarehouseConfig([FromBody] WarehouseConfigRequest request, CancellationToken ct)
+        => SaveWarehouseConfig(null, request, ct);
+
+    [HttpPut("api/v1/pharmacy/warehouse-config/{id:int}")]
+    [RequirePermission("warehouse.config")]
+    public Task<IActionResult> UpdateWarehouseConfig(int id, [FromBody] WarehouseConfigRequest request, CancellationToken ct)
+        => SaveWarehouseConfig(id, request, ct);
+
+    private async Task<IActionResult> SaveWarehouseConfig(int? id, WarehouseConfigRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new SaveWarehouseConfigCommand(id, request), ct);
+        if (!result.IsSuccess)
+        {
+            var err = new { error = new { code = result.ErrorCode, message = result.ErrorMessage } };
+            return result.ErrorCode is "PHARMACY_WAREHOUSE_NOT_FOUND" or "BRANCH_NOT_FOUND" ? NotFound(err)
+                 : result.ErrorCode is "WAREHOUSE_CODE_EXISTS" or "WAREHOUSE_CENTRAL_EXISTS" ? Conflict(err)
+                 : BadRequest(err);
+        }
+        return Ok(new { data = result.Value });
+    }
+
     [HttpGet("api/v1/pharmacy/warehouses")]
     [RequirePermission("warehouse.read")]
     public async Task<IActionResult> ListWarehouses(CancellationToken ct)

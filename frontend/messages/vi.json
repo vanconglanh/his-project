@@ -128,6 +128,7 @@
     "bhyt": "BHYT",
     "tenants": "Phòng khám",
     "branches": "Chi nhánh",
+    "warehouseConfig": "Cấu hình kho",
     "rooms": "Danh mục phòng khám",
     "vouchers": "Voucher",
     "users": "Người dùng",
@@ -138,7 +139,7 @@
     "labradResults": "Kết quả CLS",
     "labPartners": "Đối tác lab",
     "labIntegration": "Tích hợp lab",
-    "drugs": "Danh mục thuốc",
+    "drugs": "Danh mục hàng hóa",
     "stockTransfers": "Điều chuyển kho",
     "dispense": "Phát thuốc",
     "dtqg": "ĐTQG",
@@ -789,7 +790,7 @@
     }
   },
   "Drug": {
-    "title": "Danh mục thuốc",
+    "title": "Danh mục hàng hóa",
     "forms": {
       "TABLET": "Viên nén",
       "CAPSULE": "Viên nang",

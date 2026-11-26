@@ -16,8 +16,12 @@ export type DrugForm =
   | "SUPPOSITORY"
   | "OTHER";
 
+export type ItemType = "THUOC" | "TPCN" | "VATTU";
+export type UsageKind = "SALE" | "CONSUME";
+
 export interface DrugMasterRequest {
-  code: string;
+  /** Tu sinh TH/TP/VT khi tao (HIS-044); gui rong khi tao moi. */
+  code?: string;
   name_vi: string;
   name_en?: string;
   generic_name?: string;
@@ -36,10 +40,26 @@ export interface DrugMasterRequest {
   status?: "ACTIVE" | "INACTIVE";
   /** Duong dung chuan hoa trong danh muc (uong|tiem_duoi_da|...), co the rong. */
   route?: string | null;
+  // Module Kho (migration 9262)
+  item_type?: ItemType;
+  pack_unit?: string | null;
+  pack_factor?: number;
+  pack_desc?: string | null;
+  pack_price?: number | null;
+  pack_price_overridden?: boolean;
+  min_stock?: number | null;
+  track_lot?: boolean;
+  usage_kind?: UsageKind;
+  tpcn_ingredients?: string | null;
+  tpcn_announce_no?: string | null;
+  storage_condition?: string | null;
+  mandatory_warning?: string | null;
+  allow_retail?: boolean;
 }
 
 export interface DrugMasterResponse extends DrugMasterRequest {
   id: string;
+  code: string;
   tenant_id: string;
   interactions_count?: number;
   created_at: string;
@@ -72,6 +92,7 @@ export interface DrugListParams {
   requires_prescription?: boolean;
   atc_code?: string;
   category_id?: string;
+  item_type?: ItemType;
 }
 
 export interface DrugImportResult {
@@ -86,8 +107,8 @@ export interface DrugImportResult {
 
 export async function listDrugs(
   params?: DrugListParams
-): Promise<{ data: DrugMasterResponse[]; meta: ApiMeta }> {
-  const { data } = await apiClient.get<{ data: DrugMasterResponse[]; meta: ApiMeta }>("/drugs", { params });
+): Promise<{ data: DrugMasterResponse[]; meta: ApiMeta & { type_counts?: Record<ItemType, number> } }> {
+  const { data } = await apiClient.get<{ data: DrugMasterResponse[]; meta: ApiMeta & { type_counts?: Record<ItemType, number> } }>("/drugs", { params });
   return data;
 }
 

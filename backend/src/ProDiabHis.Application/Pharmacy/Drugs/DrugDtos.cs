@@ -8,7 +8,7 @@ public record DrugMasterRequest(
     string? AtcCode,
     string? Strength,
     string Unit,
-    string Form,
+    string? Form,
     string? Manufacturer,
     string? Country,
     decimal? Price,
@@ -17,7 +17,22 @@ public record DrugMasterRequest(
     bool IsPsychotropic,
     bool IsNarcotic,
     string? DtqgDrugCode,
-    string Status);
+    string Status,
+    // Module Kho (migration 9262). Tham so tuy chon o cuoi; ma hang luon tu sinh TH/TP/VT khi tao.
+    string? ItemType = null,
+    string? PackUnit = null,
+    int? PackFactor = null,
+    string? PackDesc = null,
+    decimal? PackPrice = null,
+    bool? PackPriceOverridden = null,
+    int? MinStock = null,
+    bool? TrackLot = null,
+    string? UsageKind = null,
+    string? TpcnIngredients = null,
+    string? TpcnAnnounceNo = null,
+    string? StorageCondition = null,
+    string? MandatoryWarning = null,
+    bool? AllowRetail = null);
 
 public record DrugMasterResponse(
     string Id,
@@ -44,7 +59,22 @@ public record DrugMasterResponse(
     DateTime UpdatedAt,
     // Migration 9180 (tham so tuy chon o cuoi de khong pha cac call site positional hien co)
     string? Route = null,
-    string? BhytCode = null);
+    string? BhytCode = null,
+    // Migration 9262 (module Kho)
+    string ItemType = "THUOC",
+    string? PackUnit = null,
+    int PackFactor = 1,
+    string? PackDesc = null,
+    decimal? PackPrice = null,
+    bool PackPriceOverridden = false,
+    int? MinStock = null,
+    bool TrackLot = true,
+    string UsageKind = "SALE",
+    string? TpcnIngredients = null,
+    string? TpcnAnnounceNo = null,
+    string? StorageCondition = null,
+    string? MandatoryWarning = null,
+    bool AllowRetail = false);
 
 public record DrugCategory(string Id, string Code, string Name, string? ParentId);
 

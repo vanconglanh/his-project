@@ -24,14 +24,16 @@ public class DrugsController : ControllerBase
         [FromQuery] bool? requires_prescription,
         [FromQuery] string? atc_code,
         [FromQuery] int? category_id,
+        [FromQuery] string? item_type,
         [FromQuery] int page = 1,
         [FromQuery] int page_size = 20,
         CancellationToken ct = default)
     {
         var searchTerm = q ?? search;
-        var result = await _mediator.Send(new ListDrugsQuery(searchTerm, status, requires_prescription, atc_code, category_id, page, Math.Min(page_size, 100)), ct);
+        var result = await _mediator.Send(new ListDrugsQuery(searchTerm, status, requires_prescription, atc_code, category_id, page, Math.Min(page_size, 100), item_type), ct);
         var paged = result.Value!;
-        return Ok(new { data = paged.Items, meta = new { page = paged.Page, page_size = paged.PageSize, total = paged.Total } });
+        var counts = (await _mediator.Send(new DrugTypeCountsQuery(), ct)).Value;
+        return Ok(new { data = paged.Items, meta = new { page = paged.Page, page_size = paged.PageSize, total = paged.Total, type_counts = counts } });
     }
 
     // POST /api/v1/drugs/import  (must be before /{id} to avoid route conflict)

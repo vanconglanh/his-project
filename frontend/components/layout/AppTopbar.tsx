@@ -24,7 +24,7 @@ const BREADCRUMB_MAP: Record<string, string> = {
   "/reports": "Báo cáo",
   "/admin": "Quản trị",
   "/billings": "Hoá đơn",
-  "/drugs": "Danh mục thuốc",
+  "/drugs": "Danh mục hàng hóa",
   "/nurse": "Điều dưỡng",
   "/services": "Dịch vụ",
   "/help": "Trung tâm trợ giúp",
