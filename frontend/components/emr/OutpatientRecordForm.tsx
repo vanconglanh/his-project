@@ -150,7 +150,7 @@ export function OutpatientRecordForm(p: OutpatientRecordFormProps) {
             </ul>
           ) : (
             <EmptyBox icon={Pill} title={p.drugError ? "Không tải được đơn thuốc" : "Chưa có thuốc xử trí"}
-              desc="Thuốc tự hiện ở đây sau khi đơn được ký ở tab Xử trí thuốc">
+              desc="Thuốc sẽ tự hiện ở đây sau khi lưu ở tab Xử trí thuốc">
               {!readOnly && <Button type="button" className="gap-1.5" onClick={() => p.onGoTab("prescription")}><Plus className="h-4 w-4" aria-hidden="true" />Thêm thuốc</Button>}
             </EmptyBox>
           )}

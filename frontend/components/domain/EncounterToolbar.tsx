@@ -47,6 +47,7 @@ export interface EncounterToolbarProps {
   /** Chỉ bệnh án đã lưu bằng mẫu Bệnh án ngoại trú mới in được. */
   canPrintEncounter?: boolean;
   onPrintCls: () => void;
+  onPrintRx: () => void;
 }
 
 /** HIS-006: canh bao roi trang khi con du lieu chua luu (gan o thanh hanh dong, luon co tren man kham). */
@@ -114,13 +115,14 @@ export function EncounterToolbar({
   onPrintEncounter,
   canPrintEncounter = true,
   onPrintCls,
+  onPrintRx,
 }: EncounterToolbarProps) {
   useUnsavedGuard(encounterId ?? "");
   const isWaiting = status === "WAITING";
   const isInProgress = status === "IN_PROGRESS";
 
   return (
-    <div className="sticky top-0 z-20 -mx-4 flex min-h-14 flex-wrap items-center gap-2 border-b border-border bg-card/95 px-4 py-2 backdrop-blur xl:-mx-6 xl:px-6">
+    <div className="sticky -top-4 z-20 -mx-4 flex min-h-[61px] flex-wrap items-center gap-2 border-b border-border bg-card/95 px-4 py-2 backdrop-blur md:-top-6 md:-mx-6 md:px-6">
       {isWaitingCls ? (
         <HisStatusBadge variant="waiting">Chờ kết quả CLS</HisStatusBadge>
       ) : (
@@ -192,7 +194,8 @@ export function EncounterToolbar({
             <DropdownMenuItem onClick={onPrintEncounter} disabled={!canPrintEncounter}>
               {canPrintEncounter ? "In bệnh án ngoại trú" : "In bệnh án (cần mẫu Bệnh án ngoại trú đã ký số)"}
             </DropdownMenuItem>
-            <DropdownMenuItem onClick={onPrintCls}>In phiếu chỉ định CLS</DropdownMenuItem>
+            <DropdownMenuItem onClick={onPrintCls}>In phiếu chỉ định</DropdownMenuItem>
+            <DropdownMenuItem onClick={onPrintRx}>In đơn thuốc</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 

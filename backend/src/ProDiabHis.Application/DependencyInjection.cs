@@ -16,6 +16,9 @@ public static class DependencyInjection
 
         // Danh muc hanh chinh (reference data, cache 24h) - dung cho API catalog + validator dia chi BN.
         services.AddScoped<Catalog.IAdministrativeCatalog, Catalog.AdministrativeCatalog>();
+        services.AddScoped<CLS.ClsOrderSheetStore>();
+        services.AddScoped<CLS.IClsPriceLookup, CLS.ClsPriceLookup>();
+        services.AddScoped<CLS.IPlannedServices, CLS.PlannedServices>();
 
         services.AddValidatorsFromAssembly(typeof(DependencyInjection).Assembly);
 

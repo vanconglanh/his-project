@@ -1,4 +1,4 @@
--- 9263: module Kho theo Figma, K-102/K-104 + Lark HIS-044 (Cam chot 27/11/2026: "doi luon").
+-- 9268: module Kho theo Figma, K-102/K-104 + Lark HIS-044 (Cam chot 27/11/2026: "doi luon").
 --  1) Ba ma Asta (AstaMega, AstaPelli, Astaviton) chuyen tu Ke don sang TPCN, cho ban le.
 --  2) Doi toan bo ma hang cu sang dinh dang tu sinh TH/TP/VT + so thu tu (theo thu tu ma cu tang dan).
 --     Ma cu giu o cot legacy_code; XML BHYT van xuat ma cu cho hang co legacy_code.
@@ -25,8 +25,8 @@ SET item_type = 'TPCN', requires_prescription = 0, requires_rx = 0, allow_retail
 WHERE item_type = 'THUOC' AND deleted_at IS NULL
   AND (name LIKE 'AstaMega%' OR name LIKE 'AstaPelli%' OR name LIKE 'Astaviton%');
 
-DROP TEMPORARY TABLE IF EXISTS _tmp_9263;
-CREATE TEMPORARY TABLE _tmp_9263 AS
+DROP TEMPORARY TABLE IF EXISTS _tmp_9268;
+CREATE TEMPORARY TABLE _tmp_9268 AS
 SELECT d.id, d.tenant_id,
        CASE d.item_type WHEN 'TPCN' THEN 'TP' WHEN 'VATTU' THEN 'VT' ELSE 'TH' END AS prefix,
        ROW_NUMBER() OVER (PARTITION BY d.tenant_id, d.item_type ORDER BY d.code, d.id) AS rn
@@ -34,16 +34,16 @@ FROM diab_his_pha_drugs d
 WHERE NOT (d.code REGEXP CONCAT('^', CASE d.item_type WHEN 'TPCN' THEN 'TP' WHEN 'VATTU' THEN 'VT' ELSE 'TH' END, '[0-9]+$'));
 
 -- So bat dau = so lon nhat dang co cua tien to (neu chay lai sau khi da tao hang moi).
-DROP TEMPORARY TABLE IF EXISTS _tmp_9263_base;
-CREATE TEMPORARY TABLE _tmp_9263_base AS
+DROP TEMPORARY TABLE IF EXISTS _tmp_9268_base;
+CREATE TEMPORARY TABLE _tmp_9268_base AS
 SELECT t.tenant_id, t.prefix,
        COALESCE((SELECT MAX(CAST(SUBSTRING(x.code, 3) AS UNSIGNED)) FROM diab_his_pha_drugs x
                  WHERE x.tenant_id = t.tenant_id AND x.code REGEXP CONCAT('^', t.prefix, '[0-9]+$')), 0) AS base_no
-FROM (SELECT DISTINCT tenant_id, prefix FROM _tmp_9263) t;
+FROM (SELECT DISTINCT tenant_id, prefix FROM _tmp_9268) t;
 
 UPDATE diab_his_pha_drugs d
-JOIN _tmp_9263 t ON t.id = d.id
-JOIN _tmp_9263_base b ON b.tenant_id = t.tenant_id AND b.prefix = t.prefix
+JOIN _tmp_9268 t ON t.id = d.id
+JOIN _tmp_9268_base b ON b.tenant_id = t.tenant_id AND b.prefix = t.prefix
 SET d.legacy_code = COALESCE(d.legacy_code, d.code),
     d.code = CONCAT(t.prefix, LPAD(b.base_no + t.rn, 3, '0')),
     d.updated_at = NOW();
@@ -55,5 +55,5 @@ WHERE code REGEXP '^(TH|TP|VT)[0-9]+$'
 GROUP BY tenant_id, LEFT(code, 2)
 ON DUPLICATE KEY UPDATE last_no = GREATEST(last_no, VALUES(last_no));
 
-DROP TEMPORARY TABLE IF EXISTS _tmp_9263;
-DROP TEMPORARY TABLE IF EXISTS _tmp_9263_base;
+DROP TEMPORARY TABLE IF EXISTS _tmp_9268;
+DROP TEMPORARY TABLE IF EXISTS _tmp_9268_base;

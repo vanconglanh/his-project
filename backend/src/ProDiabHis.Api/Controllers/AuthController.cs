@@ -87,6 +87,29 @@ public class AuthController : ControllerBase
         return Ok(new { data = new { message = "Dang xuat thanh cong" }, meta = new { } });
     }
 
+    /// <summary>Ghi nhat ky ly do dang xuat (het thoi gian cho, tu bam, gia han loi...) de thong ke</summary>
+    /// <remarks>Cho phep an danh vi luc gia han loi access token da het han; BE tu kiem user thuoc tenant.</remarks>
+    [HttpPost("session-events")]
+    [AllowAnonymous]
+    [ProducesResponseType(StatusCodes.Status204NoContent)]
+    public async Task<IActionResult> SessionEvent(
+        [FromBody] SessionEventRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _mediator.Send(new SessionEventCommand(
+                request.Reason ?? "OTHER", request.Detail, request.PagePath,
+                request.UserId, request.TenantId,
+                Request.Headers.UserAgent.ToString(),
+                HttpContext.Connection.RemoteIpAddress?.ToString()), cancellationToken);
+        }
+        catch
+        {
+            // Nhat ky khong duoc lam hong luong dang xuat cua nguoi dung
+        }
+        return NoContent();
+    }
+
     /// <summary>Gui email reset password (public — luon 204 de chong enumeration)</summary>
     [HttpPost("forgot-password")]
     [AllowAnonymous]
@@ -126,3 +149,5 @@ public record Verify2faRequest(
     [property: System.Text.Json.Serialization.JsonPropertyName("code")] string Code);
 public record ForgotPasswordApiRequest(string Email);
 public record ResetPasswordApiRequest(string Token, string NewPassword);
+/// <summary>FE gui khi dang xuat (snake_case: reason, detail, page_path, user_id, tenant_id).</summary>
+public record SessionEventRequest(string? Reason, string? Detail, string? PagePath, Guid? UserId, int? TenantId);

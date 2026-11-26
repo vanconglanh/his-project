@@ -230,9 +230,9 @@ public class OutpatientRecordPrintTests
             new PrescribedDrugLine { DrugName = "Janumet 50mg/500mg", Strength = "50 mg + 500 mg", Unit = "Viên", Quantity = 15m, MorningDose = 0.5m },
         });
         Assert.Equal(
-            "1. Metformin 500mg, 60 Viên, sáng 1 - tối 1, Sau ăn\n"
-            + "2. Amlodipine 5mg, 30 Viên, 5mg, 2 lần/ngày, Uống sau ăn\n"
-            + "3. Janumet 50mg/500mg, 15 Viên, sáng 0,5", text);
+            "Metformin 500mg × 2 viên/ngày, sau ăn\n"
+            + "Amlodipine 5mg, 30 viên, 5mg, 2 lần/ngày, Uống sau ăn\n"
+            + "Janumet 50mg/500mg × 0,5 viên/ngày", text);
     }
 
     [Fact]

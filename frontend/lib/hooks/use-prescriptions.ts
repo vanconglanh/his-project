@@ -13,7 +13,14 @@ import {
   signPrescription,
   cancelPrescription,
   getDdiCheck,
+  savePrescription,
+  listPrescriptionTemplates,
+  createPrescriptionTemplate,
+  deletePrescriptionTemplate,
+  type SavePrescriptionItem,
+  type SavePrescriptionRequest,
   type PrescriptionListParams,
+  type PrescriptionListResponse,
   type PrescriptionCreateRequest,
   type PrescriptionItemRequest,
 } from "../api/prescriptions";
@@ -79,6 +86,49 @@ export function useUpdatePrescription(id: string) {
       toast.error(getErrorMessage(error, "Cập nhật thất bại"));
     },
   });
+}
+
+/** Lưu cả toa nháp; lỗi do nơi gọi tự báo. */
+export function useSavePrescription() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, body }: { id?: string; body: SavePrescriptionRequest }) => savePrescription(id, body),
+    // Đưa bản vừa lưu vào danh sách ngay, tránh tab đọc dữ liệu cũ rồi tạo toa trùng
+    onSuccess: (saved) =>
+      qc.setQueryData<PrescriptionListResponse>(prescriptionKeys.list({ encounter_id: saved.encounter_id, page_size: 50 }), (old) =>
+        old && { ...old, data: [saved, ...old.data.filter((p) => p.id !== saved.id)] }),
+    onSettled: () => qc.invalidateQueries({ queryKey: prescriptionKeys.all }),
+  });
+}
+
+/** Toa mẫu của bác sĩ đang đăng nhập. */
+export function usePrescriptionTemplates() {
+  const qc = useQueryClient();
+  const key = ["prescription-templates"];
+  const { data } = useQuery({ queryKey: key, queryFn: listPrescriptionTemplates, staleTime: 5 * 60_000 });
+  return {
+    list: data ?? [],
+    create: async (name: string, items: SavePrescriptionItem[]) => {
+      try {
+        await createPrescriptionTemplate(name, items);
+        await qc.invalidateQueries({ queryKey: key });
+        toast.success("Đã lưu toa mẫu");
+        return true;
+      } catch (e) {
+        toast.error(getErrorMessage(e, "Lưu toa mẫu thất bại"));
+        return false;
+      }
+    },
+    remove: async (id: string) => {
+      try {
+        await deletePrescriptionTemplate(id);
+        await qc.invalidateQueries({ queryKey: key });
+        toast.success("Đã xoá toa mẫu");
+      } catch (e) {
+        toast.error(getErrorMessage(e, "Xoá toa mẫu thất bại"));
+      }
+    },
+  };
 }
 
 export function useDeletePrescription() {

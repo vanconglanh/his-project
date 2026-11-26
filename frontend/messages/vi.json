@@ -48,7 +48,8 @@
       "message": "Phiên làm việc sắp hết do không hoạt động. Bạn có muốn tiếp tục làm việc không?",
       "countdown": "Tự động đăng xuất sau {seconds}",
       "extendButton": "Tiếp tục làm việc",
-      "logoutButton": "Đăng xuất"
+      "logoutButton": "Đăng xuất",
+      "offline": "Mất kết nối máy chủ — phiên vẫn được giữ, hệ thống đang tự thử lại…"
     },
     "loginTitle": "Đăng nhập",
     "loginSubtitle": "Nhập thông tin để truy cập hệ thống",

@@ -443,7 +443,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 
 - `9261_emr_quick_hints.sql`: Chan doan ban dau cua mau TT32 khong con bat buoc; danh muc Goi y nhanh (nhom HINT_*). Khong sua benh an. Idempotent.
 
-## Module Kho theo Figma, dot 1 (9262-9263) - 2026-11-27
+## Module Kho theo Figma, dot 1 (9267-9268) - 2026-11-27
 
-- `9262_kho_item_master.sql`: Danh muc hang hoa (loai hang, quy cach + he so, 2 gia ban, ton toi thieu, Tinh kho/Dich vu, thong tin TPCN), bo dem ma TH/TP/VT, danh muc DRUG_UNIT/PACK_UNIT, cot kho tong + bang gan nhan su kho, quyen `warehouse.config`. Idempotent.
-- `9263_kho_item_code_renumber.sql`: 3 ma Asta sang TPCN; doi toan bo ma hang cu sang TH/TP/VT + so (ma cu luu `legacy_code`, XML BHYT van xuat ma cu). Idempotent. Backup bang diab_his_pha_drugs truoc khi chay.
+- `9267_kho_item_master.sql`: Danh muc hang hoa (loai hang, quy cach + he so, 2 gia ban, ton toi thieu, Tinh kho/Dich vu, thong tin TPCN), bo dem ma TH/TP/VT, danh muc DRUG_UNIT/PACK_UNIT, cot kho tong + bang gan nhan su kho, quyen `warehouse.config`. Idempotent.
+- `9268_kho_item_code_renumber.sql`: 3 ma Asta sang TPCN; doi toan bo ma hang cu sang TH/TP/VT + so (ma cu luu `legacy_code`, XML BHYT van xuat ma cu). Idempotent. Backup bang diab_his_pha_drugs truoc khi chay.

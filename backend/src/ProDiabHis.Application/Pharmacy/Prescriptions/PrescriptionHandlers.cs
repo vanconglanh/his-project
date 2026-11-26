@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using Dapper;
 using FluentValidation;
 using MediatR;
@@ -121,7 +121,7 @@ public class ListPrescriptionsHandler : IRequestHandler<ListPrescriptionsQuery, 
                    p.dtqg_code as DtqgCode, NULL as DtqgStatus,
                    (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                      WHERE i.prescription_id = p.id AND i.deleted_at IS NULL) as TotalAmount, p.note as Note,
-                   p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion
+                   p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion, p.allergy_note as AllergyNote, p.default_days as DefaultDays, p.prescription_no as PrescriptionNo
             FROM diab_his_pha_prescriptions p
             WHERE {whereClause}
             ORDER BY p.created_at DESC
@@ -188,17 +188,19 @@ public class ListPrescriptionsHandler : IRequestHandler<ListPrescriptionsQuery, 
         if (presIds.Count > 0)
         {
             var itemRows = await conn.QueryAsync<PrescriptionItemRow>(
-                @"SELECT i.id as Id, i.prescription_id as PrescriptionId, i.drug_id as DrugId, d.name as DrugName,
-                         d.strength as Strength, d.unit as Unit,
+                @"SELECT i.id as Id, i.prescription_id as PrescriptionId, COALESCE(i.drug_id, '') as DrugId, COALESCE(d.name, i.drug_name) as DrugName,
+                         COALESCE(d.strength, i.drug_strength) as Strength, COALESCE(d.unit, i.unit) as Unit,
                          i.dosage as Dosage, i.frequency as Frequency, i.route as Route,
                          i.duration_days as DurationDays, i.quantity as Quantity,
                          i.note as Instructions, NULL as BatchDispensedJson,
                      i.morning_dose as MorningDose, i.noon_dose as NoonDose,
                      i.afternoon_dose as AfternoonDose, i.evening_dose as EveningDose,
-                     i.cach_dung as CachDung
+                     i.cach_dung as CachDung, i.dose_unit as DoseUnit, i.is_manual_quantity as IsManualQuantity,
+                     i.unit_price as UnitPrice, i.line_total as LineTotal, d.generic_name as GenericName
                   FROM diab_his_pha_prescription_items i
-                  JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-                  WHERE i.prescription_id IN @presIds AND i.tenant_id = @tenantId AND i.deleted_at IS NULL",
+                  LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+                  WHERE i.prescription_id IN @presIds AND i.tenant_id = @tenantId AND i.deleted_at IS NULL
+                  ORDER BY i.sort_order, i.created_at, i.id",
                 new { presIds, tenantId });
             foreach (var ir in itemRows)
             {
@@ -238,7 +240,8 @@ public class ListPrescriptionsHandler : IRequestHandler<ListPrescriptionsQuery, 
             doctorName,
             r.Status ?? "DRAFT", r.PrescribedAt,
             r.SignedAt, r.SignedBy, r.DtqgCode, r.DtqgStatus ?? "NONE",
-            items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion);
+            items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion,
+            r.AllergyNote, r.DefaultDays, r.PrescriptionNo);
 }
 
 public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Result<PrescriptionResponse>>
@@ -267,7 +270,7 @@ public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Resu
                      p.dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                      WHERE i.prescription_id = p.id AND i.deleted_at IS NULL) as TotalAmount, p.note as Note,
-                     p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion
+                     p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion, p.allergy_note as AllergyNote, p.default_days as DefaultDays, p.prescription_no as PrescriptionNo
               FROM diab_his_pha_prescriptions p
               WHERE p.id = @id AND p.tenant_id = @tenantId AND p.deleted_at IS NULL",
             new { id = q.Id.ToString(), tenantId });
@@ -308,17 +311,19 @@ public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Resu
         }
 
         var items = await conn.QueryAsync<PrescriptionItemRow>(
-            @"SELECT i.id as Id, i.drug_id as DrugId, d.name as DrugName,
-                     d.strength as Strength, d.unit as Unit,
+            @"SELECT i.id as Id, COALESCE(i.drug_id, '') as DrugId, COALESCE(d.name, i.drug_name) as DrugName,
+                     COALESCE(d.strength, i.drug_strength) as Strength, COALESCE(d.unit, i.unit) as Unit,
                      i.dosage as Dosage, i.frequency as Frequency, i.route as Route,
                      i.duration_days as DurationDays, i.quantity as Quantity,
                      i.note as Instructions, NULL as BatchDispensedJson,
                      i.morning_dose as MorningDose, i.noon_dose as NoonDose,
                      i.afternoon_dose as AfternoonDose, i.evening_dose as EveningDose,
-                     i.cach_dung as CachDung
+                     i.cach_dung as CachDung, i.dose_unit as DoseUnit, i.is_manual_quantity as IsManualQuantity,
+                     i.unit_price as UnitPrice, i.line_total as LineTotal, d.generic_name as GenericName
               FROM diab_his_pha_prescription_items i
-              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL",
+              LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL
+              ORDER BY i.sort_order, i.created_at, i.id",
             new { presId = pres.Id, tenantId });
 
         var itemResponses = items.Select(MapItem).ToList();
@@ -336,7 +341,8 @@ public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Resu
             r.DrugId, r.DrugName ?? "", r.Strength, r.Unit,
             r.Dosage, r.Frequency, r.Route, r.DurationDays, r.Quantity,
             r.Instructions, null,
-            r.MorningDose, r.NoonDose, r.AfternoonDose, r.EveningDose, r.CachDung);
+            r.MorningDose, r.NoonDose, r.AfternoonDose, r.EveningDose, r.CachDung,
+            r.DoseUnit, r.IsManualQuantity, r.UnitPrice, r.LineTotal, r.GenericName);
 
     private static PrescriptionResponse MapPresRow(PrescriptionRow r, PatientSummary? patient,
         string? doctorName, IReadOnlyList<PrescriptionItemResponse> items, IReadOnlyList<DdiWarning> warnings) =>
@@ -349,7 +355,8 @@ public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Resu
             doctorName,
             r.Status ?? "DRAFT", r.PrescribedAt,
             r.SignedAt, r.SignedBy, r.DtqgCode, r.DtqgStatus ?? "NONE",
-            items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion);
+            items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion,
+            r.AllergyNote, r.DefaultDays, r.PrescriptionNo);
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -405,14 +412,17 @@ public class CreatePrescriptionCommandValidator : AbstractValidator<CreatePrescr
 
 public class CreatePrescriptionHandler : IRequestHandler<CreatePrescriptionCommand, Result<PrescriptionResponse>>
 {
+    private readonly ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? _followUp;
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditService _audit;
     private readonly ProDiabHis.Application.Common.Interfaces.IPackageEntitlementService _packageEntitlement;
 
     public CreatePrescriptionHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IAuditService audit,
-        ProDiabHis.Application.Common.Interfaces.IPackageEntitlementService packageEntitlement)
+        ProDiabHis.Application.Common.Interfaces.IPackageEntitlementService packageEntitlement,
+        ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? followUp = null)
     {
+        _followUp = followUp;
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
@@ -540,6 +550,7 @@ public class CreatePrescriptionHandler : IRequestHandler<CreatePrescriptionComma
             }
         }
 
+        await PrescriptionFollowUp.SyncAsync(conn, _followUp, presId, tenantId, ct);
         await _audit.LogAsync("CREATE", "diab_his_pha_prescriptions", presId, new { status = "DRAFT" }, ct);
 
         var response = await GetById(conn, presId, tenantId, ct);
@@ -556,7 +567,7 @@ public class CreatePrescriptionHandler : IRequestHandler<CreatePrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
               FROM diab_his_pha_prescriptions WHERE id = @presId AND tenant_id = @tenantId",
             new { presId, tenantId });
 
@@ -564,17 +575,19 @@ public class CreatePrescriptionHandler : IRequestHandler<CreatePrescriptionComma
         // day du item o Handle() ben tren. Load lai item vua luu (giong GetPrescriptionHandler)
         // de tra ve dung du lieu, tranh FE dieu huong sang trang chi tiet bang response rong.
         var items = await conn.QueryAsync<PrescriptionItemRow>(
-            @"SELECT i.id as Id, i.drug_id as DrugId, d.name as DrugName,
-                     d.strength as Strength, d.unit as Unit,
+            @"SELECT i.id as Id, COALESCE(i.drug_id, '') as DrugId, COALESCE(d.name, i.drug_name) as DrugName,
+                     COALESCE(d.strength, i.drug_strength) as Strength, COALESCE(d.unit, i.unit) as Unit,
                      i.dosage as Dosage, i.frequency as Frequency, i.route as Route,
                      i.duration_days as DurationDays, i.quantity as Quantity,
                      i.note as Instructions, NULL as BatchDispensedJson,
                      i.morning_dose as MorningDose, i.noon_dose as NoonDose,
                      i.afternoon_dose as AfternoonDose, i.evening_dose as EveningDose,
-                     i.cach_dung as CachDung
+                     i.cach_dung as CachDung, i.dose_unit as DoseUnit, i.is_manual_quantity as IsManualQuantity,
+                     i.unit_price as UnitPrice, i.line_total as LineTotal, d.generic_name as GenericName
               FROM diab_his_pha_prescription_items i
-              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL",
+              LEFT JOIN diab_his_pha_drugs d ON d.id = i.drug_id
+              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL
+              ORDER BY i.sort_order, i.created_at, i.id",
             new { presId, tenantId });
         var itemResponses = items.Select(GetPrescriptionHandler.MapItem).ToList();
 
@@ -587,7 +600,8 @@ public class CreatePrescriptionHandler : IRequestHandler<CreatePrescriptionComma
             null, null, null,
             pres.Status ?? "DRAFT", pres.PrescribedAt,
             pres.SignedAt, pres.SignedBy, pres.DtqgCode, pres.DtqgStatus ?? "NONE",
-            itemResponses, [], pres.TotalAmount, pres.Note, pres.CreatedAt, pres.UpdatedAt, pres.RowVersion);
+            itemResponses, [], pres.TotalAmount, pres.Note, pres.CreatedAt, pres.UpdatedAt, pres.RowVersion,
+            pres.AllergyNote, pres.DefaultDays, pres.PrescriptionNo);
     }
 }
 
@@ -640,7 +654,7 @@ public class UpdatePrescriptionHandler : IRequestHandler<UpdatePrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
               FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId",
             new { id = cmd.Id.ToString(), tenantId });
 
@@ -652,17 +666,21 @@ public class UpdatePrescriptionHandler : IRequestHandler<UpdatePrescriptionComma
             null, null, null,
             pres.Status ?? "DRAFT", pres.PrescribedAt, pres.SignedAt, pres.SignedBy,
             pres.DtqgCode, pres.DtqgStatus ?? "NONE", [], [], pres.TotalAmount, pres.Note,
-            pres.CreatedAt, pres.UpdatedAt, pres.RowVersion));
+            pres.CreatedAt, pres.UpdatedAt, pres.RowVersion,
+            pres.AllergyNote, pres.DefaultDays, pres.PrescriptionNo));
     }
 }
 
 public class DeletePrescriptionHandler : IRequestHandler<DeletePrescriptionCommand, Result<bool>>
 {
+    private readonly ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? _followUp;
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
 
-    public DeletePrescriptionHandler(IDapperConnectionFactory db, ICurrentUser currentUser)
+    public DeletePrescriptionHandler(IDapperConnectionFactory db, ICurrentUser currentUser,
+        ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? followUp = null)
     {
+        _followUp = followUp;
         _db = db;
         _currentUser = currentUser;
     }
@@ -685,17 +703,21 @@ public class DeletePrescriptionHandler : IRequestHandler<DeletePrescriptionComma
             "UPDATE diab_his_pha_prescriptions SET deleted_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
             new { id = cmd.Id.ToString(), tenantId });
 
+        await PrescriptionFollowUp.SyncAsync(conn, _followUp, cmd.Id.ToString(), tenantId, ct);
         return Result<bool>.Success(true);
     }
 }
 
 public class AddPrescriptionItemsHandler : IRequestHandler<AddPrescriptionItemsCommand, Result<IReadOnlyList<PrescriptionItemResponse>>>
 {
+    private readonly ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? _followUp;
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
 
-    public AddPrescriptionItemsHandler(IDapperConnectionFactory db, ICurrentUser currentUser)
+    public AddPrescriptionItemsHandler(IDapperConnectionFactory db, ICurrentUser currentUser,
+        ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? followUp = null)
     {
+        _followUp = followUp;
         _db = db;
         _currentUser = currentUser;
     }
@@ -751,17 +773,21 @@ public class AddPrescriptionItemsHandler : IRequestHandler<AddPrescriptionItemsC
                 item.MorningDose, item.NoonDose, item.AfternoonDose, item.EveningDose, item.CachDung));
         }
 
+        await PrescriptionFollowUp.SyncAsync(conn, _followUp, presId, tenantId, ct);
         return Result<IReadOnlyList<PrescriptionItemResponse>>.Success(addedItems);
     }
 }
 
 public class RemovePrescriptionItemHandler : IRequestHandler<RemovePrescriptionItemCommand, Result<bool>>
 {
+    private readonly ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? _followUp;
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
 
-    public RemovePrescriptionItemHandler(IDapperConnectionFactory db, ICurrentUser currentUser)
+    public RemovePrescriptionItemHandler(IDapperConnectionFactory db, ICurrentUser currentUser,
+        ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? followUp = null)
     {
+        _followUp = followUp;
         _db = db;
         _currentUser = currentUser;
     }
@@ -784,6 +810,7 @@ public class RemovePrescriptionItemHandler : IRequestHandler<RemovePrescriptionI
             "UPDATE diab_his_pha_prescription_items SET deleted_at = NOW() WHERE id = @itemId AND tenant_id = @tenantId",
             new { itemId = cmd.ItemId.ToString(), tenantId });
 
+        await PrescriptionFollowUp.SyncAsync(conn, _followUp, cmd.PrescriptionId.ToString(), tenantId, ct);
         return Result<bool>.Success(true);
     }
 }
@@ -822,7 +849,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
               FROM diab_his_pha_prescriptions
               WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id.ToString(), tenantId });
@@ -840,7 +867,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
         var validationItems = (await conn.QueryAsync<PrescriptionSignValidationRow>(
             @"SELECT id AS Id, duration_days AS DurationDays, quantity AS Quantity, dosage AS Dosage,
                      morning_dose AS MorningDose, noon_dose AS NoonDose,
-                     afternoon_dose AS AfternoonDose, evening_dose AS EveningDose
+                     afternoon_dose AS AfternoonDose, evening_dose AS EveningDose, cach_dung AS CachDung
               FROM diab_his_pha_prescription_items
               WHERE prescription_id = @presId AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { presId = presIdForValidation, tenantId })).ToList();
@@ -856,8 +883,9 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
                 return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Tổng số lượng cấp phát phải lớn hơn 0.");
             var hasDoseSlot = (vi.MorningDose ?? 0) > 0 || (vi.NoonDose ?? 0) > 0
                 || (vi.AfternoonDose ?? 0) > 0 || (vi.EveningDose ?? 0) > 0;
-            if (!hasDoseSlot && string.IsNullOrWhiteSpace(vi.Dosage))
-                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Mỗi loại thuốc phải có liều dùng ở ít nhất 1 buổi trong ngày.");
+            // Thuoc dung khi can / vat tu: khong co lieu theo buoi nhung da ghi Cach dung thi duoc ky (Cam chot 26/11/2026)
+            if (!hasDoseSlot && !PrescriptionSignRules.HasDosageText(vi.Dosage) && string.IsNullOrWhiteSpace(vi.CachDung))
+                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Mỗi dòng thuốc phải có liều dùng theo buổi hoặc Cách dùng.");
         }
 
         // Verify signature
@@ -868,9 +896,9 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
         // CDSS check - chan luong ky neu co canh bao interruptive chua duoc override
         var presIdStr = pres.Id?.ToString() ?? cmd.Id.ToString();
         var drugItems = (await conn.QueryAsync<(string DrugId, string? GenericName, string? AtcCode)>(
-            @"SELECT pi.drug_id AS DrugId, d.generic_name AS GenericName, d.atc_code AS AtcCode
+            @"SELECT COALESCE(pi.drug_id, '') AS DrugId, COALESCE(d.generic_name, IF(pi.drug_id IS NULL, pi.drug_name, NULL)) AS GenericName, d.atc_code AS AtcCode
               FROM diab_his_pha_prescription_items pi
-              JOIN diab_his_pha_drugs d ON d.id = pi.drug_id
+              LEFT JOIN diab_his_pha_drugs d ON d.id = pi.drug_id
               WHERE pi.prescription_id = @presId AND pi.tenant_id = @tenantId AND pi.deleted_at IS NULL",
             new { presId = presIdStr, tenantId })).ToList();
 
@@ -933,7 +961,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
               FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId",
             new { id = pres.Id, tenantId });
 
@@ -947,17 +975,21 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
             Guid.TryParse(r.PatientId?.ToString(), out var pg) ? pg : Guid.Empty,
             null, null, null,
             r.Status ?? "DRAFT", r.PrescribedAt, r.SignedAt, r.SignedBy,
-            r.DtqgCode, r.DtqgStatus ?? "NONE", items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion);
+            r.DtqgCode, r.DtqgStatus ?? "NONE", items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion,
+            r.AllergyNote, r.DefaultDays, r.PrescriptionNo);
 }
 
 public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionCommand, Result<PrescriptionResponse>>
 {
+    private readonly ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? _followUp;
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
     private readonly IAuditService _audit;
 
-    public CancelPrescriptionHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IAuditService audit)
+    public CancelPrescriptionHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IAuditService audit,
+        ProDiabHis.Application.Encounters.FollowUps.IFollowUpService? followUp = null)
     {
+        _followUp = followUp;
         _db = db;
         _currentUser = currentUser;
         _audit = audit;
@@ -975,7 +1007,7 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
               FROM diab_his_pha_prescriptions
               WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id.ToString(), tenantId });
@@ -993,6 +1025,7 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
             "UPDATE diab_his_pha_prescriptions SET status = 'CANCELLED', note = CONCAT(IFNULL(note,''), ' [HUY:', @reason, ']'), updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
             new { reason = cmd.Reason, id = pres.Id, tenantId });
 
+        await PrescriptionFollowUp.SyncAsync(conn, _followUp, cmd.Id.ToString(), tenantId, ct);
         await _audit.LogAsync("CANCEL", "diab_his_pha_prescriptions", pres.Id?.ToString() ?? "", new { reason = cmd.Reason }, ct);
 
         var updated = await conn.QueryFirstAsync<PrescriptionRow>(
@@ -1003,7 +1036,7 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
               FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId",
             new { id = pres.Id, tenantId });
 
@@ -1015,7 +1048,8 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
             null, null, null,
             updated.Status ?? "CANCELLED", updated.PrescribedAt, updated.SignedAt, updated.SignedBy,
             updated.DtqgCode, updated.DtqgStatus ?? "NONE", [], [], updated.TotalAmount, updated.Note,
-            updated.CreatedAt, updated.UpdatedAt, updated.RowVersion));
+            updated.CreatedAt, updated.UpdatedAt, updated.RowVersion,
+            updated.AllergyNote, updated.DefaultDays, updated.PrescriptionNo));
     }
 }
 
@@ -1046,9 +1080,9 @@ public class CheckDdiHandler : IRequestHandler<CheckDdiQuery, Result<DdiCheckRes
             return Result<DdiCheckResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
         var drugItems = (await conn.QueryAsync<(string DrugId, string? GenericName, string? AtcCode)>(
-            @"SELECT pi.drug_id AS DrugId, d.generic_name AS GenericName, d.atc_code AS AtcCode
+            @"SELECT COALESCE(pi.drug_id, '') AS DrugId, COALESCE(d.generic_name, IF(pi.drug_id IS NULL, pi.drug_name, NULL)) AS GenericName, d.atc_code AS AtcCode
               FROM diab_his_pha_prescription_items pi
-              JOIN diab_his_pha_drugs d ON d.id = pi.drug_id
+              LEFT JOIN diab_his_pha_drugs d ON d.id = pi.drug_id
               WHERE pi.prescription_id = @presId AND pi.tenant_id = @tenantId AND pi.deleted_at IS NULL",
             new { presId = presIdStr, tenantId })).ToList();
 
@@ -1113,97 +1147,23 @@ public class GetPrescriptionPdfHandler : IRequestHandler<GetPrescriptionPdfQuery
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
-    private readonly IPrescriptionPdfBuilder _pdfBuilder;
+    private readonly Printing.DiabPrintLoader _loader;
+    private readonly Printing.IDiabPrintPdfBuilder _builder;
 
-    public GetPrescriptionPdfHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IPrescriptionPdfBuilder pdfBuilder)
-    {
-        _db = db;
-        _currentUser = currentUser;
-        _pdfBuilder = pdfBuilder;
-    }
+    public GetPrescriptionPdfHandler(IDapperConnectionFactory db, ICurrentUser currentUser, Printing.DiabPrintLoader loader, Printing.IDiabPrintPdfBuilder builder)
+    { _db = db; _currentUser = currentUser; _loader = loader; _builder = builder; }
 
     public async Task<Result<byte[]>> Handle(GetPrescriptionPdfQuery q, CancellationToken ct)
     {
         using var conn = ((IDbConnection)_db.CreateConnection());
         var tenantId = _currentUser.TenantId!.Value;
         var presId = q.Id.ToString();
-
-        // Header don thuoc + benh nhan + bac si + chan doan tu encounter
-        var pres = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfHeaderRow>(
-            @"SELECT p.id as PrescriptionId, p.prescription_no as Code, p.created_at as PrescribedAt, p.note as Note,
-                     p.diagnosis_icd10 as DiagnosisCode,
-                     pat.full_name as PatientFullName, pat.gender as PatientGender,
-                     pat.date_of_birth as PatientDateOfBirth, pat.street_enc as PatientAddress,
-                     doc.full_name as DoctorFullName
-              FROM diab_his_pha_prescriptions p
-              LEFT JOIN diab_his_pat_patients pat ON pat.id = p.patient_id AND pat.tenant_id = p.tenant_id
-              LEFT JOIN diab_his_sec_users doc ON doc.id = p.doctor_id
-              WHERE p.id = @presId AND p.tenant_id = @tenantId AND p.deleted_at IS NULL",
-            new { presId, tenantId });
-
-        if (pres == null)
+        var data = await _loader.PrescriptionAsync(conn, presId, tenantId, null, ct);
+        if (data is null)
             return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
-
-        // Ten chan doan (neu co) tu bang diagnoses khop ma ICD-10 chinh cua don thuoc (qua encounter)
-        string? diagnosisName = null;
-        if (!string.IsNullOrWhiteSpace(pres.DiagnosisCode))
-        {
-            diagnosisName = await conn.ExecuteScalarAsync<string>(
-                @"SELECT d.name FROM diab_his_enc_diagnoses d
-                  JOIN diab_his_pha_prescriptions p ON p.encounter_id = d.encounter_id AND p.tenant_id = d.tenant_id
-                  WHERE p.id = @presId AND p.tenant_id = @tenantId AND d.icd10_code = @code AND d.deleted_at IS NULL
-                  LIMIT 1",
-                new { presId, tenantId, code = pres.DiagnosisCode });
-        }
-
-        // Danh sach thuoc trong don
-        var itemRows = await conn.QueryAsync<PrescriptionPdfItemRow>(
-            @"SELECT d.name as DrugName, d.strength as Strength, d.unit as Unit,
-                     i.dosage as Dosage, i.frequency as Frequency, i.route as Route,
-                     i.duration_days as DurationDays, i.quantity as Quantity, i.note as Instructions
-              FROM diab_his_pha_prescription_items i
-              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL
-              ORDER BY i.created_at",
-            new { presId, tenantId });
-
-        // Letterhead phong kham (giong ExportReportHandler)
-        var lh = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfLetterheadRow>(
-            @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName,
-                     address AS Address, phone AS Phone, email AS Email, email_support AS EmailSupport,
-                     slogan AS Slogan, website AS Website
-              FROM diab_his_sys_tenants
-              WHERE id = @tenantId",
-            new { tenantId });
-
-        byte[]? logoBytes = null; // Logo tenant tuy chinh khong duoc fetch qua HTTP o day; PrescriptionPdfBuilder fallback sang logo bundled
-
-        var items = itemRows.Select((r, idx) => new PrescriptionPdfItem(
-            idx + 1, r.DrugName, r.Strength, r.Unit, r.Quantity, r.Dosage, r.Frequency, r.Route, r.DurationDays, r.Instructions)).ToList();
-
-        var pdfData = new PrescriptionPdfData(
-            PrescriptionCode: pres.Code ?? presId,
-            PrescribedAt: pres.PrescribedAt,
-            Note: pres.Note,
-            ClinicName: lh?.ClinicName ?? "Pro-Diab HIS",
-            ClinicAddress: lh?.Address,
-            ClinicPhone: lh?.Phone,
-            CskcbCode: lh?.CskcbCode,
-            ClinicLogo: logoBytes,
-            PatientFullName: pres.PatientFullName ?? "",
-            PatientGender: pres.PatientGender,
-            PatientDateOfBirth: pres.PatientDateOfBirth.HasValue ? DateOnly.FromDateTime(pres.PatientDateOfBirth.Value) : null,
-            PatientAddress: PiiCrypto.Unprotect(pres.PatientAddress),
-            DiagnosisCode: pres.DiagnosisCode,
-            DiagnosisName: diagnosisName,
-            DoctorFullName: pres.DoctorFullName,
-            Items: items,
-            ClinicCompanyName: lh?.CompanyName,
-            ClinicSlogan: lh?.Slogan,
-            ClinicWebsite: lh?.Website,
-            ClinicEmail: lh?.EmailSupport ?? lh?.Email);
-
-        var pdf = _pdfBuilder.Build(pdfData);
+        if (data.Lines.Count == 0)
+            return Result<byte[]>.Failure("PRESCRIPTION_EMPTY", "Đơn thuốc chưa có thuốc để in.");
+        var pdf = await _builder.BuildPrescriptionAsync(data, ct);
 
         // Record print event
         await conn.ExecuteAsync(
@@ -1218,134 +1178,20 @@ public class GetPrescriptionPdfHandler : IRequestHandler<GetPrescriptionPdfQuery
 public class GetPortalPrescriptionPdfHandler : IRequestHandler<GetPortalPrescriptionPdfQuery, Result<byte[]>>
 {
     private readonly IDapperConnectionFactory _db;
-    private readonly IPrescriptionPdfBuilder _pdfBuilder;
+    private readonly Printing.DiabPrintLoader _loader;
+    private readonly Printing.IDiabPrintPdfBuilder _builder;
 
-    public GetPortalPrescriptionPdfHandler(IDapperConnectionFactory db, IPrescriptionPdfBuilder pdfBuilder)
-    {
-        _db = db;
-        _pdfBuilder = pdfBuilder;
-    }
+    public GetPortalPrescriptionPdfHandler(IDapperConnectionFactory db, Printing.DiabPrintLoader loader, Printing.IDiabPrintPdfBuilder builder)
+    { _db = db; _loader = loader; _builder = builder; }
 
     public async Task<Result<byte[]>> Handle(GetPortalPrescriptionPdfQuery q, CancellationToken ct)
     {
         using var conn = ((IDbConnection)_db.CreateConnection());
-        var tenantId = q.TenantId;
-        var presId = q.PrescriptionId.ToString();
-        var patientId = q.PatientId.ToString();
-
-        // Header don thuoc + benh nhan + bac si + chan doan tu encounter — BAT BUOC p.patient_id = @patientId
-        var pres = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfHeaderRow>(
-            @"SELECT p.id as PrescriptionId, p.prescription_no as Code, p.created_at as PrescribedAt, p.note as Note,
-                     p.diagnosis_icd10 as DiagnosisCode,
-                     pat.full_name as PatientFullName, pat.gender as PatientGender,
-                     pat.date_of_birth as PatientDateOfBirth, pat.street_enc as PatientAddress,
-                     doc.full_name as DoctorFullName
-              FROM diab_his_pha_prescriptions p
-              LEFT JOIN diab_his_pat_patients pat ON pat.id = p.patient_id AND pat.tenant_id = p.tenant_id
-              LEFT JOIN diab_his_sec_users doc ON doc.id = p.doctor_id
-              WHERE p.id = @presId AND p.tenant_id = @tenantId AND p.patient_id = @patientId AND p.deleted_at IS NULL",
-            new { presId, tenantId, patientId });
-
-        if (pres == null)
+        var data = await _loader.PrescriptionAsync(conn, q.PrescriptionId.ToString(), q.TenantId, q.PatientId.ToString(), ct);
+        if (data is null)
             return Result<byte[]>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
-
-        string? diagnosisName = null;
-        if (!string.IsNullOrWhiteSpace(pres.DiagnosisCode))
-        {
-            diagnosisName = await conn.ExecuteScalarAsync<string>(
-                @"SELECT d.name FROM diab_his_enc_diagnoses d
-                  JOIN diab_his_pha_prescriptions p ON p.encounter_id = d.encounter_id AND p.tenant_id = d.tenant_id
-                  WHERE p.id = @presId AND p.tenant_id = @tenantId AND d.icd10_code = @code AND d.deleted_at IS NULL
-                  LIMIT 1",
-                new { presId, tenantId, code = pres.DiagnosisCode });
-        }
-
-        var itemRows = await conn.QueryAsync<PrescriptionPdfItemRow>(
-            @"SELECT d.name as DrugName, d.strength as Strength, d.unit as Unit,
-                     i.dosage as Dosage, i.frequency as Frequency, i.route as Route,
-                     i.duration_days as DurationDays, i.quantity as Quantity, i.note as Instructions
-              FROM diab_his_pha_prescription_items i
-              JOIN diab_his_pha_drugs d ON d.id = i.drug_id
-              WHERE i.prescription_id = @presId AND i.tenant_id = @tenantId AND i.deleted_at IS NULL
-              ORDER BY i.created_at",
-            new { presId, tenantId });
-
-        var lh = await conn.QueryFirstOrDefaultAsync<PrescriptionPdfLetterheadRow>(
-            @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName,
-                     address AS Address, phone AS Phone, email AS Email, email_support AS EmailSupport,
-                     slogan AS Slogan, website AS Website
-              FROM diab_his_sys_tenants
-              WHERE id = @tenantId",
-            new { tenantId });
-
-        var items = itemRows.Select((r, idx) => new PrescriptionPdfItem(
-            idx + 1, r.DrugName, r.Strength, r.Unit, r.Quantity, r.Dosage, r.Frequency, r.Route, r.DurationDays, r.Instructions)).ToList();
-
-        var pdfData = new PrescriptionPdfData(
-            PrescriptionCode: pres.Code ?? presId,
-            PrescribedAt: pres.PrescribedAt,
-            Note: pres.Note,
-            ClinicName: lh?.ClinicName ?? "Pro-Diab HIS",
-            ClinicAddress: lh?.Address,
-            ClinicPhone: lh?.Phone,
-            CskcbCode: lh?.CskcbCode,
-            ClinicLogo: null,
-            PatientFullName: pres.PatientFullName ?? "",
-            PatientGender: pres.PatientGender,
-            PatientDateOfBirth: pres.PatientDateOfBirth.HasValue ? DateOnly.FromDateTime(pres.PatientDateOfBirth.Value) : null,
-            PatientAddress: PiiCrypto.Unprotect(pres.PatientAddress),
-            DiagnosisCode: pres.DiagnosisCode,
-            DiagnosisName: diagnosisName,
-            DoctorFullName: pres.DoctorFullName,
-            Items: items,
-            ClinicCompanyName: lh?.CompanyName,
-            ClinicSlogan: lh?.Slogan,
-            ClinicWebsite: lh?.Website,
-            ClinicEmail: lh?.EmailSupport ?? lh?.Email);
-
-        var pdf = _pdfBuilder.Build(pdfData);
-        return Result<byte[]>.Success(pdf);
+        return Result<byte[]>.Success(await _builder.BuildPrescriptionAsync(data, ct));
     }
-}
-
-internal class PrescriptionPdfHeaderRow
-{
-    public string? PrescriptionId { get; set; }
-    public string? Code { get; set; }
-    public DateTime PrescribedAt { get; set; }
-    public string? Note { get; set; }
-    public string? PatientFullName { get; set; }
-    public string? PatientGender { get; set; }
-    public DateTime? PatientDateOfBirth { get; set; }
-    public string? PatientAddress { get; set; }
-    public string? DoctorFullName { get; set; }
-    public string? DiagnosisCode { get; set; }
-}
-
-internal class PrescriptionPdfItemRow
-{
-    public string DrugName { get; set; } = "";
-    public string? Strength { get; set; }
-    public string? Unit { get; set; }
-    public string Dosage { get; set; } = "";
-    public string Frequency { get; set; } = "";
-    public string Route { get; set; } = "ORAL";
-    public int DurationDays { get; set; }
-    public decimal Quantity { get; set; }
-    public string? Instructions { get; set; }
-}
-
-internal class PrescriptionPdfLetterheadRow
-{
-    public string? ClinicName { get; set; }
-    public string? CskcbCode { get; set; }
-    public string? CompanyName { get; set; }
-    public string? Address { get; set; }
-    public string? Phone { get; set; }
-    public string? Email { get; set; }
-    public string? EmailSupport { get; set; }
-    public string? Slogan { get; set; }
-    public string? Website { get; set; }
 }
 
 public class GetPrintHistoryHandler : IRequestHandler<GetPrintHistoryQuery, Result<IReadOnlyList<PrintHistoryItem>>>
@@ -1406,6 +1252,9 @@ internal class PrescriptionRow
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public int RowVersion { get; set; }
+    public string? AllergyNote { get; set; }
+    public int? DefaultDays { get; set; }
+    public string? PrescriptionNo { get; set; }
 }
 
 // BM-32: row toi gian phuc vu validate truoc khi ky (SignPrescriptionHandler).
@@ -1419,6 +1268,14 @@ internal class PrescriptionSignValidationRow
     public decimal? NoonDose { get; set; }
     public decimal? AfternoonDose { get; set; }
     public decimal? EveningDose { get; set; }
+    public string? CachDung { get; set; }
+}
+
+public static class PrescriptionSignRules
+{
+    /// <summary>Lieu dang chu cua don cu ("1 viên x 2 lần"); "0-0-0-0" la khong co lieu.</summary>
+    public static bool HasDosageText(string? dosage) =>
+        !string.IsNullOrWhiteSpace(dosage) && System.Text.RegularExpressions.Regex.IsMatch(dosage, @"[1-9]");
 }
 
 internal class PrescriptionItemRow
@@ -1441,4 +1298,9 @@ internal class PrescriptionItemRow
     public decimal? AfternoonDose { get; set; }
     public decimal? EveningDose { get; set; }
     public string? CachDung { get; set; }
+    public string? DoseUnit { get; set; }
+    public bool IsManualQuantity { get; set; }
+    public decimal UnitPrice { get; set; }
+    public decimal LineTotal { get; set; }
+    public string? GenericName { get; set; }
 }

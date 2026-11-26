@@ -40,7 +40,7 @@ export interface DrugMasterRequest {
   status?: "ACTIVE" | "INACTIVE";
   /** Duong dung chuan hoa trong danh muc (uong|tiem_duoi_da|...), co the rong. */
   route?: string | null;
-  // Module Kho (migration 9262)
+  // Module Kho (migration 9267)
   item_type?: ItemType;
   pack_unit?: string | null;
   pack_factor?: number;
@@ -62,6 +62,8 @@ export interface DrugMasterResponse extends DrugMasterRequest {
   code: string;
   tenant_id: string;
   interactions_count?: number;
+  /** Nhóm thuốc, hiện ở cột Chức năng thuốc */
+  drug_category?: string | null;
   created_at: string;
   updated_at: string;
 }

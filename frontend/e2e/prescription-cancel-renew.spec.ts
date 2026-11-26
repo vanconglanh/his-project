@@ -57,7 +57,7 @@ test("API: huy don roi tao don moi trong cung luot kham", async ({ request }) =>
   await request.post(`/api/v1/prescriptions/${secondId}/cancel`, { headers, data: { reason: "Dọn dữ liệu e2e" } });
 });
 
-test("UI: chi con don da huy -> hien 'Kê đơn mới' va lich su don huy", async ({ page, request }) => {
+test("UI: chi con don da huy -> mo toa trong de ke moi va lich su don huy", async ({ page, request }) => {
   const headers = await login(request);
   const encRes = await request.get("/api/v1/encounters?status=IN_PROGRESS&page_size=20", { headers });
   const encs: { id: string; patient_id: string }[] = (await encRes.json()).data ?? [];
@@ -85,8 +85,7 @@ test("UI: chi con don da huy -> hien 'Kê đơn mới' va lich su don huy", asyn
 
   await page.goto(`/encounters/${enc.id}?tab=prescription`);
   await expect(page.getByTestId("cancelled-prescriptions")).toBeVisible();
-  const btn = page.getByTestId("new-prescription-btn");
-  await expect(btn).toBeVisible();
-  await btn.click();
-  await expect(page.getByText("Nháp").first()).toBeVisible();
+  // Toa trống sẵn sàng kê mới
+  await expect(page.getByTestId("rx-drug-search")).toBeEnabled();
+  await expect(page.getByTestId("rx-row")).toHaveCount(0);
 });

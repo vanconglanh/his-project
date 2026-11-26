@@ -49,6 +49,11 @@ export interface PrescriptionItemResponse extends PrescriptionItemRequest {
   drug_name: string;
   strength: string;
   unit: string;
+  dose_unit?: string | null;
+  is_manual_quantity?: boolean;
+  unit_price?: number;
+  line_total?: number;
+  generic_name?: string | null;
   batch_dispensed?: Array<{ batch_no: string; quantity: number }>;
 }
 
@@ -78,6 +83,44 @@ export interface PrescriptionResponse {
   created_at: string;
   updated_at: string;
   row_version: number;
+  allergy_note?: string | null;
+  default_days?: number | null;
+  prescription_no?: string | null;
+  /** Cảnh báo không chặn lưu (vd SL vượt tồn kho) */
+  warnings?: string[] | null;
+}
+
+export interface SavePrescriptionItem {
+  /** null = thuốc ngoài danh mục */
+  drug_id: string | null;
+  drug_name: string | null;
+  unit: string | null;
+  dose_unit: string | null;
+  morning_dose: number;
+  noon_dose: number;
+  afternoon_dose: number;
+  evening_dose: number;
+  cach_dung: string | null;
+  route: string | null;
+  duration_days: number;
+  quantity: number;
+  is_manual_quantity: boolean;
+  instructions: string | null;
+}
+
+export interface SavePrescriptionRequest {
+  encounter_id: string;
+  note: string | null;
+  allergy_note: string | null;
+  default_days: number | null;
+  row_version: number | null;
+  items: SavePrescriptionItem[];
+}
+
+export interface PrescriptionTemplate {
+  id: string;
+  name: string;
+  items: SavePrescriptionItem[];
 }
 
 export interface PrescriptionDiagnosis {
@@ -135,6 +178,28 @@ export async function updatePrescription(
 ): Promise<PrescriptionResponse> {
   const { data } = await apiClient.put<ApiResponse<PrescriptionResponse>>(`/prescriptions/${id}`, body);
   return data.data;
+}
+
+/** Lưu cả toa nháp (không ký). Có id thì sửa toa đã có. */
+export async function savePrescription(id: string | undefined, body: SavePrescriptionRequest): Promise<PrescriptionResponse> {
+  const { data } = id
+    ? await apiClient.put<ApiResponse<PrescriptionResponse>>(`/prescriptions/${id}/draft`, body)
+    : await apiClient.post<ApiResponse<PrescriptionResponse>>("/prescriptions/draft", body);
+  return data.data;
+}
+
+export async function listPrescriptionTemplates(): Promise<PrescriptionTemplate[]> {
+  const { data } = await apiClient.get<ApiResponse<PrescriptionTemplate[]>>("/prescriptions/templates");
+  return data.data;
+}
+
+export async function createPrescriptionTemplate(name: string, items: SavePrescriptionItem[]): Promise<PrescriptionTemplate> {
+  const { data } = await apiClient.post<ApiResponse<PrescriptionTemplate>>("/prescriptions/templates", { name, items });
+  return data.data;
+}
+
+export async function deletePrescriptionTemplate(id: string): Promise<void> {
+  await apiClient.delete(`/prescriptions/templates/${id}`);
 }
 
 export async function deletePrescription(id: string): Promise<void> {

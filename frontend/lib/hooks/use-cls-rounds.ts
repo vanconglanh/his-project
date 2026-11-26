@@ -7,6 +7,7 @@ import type { CreateClsRoundRequest } from "@/lib/api/cls-rounds";
 import * as clsOrdersApi from "@/lib/api/cls-orders";
 import type { LabOrderRequest, RadOrderRequest } from "@/lib/api/types";
 import { clsKeys } from "./use-cls-orders";
+import { clsSheetKey } from "./use-cls-order-sheet";
 
 export const clsRoundKeys = {
   all: ["cls-rounds"] as const,
@@ -34,6 +35,7 @@ function useRoundMutationInvalidate(encounterId: string) {
   const qc = useQueryClient();
   return () => {
     qc.invalidateQueries({ queryKey: clsRoundKeys.byEncounter(encounterId) });
+    qc.invalidateQueries({ queryKey: clsSheetKey(encounterId) });
     qc.invalidateQueries({ queryKey: clsKeys.labOrders(encounterId) });
     qc.invalidateQueries({ queryKey: clsKeys.radOrders(encounterId) });
   };

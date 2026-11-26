@@ -64,6 +64,7 @@ public interface IApplicationDbContext
     // Billing / Cashier
     DbSet<BillingService> BillingServices { get; }
     DbSet<ServicePackage> ServicePackages { get; }
+    DbSet<PlannedService> PlannedServices { get; }
     DbSet<Domain.Entities.Billing> Billings { get; }
     DbSet<BillingItem> BillingItems { get; }
     DbSet<Voucher> Vouchers { get; }

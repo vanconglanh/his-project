@@ -52,6 +52,55 @@ public class PrescriptionsController : ControllerBase
         return CreatedAtAction(nameof(GetDetail), new { id = result.Value!.Id }, new { data = result.Value });
     }
 
+    // POST /api/v1/prescriptions/draft - tao va luu ca toa nhap
+    [HttpPost("draft")]
+    [RequirePermission("prescription.create")]
+    public Task<IActionResult> SaveNew([FromBody] SavePrescriptionRequest request, CancellationToken ct) => Save(null, request, ct);
+
+    // PUT /api/v1/prescriptions/{id}/draft - luu lai toan bo toa nhap
+    [HttpPut("{id:guid}/draft")]
+    [RequirePermission("prescription.update")]
+    public Task<IActionResult> SaveExisting(Guid id, [FromBody] SavePrescriptionRequest request, CancellationToken ct) => Save(id, request, ct);
+
+    private async Task<IActionResult> Save(Guid? id, SavePrescriptionRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new SavePrescriptionCommand(id, request), ct);
+        if (result.IsSuccess) return Ok(new { data = result.Value });
+        var body = new { error = new { code = result.ErrorCode, message = result.ErrorMessage } };
+        return result.ErrorCode switch
+        {
+            "PRESCRIPTION_NOT_FOUND" or "ENCOUNTER_NOT_FOUND" => NotFound(body),
+            "VALIDATION_ERROR" or "DRUG_NOT_FOUND" => BadRequest(body),
+            _ => Conflict(body)
+        };
+    }
+
+    // Toa mau, rieng tung bac si
+    [HttpGet("templates")]
+    [RequirePermission("prescription.read")]
+    public async Task<IActionResult> ListTemplates(CancellationToken ct)
+        => Ok(new { data = (await _mediator.Send(new ListPrescriptionTemplatesQuery(), ct)).Value });
+
+    [HttpPost("templates")]
+    [RequirePermission("prescription.create")]
+    public async Task<IActionResult> CreateTemplate([FromBody] PrescriptionTemplateRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new CreatePrescriptionTemplateCommand(request), ct);
+        if (!result.IsSuccess)
+            return BadRequest(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return StatusCode(201, new { data = result.Value });
+    }
+
+    [HttpDelete("templates/{id:guid}")]
+    [RequirePermission("prescription.create")]
+    public async Task<IActionResult> DeleteTemplate(Guid id, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new DeletePrescriptionTemplateCommand(id), ct);
+        if (!result.IsSuccess)
+            return NotFound(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return NoContent();
+    }
+
     // GET /api/v1/prescriptions/{id}
     [HttpGet("{id:guid}")]
     [RequirePermission("prescription.read")]

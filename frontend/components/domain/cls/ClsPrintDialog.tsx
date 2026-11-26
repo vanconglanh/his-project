@@ -5,7 +5,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Loader2, Printer } from "lucide-react";
+import { Download, Loader2, Printer } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -45,10 +45,15 @@ export function ClsPrintDialog({ encounterId, rounds, initialRoundIds, open, onO
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Chọn hết đợt (hoặc lượt khám không có đợt): không lọc, để in cả chỉ định cũ chưa gom đợt
+  const all = roundIds.length === rounds.length;
+  const sendIds = all ? [] : roundIds;
+
   const { data: items, isLoading } = useQuery({
-    queryKey: ["cls-slip-items", encounterId, [...roundIds].sort().join(",")],
-    queryFn: () => getClsSlipItems(encounterId, roundIds),
-    enabled: open && roundIds.length > 0,
+    queryKey: ["cls-slip-items", encounterId, [...sendIds].sort().join(",")],
+    queryFn: () => getClsSlipItems(encounterId, sendIds),
+    enabled: open && (all || roundIds.length > 0),
+    staleTime: 0,
   });
 
   const groups = useMemo(() => {
@@ -63,18 +68,18 @@ export function ClsPrintDialog({ encounterId, rounds, initialRoundIds, open, onO
 
   const selectedGroups = groups.filter((g) => !unchecked.has(g.key)).map((g) => g.key);
   const selectedCount = groups.filter((g) => !unchecked.has(g.key)).reduce((s, g) => s + g.items.length, 0);
-  const selectionKey = `${[...roundIds].sort().join(",")}|${selectedGroups.join(",")}`;
+  const selectionKey = `${items?.map((i) => i.id).join(",") ?? ""}|${[...sendIds].sort().join(",")}|${selectedGroups.join(",")}`;
 
   // Xem truoc: tai lai PDF moi khi doi lua chon.
   useEffect(() => {
-    if (!open || selectedGroups.length === 0 || roundIds.length === 0) {
+    if (!open || selectedGroups.length === 0 || (!all && roundIds.length === 0)) {
       setPdfUrl(null);
       return;
     }
     let cancelled = false;
     let url: string | null = null;
     setLoadingPdf(true);
-    fetchClsSlipPdf(encounterId, roundIds, selectedGroups)
+    fetchClsSlipPdf(encounterId, sendIds, selectedGroups)
       .then((blob) => {
         if (cancelled) return;
         url = URL.createObjectURL(blob);
@@ -202,6 +207,12 @@ export function ClsPrintDialog({ encounterId, rounds, initialRoundIds, open, onO
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Đóng
           </Button>
+          {pdfUrl && !loadingPdf && (
+            <a href={pdfUrl} download="phieu-chi-dinh.pdf" className="inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm font-medium hover:bg-accent">
+              <Download className="h-4 w-4" aria-hidden="true" />
+              Tải PDF
+            </a>
+          )}
           <Button onClick={handlePrint} disabled={!pdfUrl || loadingPdf} data-testid="cls-print-submit">
             <Printer className="mr-1 h-4 w-4" />
             In phiếu

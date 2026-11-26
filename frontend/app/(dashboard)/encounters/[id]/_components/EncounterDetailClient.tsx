@@ -60,7 +60,13 @@ import {
   useWaitClsTicket,
 } from "@/lib/hooks/use-reception";
 import { usePermissions } from "@/lib/hooks/use-permissions";
-import { useAppointments } from "@/lib/hooks/use-appointments";
+import { ClsPrintDialog } from "@/components/domain/cls/ClsPrintDialog";
+import { RxPrintDialog } from "@/components/domain/prescriptions/RxPrintDialog";
+import { useClsRounds } from "@/lib/hooks/use-cls-rounds";
+import { useFollowUp } from "@/lib/hooks/use-follow-up";
+import { ConfirmChoiceDialog } from "@/components/domain/ConfirmChoiceDialog";
+import { dirtySavers, MANUAL_SAVE_KEYS } from "@/lib/stores/encounter-draft-store";
+import { toast } from "sonner";
 import { OUTPATIENT_TEMPLATE_ID } from "./tabs/Bv01Section";
 import type { DiagnosisType, Icd10Response } from "@/lib/api/types";
 
@@ -89,12 +95,12 @@ export function EncounterDetailClient({ encounterId }: Props) {
 
   const { data: encounter, isLoading, error: encounterError } = useEncounter(encounterId);
   const { data: emrForPrint } = useEmr(encounterId);
-  // Đơn thuốc chốt lúc ký bệnh án: đơn nháp không vào mục "Đã xử trí"
+  // Toa đã lưu nhưng chưa ký số: thuốc vẫn vào bệnh án, chỉ nhắc ký toa
   const { data: prescriptionList } = usePrescriptions({ encounter_id: encounterId, page_size: 50 });
   const draftRxCount = (prescriptionList?.data ?? []).filter((p) => p.status === "DRAFT" && p.items.length > 0).length;
   const { data: lockState } = useEncounterLockState(encounterId);
   const cls = useEncounterCls(encounterId);
-  const { data: appointments } = useAppointments({ q: encounter?.patient_summary?.full_name ?? "", page_size: 10 });
+  const { data: followUp } = useFollowUp(encounterId);
   const live = useEmrFormStore((s) => s.live[encounterId]);
   const setShowErrors = useEmrFormStore((s) => s.setShowErrors);
   const { data: queue } = useReceptionQueue();
@@ -112,6 +118,9 @@ export function EncounterDetailClient({ encounterId }: Props) {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   const [finishOpen, setFinishOpen] = useState(false);
+  const [printing, setPrinting] = useState<"cls" | "rx" | null>(null);
+  const { data: clsRounds } = useClsRounds(encounterId);
+  const [unsaved, setUnsaved] = useState<{ kind: "print" | "finish"; labels: string[]; run: () => void } | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [timelineOpen, setTimelineOpen] = useState(false);
   const [vitalDrawerOpen, setVitalDrawerOpen] = useState(false);
@@ -154,9 +163,14 @@ export function EncounterDetailClient({ encounterId }: Props) {
   // Deep-link tab: dùng replace để KHÔNG tạo history entry rác
   const handleTabChange = useCallback(
     (v: EncounterTabValue) => {
+      // Rời tab lưu thủ công: tự lưu, không hỏi. Lưu lỗi thì dữ liệu vẫn còn trong tab.
+      for (const s of dirtySavers(encounterId, [...MANUAL_SAVE_KEYS, "followup"])) {
+        const fail = () => toast.error(`Chưa lưu được tab ${s.label}. Vui lòng kiểm tra lại.`);
+        s.save().then((ok) => { if (!ok) fail(); }).catch(fail);
+      }
       router.replace(`${pathname}?tab=${v}`, { scroll: false });
     },
-    [pathname, router]
+    [encounterId, pathname, router]
   );
 
   /** Vé tiếp đón tương ứng (BE chưa gắn ticket_id vào encounter → dò theo bệnh nhân trong hàng đợi hôm nay) */
@@ -211,9 +225,6 @@ export function EncounterDetailClient({ encounterId }: Props) {
     const drugs = (prescriptionList?.data ?? [])
       .filter((p) => !String(p.status).toUpperCase().startsWith("CANCEL"))
       .reduce((n, p) => n + p.items.length, 0);
-    const followups = (appointments?.data ?? []).filter(
-      (a) => a.patient_ref === encounter?.patient_id && (a.status === "PENDING" || a.status === "CONFIRMED"),
-    ).length;
     return {
       "cls-orders": gray(cls.orders.length),
       prescription: gray(drugs),
@@ -221,9 +232,9 @@ export function EncounterDetailClient({ encounterId }: Props) {
         ...(fresh > 0 ? [{ text: `${fresh} mới`, tone: "brand" as const }] : []),
         ...(cls.pending.count > 0 ? [{ text: `Chờ ${cls.pending.count}`, tone: "amber" as const }] : []),
       ],
-      followup: gray(followups),
+      followup: gray(followUp?.saved && followUp.is_enabled ? 1 : 0),
     };
-  }, [cls, seen, prescriptionList, appointments, encounter?.patient_id]);
+  }, [cls, seen, prescriptionList, followUp]);
 
   const goSection = useCallback((id: string) => {
     if (activeTab !== "emr") handleTabChange("emr");
@@ -322,8 +333,31 @@ export function EncounterDetailClient({ encounterId }: Props) {
   }
   if (primaries.length > 1 && !(isOutpatientRecord && recordHasIcd(recordValues))) checks.push({ level: "block", title: `Đang có ${primaries.length} chẩn đoán chính`, desc: isOutpatientRecord ? "Chọn chẩn đoán chính trong bệnh án" : "Chỉ giữ đúng 1 ở tab Chẩn đoán" });
   if (draftRxCount > 0 && !isEmrSigned)
-    checks.push({ level: "warn", title: `Còn ${draftRxCount} đơn thuốc nháp chưa ký`, desc: "Đơn nháp không vào mục Đã xử trí và không thêm được sau khi ký bệnh án." });
+    checks.push({ level: "warn", title: `Còn ${draftRxCount} toa chưa ký số`, desc: "Thuốc vẫn vào bệnh án. Toa chưa ký thì chưa gửi được Đơn thuốc quốc gia và chưa cấp phát." });
   if (cls.pending.count > 0) checks.push({ level: "warn", title: `Đang chờ ${cls.pending.count} kết quả cận lâm sàng`, desc: "Không chặn kết thúc khám." });
+
+  // In / Kết thúc khám khi tab lưu thủ công còn thay đổi: hỏi Huỷ / Không lưu / Lưu và tiếp tục
+  const openTab = (url: string) => {
+    window.open(url, "_blank");
+  };
+  const guardUnsaved = (kind: "print" | "finish", run: () => void) => {
+    const labels = dirtySavers(encounterId, MANUAL_SAVE_KEYS).map((s) => s.label);
+    if (labels.length === 0) run();
+    else setUnsaved({ kind, labels, run });
+  };
+  const saveThenRun = async () => {
+    if (!unsaved) return;
+    for (const s of dirtySavers(encounterId, MANUAL_SAVE_KEYS)) {
+      const ok = await s.save().catch(() => false);
+      if (!ok) {
+        toast.error(`Chưa lưu được tab ${s.label}. Vui lòng kiểm tra lại.`);
+        setUnsaved(null);
+        return;
+      }
+    }
+    unsaved.run();
+    setUnsaved(null);
+  };
 
   const confirmFinish = async () => {
     if (isEmrSigned) {
@@ -378,8 +412,10 @@ export function EncounterDetailClient({ encounterId }: Props) {
           if (ticket) resumeTicket.mutate({ ticketId: ticket.id });
         }}
         onFinish={() => {
-          setShowErrors(encounterId, true);
-          setFinishOpen(true);
+          guardUnsaved("finish", () => {
+            setShowErrors(encounterId, true);
+            setFinishOpen(true);
+          });
         }}
         onTransferRoom={(roomId) => {
           if (ticket)
@@ -389,8 +425,9 @@ export function EncounterDetailClient({ encounterId }: Props) {
             });
         }}
         canPrintEncounter={emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID && !!emrForPrint?.signed_at}
-        onPrintEncounter={() => window.open(`/encounters/${encounterId}/print`, "_blank")}
-        onPrintCls={() => window.open(`/encounters/${encounterId}/cls-print`, "_blank")}
+        onPrintEncounter={() => guardUnsaved("print", () => openTab(`/encounters/${encounterId}/print`))}
+        onPrintCls={() => guardUnsaved("print", () => setPrinting("cls"))}
+        onPrintRx={() => guardUnsaved("print", () => setPrinting("rx"))}
       />
 
       {isLocked && (
@@ -425,9 +462,10 @@ export function EncounterDetailClient({ encounterId }: Props) {
 
       <div className="lg:grid lg:grid-cols-[300px_minmax(0,1fr)] lg:gap-5">
         <aside className="hidden lg:block">
-          <div className="sticky top-[4.5rem] max-h-[calc(100vh-9rem)] overflow-y-auto pr-1">
+          <div className="sticky top-12 max-h-[calc(100vh-9rem)] overflow-y-auto pr-1">
             <EncounterLeftColumn
               encounter={encounter}
+              showToc={activeTab === "emr"}
               canViewClinical={canViewClinical}
               onGoSection={goSection}
               onViewAllergies={() => router.push(`/patients/${encounter.patient_id}`)}
@@ -469,6 +507,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
           </SheetHeader>
           <EncounterLeftColumn
             encounter={encounter}
+            showToc={activeTab === "emr"}
             canViewClinical={canViewClinical}
             onGoSection={(id) => {
               setSheetOpen(false);
@@ -533,6 +572,35 @@ export function EncounterDetailClient({ encounterId }: Props) {
         </SheetContent>
       </Sheet>
 
+      <ClsPrintDialog
+        encounterId={encounterId}
+        rounds={clsRounds?.rounds ?? []}
+        initialRoundIds={[]}
+        open={printing === "cls"}
+        onOpenChange={(o) => !o && setPrinting(null)}
+      />
+      <RxPrintDialog encounterId={encounterId} open={printing === "rx"} onOpenChange={(o) => !o && setPrinting(null)} />
+
+      <ConfirmChoiceDialog
+        open={!!unsaved}
+        onOpenChange={(o) => !o && setUnsaved(null)}
+        title="Còn thay đổi chưa lưu"
+        description={`Tab ${unsaved?.labels.join(", ") ?? ""} còn thay đổi chưa lưu. Lưu trước khi ${unsaved?.kind === "print" ? "in" : "kết thúc khám"}?`}
+        choices={[
+          {
+            label: "Không lưu",
+            variant: "outline",
+            onClick: () => {
+              // Kết thúc khám: bỏ thay đổi để không bị lưu nhầm về sau. In: giữ thay đổi trên màn hình, in bản đã lưu.
+              if (unsaved?.kind === "finish") dirtySavers(encounterId, MANUAL_SAVE_KEYS).forEach((s) => s.discard());
+              unsaved?.run();
+              setUnsaved(null);
+            },
+          },
+          { label: unsaved?.kind === "print" ? "Lưu và in" : "Lưu và kết thúc", onClick: saveThenRun },
+        ]}
+      />
+
       <FinishEncounterDialog
         open={finishOpen}
         onOpenChange={setFinishOpen}
@@ -548,7 +616,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
         isLoading={signEmr.isPending}
         warning={
           draftRxCount > 0 && emrForPrint?.template_id === OUTPATIENT_TEMPLATE_ID
-            ? `Còn ${draftRxCount} đơn thuốc nháp chưa ký. Đơn nháp sẽ không có trong mục "Đã xử trí" và không thêm vào được sau khi ký bệnh án. Nên ký đơn thuốc trước.`
+            ? `Còn ${draftRxCount} toa chưa ký số. Thuốc đã lưu vẫn vào mục "Đã xử trí", nhưng toa chưa ký thì chưa gửi được Đơn thuốc quốc gia và chưa cấp phát.`
             : undefined
         }
         onSign={(sigData, certId) => {

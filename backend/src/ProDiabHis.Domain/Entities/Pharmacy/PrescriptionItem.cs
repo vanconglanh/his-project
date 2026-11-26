@@ -7,7 +7,8 @@ public class PrescriptionItem : BaseEntity, ITenantScoped
 {
     public int TenantId { get; set; }
     public Guid PrescriptionId { get; set; }
-    public Guid DrugId { get; set; }
+    /// <summary>NULL = thuoc ngoai danh muc.</summary>
+    public Guid? DrugId { get; set; }
     public string DrugName { get; set; } = string.Empty;
     public string? DrugStrength { get; set; }
     public int Quantity { get; set; }

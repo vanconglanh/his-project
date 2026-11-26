@@ -18,7 +18,7 @@ public record DrugMasterRequest(
     bool IsNarcotic,
     string? DtqgDrugCode,
     string Status,
-    // Module Kho (migration 9262). Tham so tuy chon o cuoi; ma hang luon tu sinh TH/TP/VT khi tao.
+    // Module Kho (migration 9267). Tham so tuy chon o cuoi; ma hang luon tu sinh TH/TP/VT khi tao.
     string? ItemType = null,
     string? PackUnit = null,
     int? PackFactor = null,
@@ -60,7 +60,8 @@ public record DrugMasterResponse(
     // Migration 9180 (tham so tuy chon o cuoi de khong pha cac call site positional hien co)
     string? Route = null,
     string? BhytCode = null,
-    // Migration 9262 (module Kho)
+    string? DrugCategory = null,
+    // Migration 9267 (module Kho)
     string ItemType = "THUOC",
     string? PackUnit = null,
     int PackFactor = 1,

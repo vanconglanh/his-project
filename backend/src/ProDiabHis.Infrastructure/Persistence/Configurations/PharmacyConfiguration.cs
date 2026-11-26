@@ -125,7 +125,7 @@ public class PrescriptionItemConfiguration : IEntityTypeConfiguration<Prescripti
         builder.Property(e => e.Id).HasColumnName("id").HasMaxLength(36);
         builder.Property(e => e.TenantId).HasColumnName("tenant_id").IsRequired();
         builder.Property(e => e.PrescriptionId).HasColumnName("prescription_id").HasMaxLength(36).IsRequired();
-        builder.Property(e => e.DrugId).HasColumnName("drug_id").HasMaxLength(36).IsRequired();
+        builder.Property(e => e.DrugId).HasColumnName("drug_id").HasMaxLength(36);
         builder.Property(e => e.DrugName).HasColumnName("drug_name").HasMaxLength(255).IsRequired();
         builder.Property(e => e.DrugStrength).HasColumnName("drug_strength").HasMaxLength(100);
         builder.Property(e => e.Quantity).HasColumnName("quantity").IsRequired();

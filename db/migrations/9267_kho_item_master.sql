@@ -1,4 +1,4 @@
--- 9262: module Kho theo Figma (27/11/2026), dot 1: Danh muc hang hoa + Cau hinh kho.
+-- 9267: module Kho theo Figma (27/11/2026), dot 1: Danh muc hang hoa + Cau hinh kho.
 --  1) diab_his_pha_drugs: loai hang (THUOC/TPCN/VATTU), quy cach dong goi + he so,
 --     gia ban theo quy cach (co co ghi de), ton toi thieu, theo doi lo/HSD,
 --     muc dich Tinh kho / Dich vu (HIS-047), thong tin rieng TPCN.

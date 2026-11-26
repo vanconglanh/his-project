@@ -106,7 +106,7 @@ public class ListPendingEncountersQueryHandler
                     +
                     COALESCE((SELECT SUM(pi.line_total) FROM diab_his_pha_prescription_items pi
                               INNER JOIN diab_his_pha_prescriptions pr2 ON pr2.id = pi.prescription_id
-                              WHERE pi.tenant_id=@TId AND pr2.encounter_id=e.id
+                              WHERE pi.tenant_id=@TId AND pi.deleted_at IS NULL AND pr2.encounter_id=e.id
                                 AND pr2.status='DISPENSED' AND pr2.deleted_at IS NULL), 0)
                 ) AS estimated_total
             FROM diab_his_enc_encounters e

@@ -149,6 +149,8 @@ export interface ServiceOnlyRequest {
   service_package_ids: string[];
   note?: string;
   external_file_ids?: string[];
+  /** Chỉ định trước theo ngày riêng đưa vào lượt không khám này */
+  planned_service_ids?: string[];
 }
 
 export interface ServiceOnlyResult {

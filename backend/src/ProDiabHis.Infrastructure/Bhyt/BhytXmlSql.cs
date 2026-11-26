@@ -77,7 +77,7 @@ ORDER BY (type = 'PRIMARY') DESC, created_at";
     /// lieu nay (xem migration 9110) nen tam de trong.
     /// </summary>
     public const string PrescriptionItems = @"
-SELECT COALESCE(NULLIF(d.legacy_code, ''), d.code) AS ma_thuoc, -- 9263: giu ma cu sau khi doi sang TH/TP/VT
+SELECT COALESCE(NULLIF(d.legacy_code, ''), d.code) AS ma_thuoc, -- 9268: giu ma cu sau khi doi sang TH/TP/VT
        pi.drug_name                        AS ten_thuoc,
        pi.unit                             AS don_vi_tinh,
        pi.drug_strength                    AS ham_luong,
@@ -105,6 +105,7 @@ WHERE pr.encounter_id = @eid
   AND pr.tenant_id = @t
   AND pi.tenant_id = @t
   AND pi.bhyt_applicable = 1
+  AND pi.deleted_at IS NULL
   AND pr.deleted_at IS NULL";
 
     /// <summary>

@@ -116,6 +116,7 @@ public static class DependencyInjection
 
         // Audit
         services.AddScoped<IAuditService, AuditService>();
+        services.AddScoped<ProDiabHis.Application.Encounters.FollowUps.IFollowUpService, ProDiabHis.Application.Encounters.FollowUps.FollowUpService>();
 
         // Goi dinh muc tra truoc (FR-1201..1206)
         services.AddScoped<ProDiabHis.Application.Common.Interfaces.IPackageEntitlementService,
@@ -602,8 +603,9 @@ public static class DependencyInjection
         // Report Builder P3.3 — lich gui bao cao qua email dinh ky (Hangfire recurring job)
         services.AddScoped<Application.Reports.Engine.IReportScheduleStore, Reports.ReportScheduleStore>();
         services.AddScoped<Jobs.ReportScheduleDispatchJob>();
-        services.AddScoped<Application.Pharmacy.Prescriptions.IPrescriptionPdfBuilder, Reports.PrescriptionPdfBuilder>();
-        services.AddScoped<Application.CLS.IClsOrderSlipPdfBuilder, Reports.ClsOrderSlipPdfBuilder>();
+        services.AddScoped<Application.Printing.IDiabPrintPdfBuilder, EMR.QuestPdfDiabPrintBuilder>();
+        services.AddScoped<Application.Printing.DiabPrintLoader>();
+        services.AddScoped<Application.CLS.ClsSlipPrinter>();
         services.AddScoped<Application.Appointments.IAppointmentSlipPdfBuilder, Reports.AppointmentSlipPdfBuilder>();
         services.AddScoped<Application.Pharmacy.Dispensing.IPharmacyDispenseReceiptPdfBuilder, Reports.PharmacyDispenseReceiptPdfBuilder>();
         services.AddScoped<Application.Pharmacy.Warehouse.IStocktakePdfBuilder, Reports.StocktakePdfBuilder>();
