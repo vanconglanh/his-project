@@ -131,8 +131,9 @@ export function mergeRows(current: RxRow[], added: RxRow[]): { rows: RxRow[]; sk
 export function signBlocker(p: PrescriptionResponse | undefined): string | null {
   if (!p || p.items.length === 0) return "Đơn thuốc chưa có thuốc nào";
   for (const i of p.items) {
-    if ([i.morning_dose, i.noon_dose, i.afternoon_dose, i.evening_dose].reduce<number>((s, v) => s + Number(v ?? 0), 0) <= 0)
-      return `Thuốc "${i.drug_name}" chưa nhập liều dùng theo buổi`;
+    // Thuốc dùng khi cần / vật tư: không có liều theo buổi nhưng đã ghi Cách dùng thì vẫn ký được
+    if ([i.morning_dose, i.noon_dose, i.afternoon_dose, i.evening_dose].reduce<number>((s, v) => s + Number(v ?? 0), 0) <= 0 && !(i.cach_dung ?? "").trim())
+      return `Thuốc "${i.drug_name}" chưa nhập liều theo buổi hoặc Cách dùng`;
     if (!i.duration_days || i.duration_days <= 0) return `Thuốc "${i.drug_name}" chưa nhập số ngày dùng`;
     if (!i.quantity || i.quantity <= 0) return `Thuốc "${i.drug_name}" chưa nhập số lượng cấp phát`;
   }

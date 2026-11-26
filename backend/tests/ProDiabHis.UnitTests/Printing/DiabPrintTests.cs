@@ -30,7 +30,7 @@ public class DiabPrintTests
     {
         new(DiabPrintRules.Lab, "Xét nghiệm HbA1c", 1), new(DiabPrintRules.Lab, "Đường huyết lúc đói", 1),
         new(DiabPrintRules.Lab, "Lipid máu (CHOL, TG, HDL-C, LDL-C)", 1), new(DiabPrintRules.Lab, "Chức năng thận (Creatinin, eGFR)", 1),
-        new(DiabPrintRules.Imaging, "Siêu âm bụng tổng quát", 1),
+        new(DiabPrintRules.Imaging, "Siêu âm bụng tổng quát", 1, "Ưu tiên · Có thuốc cản quang"),
         new(DiabPrintRules.Functional, "Đo điện tim (ECG)", 1), new(DiabPrintRules.Functional, "Khám đáy mắt", 1),
     };
 
@@ -91,9 +91,10 @@ public class DiabPrintTests
             Drug("Glucophage 500 mg", "Metformin Hydrochloride 500 mg", 60, 1, 1),
             Drug("Diamicron MR 30 mg", "Gliclazide 30 mg", 30, usage: "Uống trước bữa sáng"),
             Drug("Lipitor 10 mg", "Atorvastatin Calcium 10 mg", 30, 0, 1, "Uống buổi tối"),
-            new DiabRxLine("Que thử đường huyết", null, null, 1, "Hộp", null, 30, 0, 0, 0, 0, "Đo đói và sau ăn 2 giờ", true),
-        }, null, new DiabRxFollowUp(28, new DateOnly(2026, 11, 24)), "Ăn đủ bữa, hạn chế đồ ngọt và nước có đường. Đi bộ nhẹ 30 phút mỗi ngày.")), "rx4");
+            new DiabRxLine("Que thử đường huyết", null, null, 1, "Hộp", null, 30, 0, 0, 0, 0, "Đo đói và sau ăn 2 giờ", DiabPrintRules.IsSupply("Vật tư y tế", false)),
+        }, null, new DiabRxFollowUp(28, new DateOnly(2026, 11, 24)), "Ăn đủ bữa, hạn chế đồ ngọt và nước có đường. Đi bộ nhẹ 30 phút mỗi ngày.") with { PrescriptionNo = "DT0001" }), "rx4");
         var t = Assert.Single(p);
+        Assert.Contains("Số đơn: DT0001", t);
         Assert.Contains("GLUCOPHAGE 500 MG (Metformin Hydrochloride 500 mg) x 60 viên", t);
         Assert.Contains(DiabPrintRules.NoAllergy, t);
         Assert.Contains("36,8 °C", t);
@@ -159,8 +160,14 @@ public class DiabPrintTests
         Assert.Equal("Metformin 500mg", DiabPrintRules.GenericText("Metformin 500mg", "500 mg"));
         Assert.Equal("1,5 viên", DiabPrintRules.DoseText(1.5m, "Viên"));
         Assert.Equal("10 IU", DiabPrintRules.DoseText(10, "IU"));
-        Assert.True(DiabPrintRules.IsSupply(null, "Que thử đường huyết", false));
-        Assert.False(DiabPrintRules.IsSupply(null, "Paracetamol", false));
-        Assert.False(DiabPrintRules.IsSupply("Vật tư", "Kim tiêm", true));
+        Assert.True(DiabPrintRules.IsSupply("Vật tư y tế", false));
+        Assert.False(DiabPrintRules.IsSupply(null, false));          // khong chac la vat tu -> in nhu thuoc
+        Assert.False(DiabPrintRules.IsSupply("Đái tháo đường", false));
+        Assert.False(DiabPrintRules.IsSupply("Vật tư", true));
+        Assert.Equal("Lipid máu (CHOL, TG)", DiabPrintRules.WithComponents("Lipid máu", " CHOL, TG "));
+        Assert.Equal("Lipid máu (CHOL)", DiabPrintRules.WithComponents("Lipid máu (CHOL)", "CHOL, TG"));
+        Assert.Equal("HbA1c", DiabPrintRules.WithComponents("HbA1c", null));
+        Assert.True(ProDiabHis.Application.Pharmacy.Prescriptions.PrescriptionSignRules.HasDosageText("1 viên x 2 lần"));
+        Assert.False(ProDiabHis.Application.Pharmacy.Prescriptions.PrescriptionSignRules.HasDosageText("0-0-0-0"));
     }
 }

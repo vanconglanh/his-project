@@ -115,10 +115,11 @@ public class QuestPdfDiabPrintBuilder : IDiabPrintPdfBuilder
             foreach (var (no, l) in lines)
             {
                 t.Cell().ShowEntire().PaddingVertical(2.4f).Text($"{no}.").FontSize(8).FontColor(Muted);
-                t.Cell().ShowEntire().PaddingVertical(2.4f).PaddingRight(8).Text(s =>
+                t.Cell().ShowEntire().PaddingVertical(2.4f).PaddingRight(8).Column(n =>
                 {
-                    s.Span(l.Name).FontSize(8.3f).Medium();
-                    if (l.Remark is { Length: > 0 }) s.Span($"  ·  {l.Remark}").FontSize(7).FontColor(Muted);
+                    n.Item().Text(l.Name).FontSize(8.3f).Medium();
+                    // Dong phu chi khi bac si co nhap (uu tien, can quang, ghi chu)
+                    if (l.Remark is { Length: > 0 }) n.Item().PaddingTop(1).Text(l.Remark).Italic().FontSize(7).FontColor(Muted);
                 });
                 t.Cell().ShowEntire().PaddingVertical(2.4f).AlignRight().Text(l.Quantity.ToString(Inv)).FontFamily(Bv.FViga).FontSize(8.3f);
             }
@@ -131,7 +132,7 @@ public class QuestPdfDiabPrintBuilder : IDiabPrintPdfBuilder
         var issued = DateOnly.FromDateTime(d.IssuedAtLocal);
         return Document.Create(doc => doc.Page(page =>
         {
-            Page(page, d.Header, d.Patient, logo, "ĐƠN THUỐC", RxFooter);
+            Page(page, d.Header, d.Patient, logo, "ĐƠN THUỐC", RxFooter, d.PrescriptionNo is { Length: > 0 } no ? $"Số đơn: {no}" : null);
             page.Content().PaddingHorizontal(Bv.SideMargin).PaddingTop(11).Column(col =>
             {
                 col.Item().Element(c => PatientBox(c, d.Patient, issued));
@@ -228,7 +229,7 @@ public class QuestPdfDiabPrintBuilder : IDiabPrintPdfBuilder
         }));
 
     // ───────────────────────── Dung chung ─────────────────────────
-    private static void Page(PageDescriptor page, OutpatientPrintHeader h, DiabPrintPatient p, byte[]? logo, string title, string contact)
+    private static void Page(PageDescriptor page, OutpatientPrintHeader h, DiabPrintPatient p, byte[]? logo, string title, string contact, string? subtitle = null)
     {
         page.Size(PageSizes.A4);
         page.Margin(0);
@@ -238,7 +239,7 @@ public class QuestPdfDiabPrintBuilder : IDiabPrintPdfBuilder
             page.Background().AlignBottom().AlignRight().PaddingRight(17).PaddingBottom(76).Width(120).Height(172).Svg(Bv.Watermark).FitArea();
         page.Header().Column(col =>
         {
-            col.Item().Element(c => Bv.Header(c, h, logo, title, 22.5f));
+            col.Item().Element(c => Bv.Header(c, h, logo, title, 22.5f, subtitle));
             // Trang 2 tro di: 1 dong benh nhan rut gon
             col.Item().SkipOnce().PaddingHorizontal(Bv.SideMargin).PaddingTop(7).Text(t =>
             {

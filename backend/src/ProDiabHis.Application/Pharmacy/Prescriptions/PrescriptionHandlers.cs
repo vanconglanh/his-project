@@ -867,7 +867,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
         var validationItems = (await conn.QueryAsync<PrescriptionSignValidationRow>(
             @"SELECT id AS Id, duration_days AS DurationDays, quantity AS Quantity, dosage AS Dosage,
                      morning_dose AS MorningDose, noon_dose AS NoonDose,
-                     afternoon_dose AS AfternoonDose, evening_dose AS EveningDose
+                     afternoon_dose AS AfternoonDose, evening_dose AS EveningDose, cach_dung AS CachDung
               FROM diab_his_pha_prescription_items
               WHERE prescription_id = @presId AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { presId = presIdForValidation, tenantId })).ToList();
@@ -883,8 +883,9 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
                 return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Tổng số lượng cấp phát phải lớn hơn 0.");
             var hasDoseSlot = (vi.MorningDose ?? 0) > 0 || (vi.NoonDose ?? 0) > 0
                 || (vi.AfternoonDose ?? 0) > 0 || (vi.EveningDose ?? 0) > 0;
-            if (!hasDoseSlot && string.IsNullOrWhiteSpace(vi.Dosage))
-                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Mỗi loại thuốc phải có liều dùng ở ít nhất 1 buổi trong ngày.");
+            // Thuoc dung khi can / vat tu: khong co lieu theo buoi nhung da ghi Cach dung thi duoc ky (Cam chot 26/11/2026)
+            if (!hasDoseSlot && !PrescriptionSignRules.HasDosageText(vi.Dosage) && string.IsNullOrWhiteSpace(vi.CachDung))
+                return Result<PrescriptionResponse>.Failure("VALIDATION_ERROR", "Mỗi dòng thuốc phải có liều dùng theo buổi hoặc Cách dùng.");
         }
 
         // Verify signature
@@ -1267,6 +1268,14 @@ internal class PrescriptionSignValidationRow
     public decimal? NoonDose { get; set; }
     public decimal? AfternoonDose { get; set; }
     public decimal? EveningDose { get; set; }
+    public string? CachDung { get; set; }
+}
+
+public static class PrescriptionSignRules
+{
+    /// <summary>Lieu dang chu cua don cu ("1 viên x 2 lần"); "0-0-0-0" la khong co lieu.</summary>
+    public static bool HasDosageText(string? dosage) =>
+        !string.IsNullOrWhiteSpace(dosage) && System.Text.RegularExpressions.Regex.IsMatch(dosage, @"[1-9]");
 }
 
 internal class PrescriptionItemRow

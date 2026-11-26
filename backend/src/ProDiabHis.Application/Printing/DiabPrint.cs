@@ -35,7 +35,7 @@ public record DiabRxPrint(
     OutpatientPrintHeader Header, DiabPrintPatient Patient, DateTime IssuedAtLocal,
     string? BloodPressure, string? Pulse, string? Temperature, string? Weight,
     string? Diagnosis, string? Allergy, IReadOnlyList<DiabRxLine> Lines,
-    DiabRxFollowUp? FollowUp, string? Advice, string? DoctorName);
+    DiabRxFollowUp? FollowUp, string? Advice, string? DoctorName, string? PrescriptionNo = null);
 
 public interface IDiabPrintPdfBuilder
 {
@@ -89,13 +89,17 @@ public static class DiabPrintRules
     public static string DoseText(decimal dose, string? unit) =>
         dose <= 0 ? "—" : $"{OutpatientPrintRules.Num(dose, 2)} {Unit(unit)}".Trim();
 
-    private static readonly Regex Supply = new(
-        @"vật tư|vtyt|que thử|que đo|kim (tiêm|bút|lấy|chích)|đầu kim|bơm tiêm|lancet|bông|băng|gạc|máy đo",
-        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex SupplyCategory = new(@"^\s*(vật tư|vtyt|dụng cụ)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
-    /// <summary>Vat tu khong lieu (que thu, kim...): the thap, khong in so ngay va 4 cot lieu.</summary>
-    public static bool IsSupply(string? category, string? name, bool hasDose) =>
-        !hasDose && (Supply.IsMatch(category ?? "") || Supply.IsMatch(name ?? ""));
+    /// <summary>
+    /// Vat tu khong lieu: the thap, khong in so ngay va 4 cot lieu. Chi nhan theo NHOM THUOC (Cam chot 26/11/2026);
+    /// khong chac la vat tu thi in nhu thuoc thuong de khong mat dong lieu.
+    /// </summary>
+    public static bool IsSupply(string? category, bool hasDose) => !hasDose && SupplyCategory.IsMatch(category ?? "");
+
+    /// <summary>Goi xet nghiem co thanh phan trong danh muc: "Lipid máu (CHOL, TG, HDL-C, LDL-C)".</summary>
+    public static string WithComponents(string name, string? components) =>
+        string.IsNullOrWhiteSpace(components) || name.Contains('(') ? name : $"{name.Trim()} ({components.Trim()})";
 
     public static string FollowUpLead(int days) => days % 7 == 0 ? $"{days / 7} tuần" : $"{days} ngày";
 
@@ -219,6 +223,7 @@ public class DiabPrintLoader
         public string? AllergyNote { get; set; }
         public string? DiagnosisCode { get; set; }
         public string? DoctorName { get; set; }
+        public string? No { get; set; }
     }
 
     private sealed class RxItem
@@ -251,7 +256,7 @@ public class DiabPrintLoader
         var h = await conn.QueryFirstOrDefaultAsync<RxHead>(
             @"SELECT p.patient_id AS PatientId, p.encounter_id AS EncounterId, p.branch_id AS BranchId, p.created_at AS CreatedAt,
                      p.signed_at AS SignedAt, p.note AS Note, p.allergy_note AS AllergyNote, p.diagnosis_icd10 AS DiagnosisCode,
-                     doc.full_name AS DoctorName
+                     doc.full_name AS DoctorName, p.prescription_no AS No
               FROM diab_his_pha_prescriptions p
               LEFT JOIN diab_his_sec_users doc ON doc.id = p.doctor_id
               WHERE p.id = @id AND p.tenant_id = @tenantId AND p.deleted_at IS NULL AND (@patientId IS NULL OR p.patient_id = @patientId)",
@@ -292,13 +297,13 @@ public class DiabPrintLoader
             var has = D(i.Morning) + D(i.Noon) + D(i.Afternoon) + D(i.Evening) > 0;
             return new DiabRxLine(i.Name ?? "", i.Generic, i.Strength, i.Quantity, i.Unit, First(i.DoseUnit, i.Unit), i.Days,
                 D(i.Morning), D(i.Noon), D(i.Afternoon), D(i.Evening), DiabPrintRules.JoinDistinct(new[] { i.Usage, i.Note }),
-                DiabPrintRules.IsSupply(i.Category, i.Name, has));
+                DiabPrintRules.IsSupply(i.Category, has));
         }).ToList();
 
         var advice = Regex.Replace(h.Note ?? "", @"\s*\[HUY:[^\]]*\]", "").Trim();
         return new DiabRxPrint(await HeaderAsync(conn, tenantId, h.BranchId), patient,
             OutpatientPrintRules.ToVietnamTime(h.CreatedAt), v.Bp, v.Pulse, v.Temp, v.Weight,
             diagnosis ?? First(h.DiagnosisCode), DiabPrintRules.JoinDistinct(allergies.Append(h.AllergyNote)), lines,
-            followUp, advice.Length == 0 ? null : advice, OutpatientPrintRules.DoctorTitle(h.DoctorName));
+            followUp, advice.Length == 0 ? null : advice, OutpatientPrintRules.DoctorTitle(h.DoctorName), First(h.No));
     }
 }

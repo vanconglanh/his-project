@@ -194,7 +194,7 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
         });
     }
 
-    internal static void Header(IContainer c, OutpatientPrintHeader h, byte[]? logo, string title, float titleSize = 16.5f)
+    internal static void Header(IContainer c, OutpatientPrintHeader h, byte[]? logo, string title, float titleSize = 16.5f, string? subtitle = null)
     {
         c.Column(col =>
         {
@@ -216,8 +216,12 @@ public class QuestPdfOutpatientRecordExporter : IOutpatientRecordPdfExporter
                         if (!string.IsNullOrWhiteSpace(h.Address))
                             t.Item().PaddingTop(1.5f).Text(h.Address).FontSize(6.75f).FontColor(Muted);
                     });
-                    row.AutoItem().AlignMiddle().AlignRight().Text(title)
-                        .FontFamily(FNunito).ExtraBold().FontSize(titleSize).FontColor(Cari);
+                    row.AutoItem().AlignMiddle().AlignRight().Column(tc =>
+                    {
+                        tc.Item().AlignRight().Text(title).FontFamily(FNunito).ExtraBold().FontSize(titleSize).FontColor(Cari);
+                        if (!string.IsNullOrWhiteSpace(subtitle))
+                            tc.Item().AlignRight().Text(subtitle).FontSize(7).FontColor(Muted);
+                    });
                 });
         });
     }

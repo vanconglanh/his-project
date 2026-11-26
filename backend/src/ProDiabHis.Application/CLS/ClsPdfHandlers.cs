@@ -69,7 +69,7 @@ public class ClsSlipPrinter
             await Printing.DiabPrintLoader.HeaderAsync(conn, tenantId, enc.BranchId), patient,
             EMR.OutpatientPrintRules.ToVietnamTime(rows.Max(r => r.CreatedAt)),
             await _loader.DiagnosisAsync(encId, tenantId, ct),
-            rows.Select(r => new Printing.DiabOrderLine(Printing.DiabPrintRules.Category(r.Group), r.Name, Math.Max(r.Quantity, 1), Remark(r))).ToList(),
+            rows.Select(r => new Printing.DiabOrderLine(Printing.DiabPrintRules.Category(r.Group), Printing.DiabPrintRules.WithComponents(r.Name, r.Components), Math.Max(r.Quantity, 1), Remark(r))).ToList(),
             EMR.OutpatientPrintRules.DoctorTitle(enc.DoctorFullName));
         return Result<byte[]>.Success(await _builder.BuildOrdersAsync(data, ct));
     }
@@ -81,8 +81,8 @@ public class ClsSlipPrinter
         var p = r.Priority.Trim().ToUpperInvariant();
         if (p == "STAT") parts.Add("Cấp cứu");
         else if (p == "URGENT") parts.Add("Ưu tiên");
-        if (r.Contrast) parts.Add("có thuốc cản quang");
+        if (r.Contrast) parts.Add("Có thuốc cản quang");
         if (!string.IsNullOrWhiteSpace(r.Note)) parts.Add(r.Note.Trim());
-        return parts.Count == 0 ? null : string.Join(", ", parts);
+        return parts.Count == 0 ? null : string.Join(" · ", parts);
     }
 }
