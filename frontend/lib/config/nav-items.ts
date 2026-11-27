@@ -146,12 +146,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         permissions: ["prescription.read"],
       },
       {
-        href: "/pharmacy",
-        labelKey: "pharmacy",
-        icon: Pill,
-        permissions: ["pharmacy.read"],
-      },
-      {
         href: "/pharmacy/dispense",
         labelKey: "dispense",
         icon: Package,
@@ -165,6 +159,17 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         // cho man hinh hang cho phat thuoc.
         permissions: ["dispense.queue"],
       },
+    ],
+  },
+  {
+    labelVi: "Quản lý kho",
+    items: [
+      {
+        href: "/pharmacy",
+        labelKey: "pharmacy",
+        icon: Pill,
+        permissions: ["pharmacy.read"],
+      },
       {
         href: "/drugs",
         labelKey: "drugs",
@@ -176,6 +181,19 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         labelKey: "stockTransfers",
         icon: ArrowLeftRight,
         permissions: ["stock_transfer.read"],
+      },
+      {
+        href: "/admin/warehouses",
+        labelKey: "warehouseConfig",
+        icon: Warehouse,
+        // Figma Kho 02.2: WarehouseConfig POST/PUT enforce warehouse.config o backend
+        permissions: ["warehouse.config"],
+      },
+      {
+        href: "/admin/suppliers",
+        labelKey: "suppliers",
+        icon: Package,
+        permissions: ["pharmacy.write"],
       },
     ],
   },
@@ -314,13 +332,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         permissions: ["tenant.read"],
       },
       {
-        href: "/admin/warehouses",
-        labelKey: "warehouseConfig",
-        icon: Warehouse,
-        // Figma Kho 02.2: WarehouseConfig POST/PUT enforce warehouse.config o backend
-        permissions: ["warehouse.config"],
-      },
-      {
         href: "/admin/rooms",
         labelKey: "rooms",
         icon: DoorOpen,
@@ -372,12 +383,6 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         labelKey: "dtqg",
         icon: Warehouse,
         permissions: ["drug.write"],
-      },
-      {
-        href: "/admin/suppliers",
-        labelKey: "suppliers",
-        icon: Package,
-        permissions: ["pharmacy.write"],
       },
       {
         href: "/admin/einvoice",
