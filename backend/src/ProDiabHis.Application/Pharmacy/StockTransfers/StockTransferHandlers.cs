@@ -24,6 +24,38 @@ public static class StockTransferErrors
     public const string ExpiryGuard = "STOCK_TRANSFER_NEAR_EXPIRY_LOT";
     public const string InsufficientStock = "INSUFFICIENT_STOCK";
     public const string BranchAccessDenied = "BRANCH_ACCESS_DENIED";
+    public const string WarehouseNotAssigned = "WAREHOUSE_NOT_ASSIGNED";
+}
+
+/// <summary>
+/// Kho 27/11/2026 (Lanh duyet tren staging): Duoc si chi lap/xuat/nhan phieu chuyen cua kho minh duoc gan
+/// (Cau hinh kho -> nhan su, bang diab_his_pha_warehouse_staff). Vai tro khac giu nguyen hanh vi cu.
+/// </summary>
+public static class WarehouseStaffScope
+{
+    public const string PharmacistRole = "duoc_si";
+
+    public static bool AppliesTo(IReadOnlyList<string> roles) =>
+        roles.Any(r => string.Equals(r, PharmacistRole, StringComparison.OrdinalIgnoreCase))
+        && !roles.Any(r => r.Contains("admin", StringComparison.OrdinalIgnoreCase));
+
+    public static async Task<bool> IsAssignedToBranchAsync(IDbConnection conn, int tenantId, string? userId, int branchId, IDbTransaction? tx = null)
+    {
+        if (string.IsNullOrEmpty(userId)) return false;
+        return await conn.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(*) FROM diab_his_pha_warehouse_staff s
+                JOIN pha_warehouses w ON w.id = s.warehouse_id AND w.tenant_id = s.tenant_id AND w.deleted_at IS NULL
+               WHERE s.tenant_id = @tenantId AND s.user_id = @userId AND w.branch_id = @branchId",
+            new { tenantId, userId, branchId }, tx) > 0;
+    }
+
+    public static async Task<string?> CheckAsync(IDbConnection conn, ICurrentUser user, int tenantId, int branchId, IDbTransaction? tx = null)
+    {
+        if (!AppliesTo(user.RoleCodes)) return null;
+        return await IsAssignedToBranchAsync(conn, tenantId, user.UserId?.ToString(), branchId, tx)
+            ? null
+            : "Bạn chưa được gán vào kho của chi nhánh này (Cấu hình kho → Nhân sự kho)";
+    }
 }
 
 file static class StockTransferSql
@@ -105,6 +137,8 @@ public class CreateStockTransferHandler : IRequestHandler<CreateStockTransferCom
             new { tenantId, fromId = req.FromBranchId, toId = req.ToBranchId });
         if (validBranches != 2)
             return Result<StockTransferResponse>.Failure(StockTransferErrors.BranchAccessDenied, "Chi nhánh gửi/nhận không hợp lệ hoặc không thuộc tenant hiện tại");
+        if (await WarehouseStaffScope.CheckAsync(conn, _currentUser, tenantId, req.FromBranchId) is { } notAssigned)
+            return Result<StockTransferResponse>.Failure(StockTransferErrors.WarehouseNotAssigned, notAssigned);
 
         var id = Guid.NewGuid().ToString();
         var transferNo = "DC" + DateTime.UtcNow.ToString("yyyyMMddHHmmss") + Random.Shared.Next(100, 999);
@@ -328,6 +362,8 @@ public class ShipStockTransferHandler : StockTransferTransitionHandlerBase, IReq
             return Result<StockTransferResponse>.Failure(StockTransferErrors.InvalidState, "Chỉ có thể xuất hàng phiếu ở trạng thái APPROVED");
 
         var fromBranchId = (int)header.from_branch_id;
+        if (await WarehouseStaffScope.CheckAsync(conn, CurrentUser, tenantId, fromBranchId) is { } notAssigned)
+            return Result<StockTransferResponse>.Failure(StockTransferErrors.WarehouseNotAssigned, notAssigned);
         var items = (await conn.QueryAsync<dynamic>(StockTransferSql.Items, new { id = cmd.Id })).ToList();
 
         using var tx = conn.BeginTransaction();
@@ -435,6 +471,8 @@ file static class StockTransferReceiveLogic
             return Result<StockTransferResponse>.Failure(StockTransferErrors.InvalidState, "Chỉ có thể nhận hàng phiếu ở trạng thái IN_TRANSIT");
 
         var toBranchId = (int)header.to_branch_id;
+        if (await WarehouseStaffScope.CheckAsync(conn, currentUser, tenantId, toBranchId) is { } notAssigned)
+            return Result<StockTransferResponse>.Failure(StockTransferErrors.WarehouseNotAssigned, notAssigned);
         var fromBranchId = (int)header.from_branch_id;
         var items = (await conn.QueryAsync<dynamic>(StockTransferSql.Items, new { id })).ToList();
         var receiveMap = request.Items.ToDictionary(i => i.ItemId, i => i.QtyReceived);
