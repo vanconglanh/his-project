@@ -7,10 +7,11 @@ namespace ProDiabHis.UnitTests;
 /// <summary>Factory tao AppDbContext InMemory cho unit test</summary>
 public static class TestDbContextFactory
 {
-    public static AppDbContext Create(string? dbName = null, int tenantId = 1)
+    public static AppDbContext Create(string? dbName = null, int tenantId = 1, int branchId = 0)
     {
         var tenantProvider = new FakeTenantProvider(tenantId);
         var branchProvider = new FakeBranchProvider();
+        if (branchId > 0) branchProvider.SetContext(branchId, false, new[] { branchId });
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseInMemoryDatabase(dbName ?? Guid.NewGuid().ToString())
             .Options;
@@ -27,11 +28,11 @@ public class FakeTenantProvider : ITenantProvider
     public void SetTenantId(int tenantId) => TenantId = tenantId;
 }
 
-/// <summary>IBranchProvider gia lap cho unit test — mac dinh bo qua filter chi nhanh</summary>
+/// <summary>IBranchProvider gia lap cho unit test — mac dinh KHONG o che do Tat ca chi nhanh (BranchId=0, ignore=false) de ghi khong bi BranchWriteGuard chan</summary>
 public class FakeBranchProvider : IBranchProvider
 {
     public int BranchId { get; private set; }
-    public bool IgnoreBranchFilter { get; private set; } = true;
+    public bool IgnoreBranchFilter { get; private set; } = false;
     public IReadOnlyList<int> AllowedBranchIds { get; private set; } = Array.Empty<int>();
 
     public void SetContext(int branchId, bool ignoreFilter, IReadOnlyList<int> allowedBranchIds)

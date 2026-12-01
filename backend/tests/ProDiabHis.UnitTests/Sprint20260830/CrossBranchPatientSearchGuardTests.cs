@@ -30,7 +30,7 @@ public class CrossBranchPatientSearchGuardTests
     /// <summary>Seed 2 benh nhan cung ho "Nguyễn": 1 nguoi da co encounter, 1 nguoi chua.</summary>
     private ProDiabHis.Infrastructure.Persistence.AppDbContext SeedDb()
     {
-        var db = TestDbContextFactory.Create(tenantId: 1);
+        var db = TestDbContextFactory.Create(tenantId: 1, branchId: 1);
         var daKham = new Patient
         {
             TenantId = 1, Code = "BNT01000001", FullName = PatientDaKham, Status = "ACTIVE",

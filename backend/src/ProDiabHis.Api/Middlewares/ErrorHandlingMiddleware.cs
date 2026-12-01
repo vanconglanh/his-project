@@ -70,6 +70,13 @@ public class ErrorHandlingMiddleware
             ctx.Response.ContentType = "application/json";
             await WriteError(ctx, ex.ErrorCode, ex.Message);
         }
+        catch (BranchRequiredException ex)
+        {
+            _logger.LogWarning("Branch required for write: {Code}", ex.ErrorCode);
+            ctx.Response.StatusCode = (int)HttpStatusCode.BadRequest;
+            ctx.Response.ContentType = "application/json";
+            await WriteError(ctx, ex.ErrorCode, ex.Message);
+        }
         catch (CrossTenantAccessException ex)
         {
             _logger.LogWarning("Cross-tenant access attempt: {Code} — {Message}", ex.ErrorCode, ex.Message);
