@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ProDiabHis.Application.Auth;
@@ -164,10 +164,11 @@ public class GetTodayReportHandler : IRequestHandler<GetTodayReportQuery, Result
     private readonly IDapperConnectionFactory _db;
     private readonly ITenantProvider _tenant;
     private readonly ICurrentUser _user;
+    private readonly IBranchProvider _branch;
 
-    public GetTodayReportHandler(IDapperConnectionFactory db, ITenantProvider tenant, ICurrentUser user)
+    public GetTodayReportHandler(IDapperConnectionFactory db, ITenantProvider tenant, ICurrentUser user, IBranchProvider branch)
     {
-        _db = db; _tenant = tenant; _user = user;
+        _db = db; _tenant = tenant; _user = user; _branch = branch;
     }
 
     public async Task<Result<CashierClosingResponse>> Handle(GetTodayReportQuery query, CancellationToken ct)
@@ -177,9 +178,11 @@ public class GetTodayReportHandler : IRequestHandler<GetTodayReportQuery, Result
         var date = query.Date ?? DateOnly.FromDateTime(DateTime.Today);
         var userId = query.CashierUserId ?? _user.UserId;
 
-        var where = "WHERE s.tenant_id = @tenantId AND s.shift_date = @date";
+        var where = $"WHERE s.tenant_id = @tenantId AND s.shift_date = @date AND {BranchSql.Condition("s")}";
         var p = new DynamicParameters();
         p.Add("tenantId", tenantId);
+        p.Add("branchId", _branch.BranchId);
+        p.Add("ignoreBranch", _branch.IgnoreBranchFilter);
         p.Add("date", date.ToString("yyyy-MM-dd"));
         if (userId.HasValue) { where += " AND s.cashier_user_id = @userId"; p.Add("userId", userId.ToString()); }
 
@@ -215,10 +218,13 @@ public class GetTodayReportHandler : IRequestHandler<GetTodayReportQuery, Result
     // Nhan ban logic CalculateShiftSummaryAsync (Infrastructure) nhung chi DOC, khong ghi DB.
     private static async Task RecalcLiveFromPaymentsAsync(System.Data.IDbConnection conn, CashierShift shift)
     {
+        // Chi tinh khoan thu thuoc dung chi nhanh cua ca (ca mo o chi nhanh nao thi chi gom thu o chi nhanh do;
+        // payment branch_id NULL = du lieu cu van duoc tinh).
         var payments = await conn.QueryAsync<dynamic>(
             @"SELECT method, status, amount FROM diab_his_bil_payments
-              WHERE cashier_shift_id = @shiftId AND tenant_id = @tenantId",
-            new { shiftId = shift.Id.ToString(), tenantId = shift.TenantId });
+              WHERE cashier_shift_id = @shiftId AND tenant_id = @tenantId
+                AND (@shiftBranch IS NULL OR branch_id IS NULL OR branch_id = @shiftBranch)",
+            new { shiftId = shift.Id.ToString(), tenantId = shift.TenantId, shiftBranch = shift.BranchId });
 
         decimal totalCash = 0, totalCard = 0, totalTransfer = 0, totalQr = 0, totalOther = 0;
         decimal totalRefund = 0, totalVoid = 0;
@@ -264,6 +270,7 @@ public class GetTodayReportHandler : IRequestHandler<GetTodayReportQuery, Result
     {
         Id = Guid.Parse((string)r.id),
         TenantId = (int)r.tenant_id,
+        BranchId = r.branch_id == null ? null : (int?)r.branch_id,
         CashierUserId = Guid.Parse((string)r.cashier_user_id),
         ShiftDate = DateOnly.FromDateTime((DateTime)r.shift_date),
         ShiftStart = (DateTime)r.shift_start,
@@ -291,18 +298,21 @@ public class ListShiftsHandler : IRequestHandler<ListShiftsQuery, Result<PagedRe
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ITenantProvider _tenant;
+    private readonly IBranchProvider _branch;
 
-    public ListShiftsHandler(IDapperConnectionFactory db, ITenantProvider tenant)
+    public ListShiftsHandler(IDapperConnectionFactory db, ITenantProvider tenant, IBranchProvider branch)
     {
-        _db = db; _tenant = tenant;
+        _db = db; _tenant = tenant; _branch = branch;
     }
 
     public async Task<Result<PagedResult<CashierClosingResponse>>> Handle(ListShiftsQuery query, CancellationToken ct)
     {
         using var conn = _db.CreateConnection();
-        var where = "WHERE s.tenant_id = @tenantId";
+        var where = $"WHERE s.tenant_id = @tenantId AND {BranchSql.Condition("s")}";
         var p = new DynamicParameters();
         p.Add("tenantId", _tenant.TenantId);
+        p.Add("branchId", _branch.BranchId);
+        p.Add("ignoreBranch", _branch.IgnoreBranchFilter);
 
         if (query.CashierUserId.HasValue) { where += " AND s.cashier_user_id = @uid"; p.Add("uid", query.CashierUserId.ToString()); }
         if (query.FromDate.HasValue) { where += " AND s.shift_date >= @from"; p.Add("from", query.FromDate.Value.ToString("yyyy-MM-dd")); }
@@ -383,10 +393,11 @@ public class GetDebtsHandler : IRequestHandler<GetDebtsQuery, Result<(List<DebtR
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ITenantProvider _tenant;
+    private readonly IBranchProvider _branch;
 
-    public GetDebtsHandler(IDapperConnectionFactory db, ITenantProvider tenant)
+    public GetDebtsHandler(IDapperConnectionFactory db, ITenantProvider tenant, IBranchProvider branch)
     {
-        _db = db; _tenant = tenant;
+        _db = db; _tenant = tenant; _branch = branch;
     }
 
     public async Task<Result<(List<DebtResponse> Items, int Total, decimal TotalDebt)>> Handle(
@@ -396,9 +407,11 @@ public class GetDebtsHandler : IRequestHandler<GetDebtsQuery, Result<(List<DebtR
         var tenantId = _tenant.TenantId;
 
         var having = "HAVING SUM(b.balance) >= @minBalance";
-        var where = "WHERE b.tenant_id = @tenantId AND b.status IN ('FINALIZED','PARTIAL_PAID')";
+        var where = $"WHERE b.tenant_id = @tenantId AND b.status IN ('FINALIZED','PARTIAL_PAID') AND {BranchSql.Condition("b")}";
         var p = new DynamicParameters();
         p.Add("tenantId", tenantId);
+        p.Add("branchId", _branch.BranchId);
+        p.Add("ignoreBranch", _branch.IgnoreBranchFilter);
         p.Add("minBalance", query.MinBalance);
 
         if (!string.IsNullOrWhiteSpace(query.Q))

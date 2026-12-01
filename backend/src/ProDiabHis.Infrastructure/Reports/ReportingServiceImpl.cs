@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using ProDiabHis.Application.Common;
 using ProDiabHis.Application.Reports;
 using ProDiabHis.Domain.Entities;
@@ -13,11 +13,15 @@ public class ReportingServiceImpl : IReportingService
 {
     private readonly IDapperConnectionFactory _db;
     private readonly IReportCache _cache;
+    private readonly IBranchProvider _branch;
 
-    public ReportingServiceImpl(IDapperConnectionFactory db, IReportCache cache)
+    // Chi goi tu request HTTP (handler Reports) nen IBranchProvider luon co context tu BranchScopeMiddleware.
+    // KHONG goi tu background job (job khong co branch context -> filter se an du lieu cac chi nhanh).
+    public ReportingServiceImpl(IDapperConnectionFactory db, IReportCache cache, IBranchProvider branch)
     {
         _db = db;
         _cache = cache;
+        _branch = branch;
     }
 
     // --- Nhan dien xet nghiem HbA1c (chung cho moi query) ---
@@ -57,7 +61,7 @@ public class ReportingServiceImpl : IReportingService
         using var conn = _db.CreateConnection();
         // Dashboard/Reports fix 2026-11-10: theo ngay thanh toan (finalized_at) + tap status
         // day du + paid_amount (truoc loc 'FINALIZED' + created_at -> rong/sai voi hoa don da thu / LEG).
-        var sql = @"
+        var sql = $@"
             SELECT
                 DATE_FORMAT(COALESCE(i.finalized_at, i.created_at), '%Y-%m-%d') AS label,
                 COALESCE(SUM(i.paid_amount), 0)    AS value
@@ -66,6 +70,7 @@ public class ReportingServiceImpl : IReportingService
               AND COALESCE(i.finalized_at, i.created_at) BETWEEN @from AND @to
               AND i.status IN ('PAID','PARTIAL_PAID','FINALIZED')
               AND i.deleted_at IS NULL
+              AND {BranchSql.Condition("i")}
             GROUP BY label
             ORDER BY label";
 
@@ -73,7 +78,8 @@ public class ReportingServiceImpl : IReportingService
         {
             tenantId = tenantId,
             from = from.ToDateTime(TimeOnly.MinValue),
-            to = to.ToDateTime(TimeOnly.MaxValue)
+            to = to.ToDateTime(TimeOnly.MaxValue),
+            branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter
         })).ToList();
 
         var series = rows
@@ -90,7 +96,7 @@ public class ReportingServiceImpl : IReportingService
         CancellationToken ct = default)
     {
         using var conn = _db.CreateConnection();
-        var sql = @"
+        var sql = $@"
             SELECT
                 e.doctor_id                                    AS DoctorId,
                 u.full_name                                    AS DoctorName,
@@ -110,6 +116,7 @@ public class ReportingServiceImpl : IReportingService
             WHERE e.tenant_id = @tenantId
               AND e.deleted_at IS NULL
               AND DATE(COALESCE(e.started_at, e.created_at)) BETWEEN @from AND @to
+              AND {BranchSql.Condition("e")}
             GROUP BY e.doctor_id, u.full_name
             ORDER BY TotalRevenue DESC
             LIMIT @top";
@@ -119,7 +126,8 @@ public class ReportingServiceImpl : IReportingService
             tenantId = tenantId,
             from = from.ToDateTime(TimeOnly.MinValue),
             to = to.ToDateTime(TimeOnly.MaxValue),
-            top
+            top,
+            branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter
         });
 
         return rows.Select(r => new DoctorKpiResponse(
@@ -139,7 +147,7 @@ public class ReportingServiceImpl : IReportingService
         using var conn = _db.CreateConnection();
         // Dung bang thuc: diab_his_pha_prescription_items, diab_his_pha_drugs, diab_his_pha_prescriptions
         // diab_his_pha_prescription_items khong co unit_price -> lay sell_price tu diab_his_pha_drugs
-        var sql = @"
+        var sql = $@"
             SELECT
                 di.drug_id                           AS DrugId,
                 -- Fix: thuoc import tu SUNS co name_vi/name_en = NULL, ten that nam o cot `name`.
@@ -154,6 +162,7 @@ public class ReportingServiceImpl : IReportingService
             WHERE p.tenant_id = @tenantId
               AND DATE(p.created_at) BETWEEN @from AND @to
               AND di.deleted_at IS NULL AND p.deleted_at IS NULL
+              AND {BranchSql.Condition("p")}
             GROUP BY di.drug_id, d.name_vi, d.name_en, d.name, d.generic_name
             ORDER BY TotalRevenue DESC
             LIMIT @top";
@@ -163,7 +172,8 @@ public class ReportingServiceImpl : IReportingService
             tenantId = tenantId,
             from = from.ToDateTime(TimeOnly.MinValue),
             to = to.ToDateTime(TimeOnly.MaxValue),
-            top
+            top,
+            branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter
         });
 
         return rows.Select(r => new TopDrugResponse(
@@ -362,25 +372,27 @@ public class ReportingServiceImpl : IReportingService
         using var conn = _db.CreateConnection();
         var today = DateTime.Today;
 
-        var sql = @"
+        var bc = BranchSql.Condition("");
+        var sql = $@"
             SELECT
-                (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id = @tid AND DATE(started_at) = @today AND status != 'CANCELLED' AND deleted_at IS NULL) AS today_enc,
-                (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id = @tid AND status = 'WAITING' AND deleted_at IS NULL) AS waiting,
+                (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id = @tid AND {bc} AND DATE(started_at) = @today AND status != 'CANCELLED' AND deleted_at IS NULL) AS today_enc,
+                (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id = @tid AND {bc} AND status = 'WAITING' AND deleted_at IS NULL) AS waiting,
                 -- BM-53: sau khi thu tien status chuyen sang PAID/PARTIAL_PAID, khong phai FINALIZED
                 -- Dung paid_amount (so tien da thu thuc te) thay vi patient_payable.
                 -- Dashboard fix 2026-11-10: hoa don LEG import tu SUNS co created_at = thoi diem sync
                 -- (hom nay) nhung finalized_at = ngay kham/thanh toan that -> dung ngay thanh toan
                 -- (COALESCE finalized_at, created_at) de khong gom doanh thu lich su vao hom nay.
-                (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing WHERE tenant_id = @tid AND DATE(COALESCE(finalized_at, created_at)) = @today AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL) AS today_rev,
-                (SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @tid AND quantity <= 0) AS low_stock,
-                (SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @tid AND exp_date BETWEEN @today AND DATE_ADD(@today, INTERVAL 30 DAY)) AS near_expiry,
-                (SELECT COUNT(*) FROM diab_his_int_bhyt_exports WHERE tenant_id = @tid AND status = 'SUBMITTED') AS bhyt_pending,
-                (SELECT COUNT(*) FROM diab_his_pha_prescriptions WHERE tenant_id = @tid AND dtqg_code IS NULL AND status NOT IN ('DRAFT','CANCELLED') AND deleted_at IS NULL) AS dtqg_failed";
+                (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing WHERE tenant_id = @tid AND {bc} AND DATE(COALESCE(finalized_at, created_at)) = @today AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL) AS today_rev,
+                (SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @tid AND {bc} AND quantity <= 0) AS low_stock,
+                (SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @tid AND {bc} AND exp_date BETWEEN @today AND DATE_ADD(@today, INTERVAL 30 DAY)) AS near_expiry,
+                (SELECT COUNT(*) FROM diab_his_int_bhyt_exports WHERE tenant_id = @tid AND {bc} AND status = 'SUBMITTED') AS bhyt_pending,
+                (SELECT COUNT(*) FROM diab_his_pha_prescriptions WHERE tenant_id = @tid AND {bc} AND dtqg_code IS NULL AND status NOT IN ('DRAFT','CANCELLED') AND deleted_at IS NULL) AS dtqg_failed";
 
         var r = await conn.QueryFirstOrDefaultAsync<dynamic>(sql, new
         {
             tid = tenantId,
-            today = today.Date
+            today = today.Date,
+            branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter
         });
 
         return new DashboardOverviewResponse(
@@ -413,17 +425,18 @@ public class ReportingServiceImpl : IReportingService
     // Dashboard fix 2026-11-10: gom theo NGAY THANH TOAN (finalized_at, fallback created_at)
     // + status PAID/PARTIAL_PAID/FINALIZED + paid_amount. Truoc day loc status='FINALIZED'
     // (khong con hoa don nao o trang thai nay sau khi thu tien) -> bieu do luon rong.
-    private static async Task<IReadOnlyList<ChartDataPoint>> RevenueTrendCoreAsync(
+    private async Task<IReadOnlyList<ChartDataPoint>> RevenueTrendCoreAsync(
         System.Data.IDbConnection conn, int tenantId, DateTime from, DateTime to)
     {
-        var sql = @"
+        var sql = $@"
             SELECT DATE_FORMAT(COALESCE(finalized_at, created_at),'%Y-%m-%d') AS label, COALESCE(SUM(paid_amount),0) AS value
             FROM diab_his_bil_billing
             WHERE tenant_id = @tid AND COALESCE(finalized_at, created_at) BETWEEN @from AND @to
               AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL
+              AND {BranchSql.Condition("")}
             GROUP BY label ORDER BY label";
 
-        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from, to });
+        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from, to, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
         return rows.Select(r => new ChartDataPoint((string)r.label, (decimal)r.value)).ToList();
     }
 
@@ -447,27 +460,33 @@ public class ReportingServiceImpl : IReportingService
             from = fromDt, to = toDt,
             pfrom = prevFromDt, pto = prevToDt,
             fromDate = from.ToString("yyyy-MM-dd"),
+            branchId = _branch.BranchId,
+            ignoreBranch = _branch.IgnoreBranchFilter,
         };
+        var bc = BranchSql.Condition("");
+        var bcb = BranchSql.Condition("b");
+        var bce = BranchSql.Condition("e");
+        var bcr = BranchSql.Condition("r");
 
         // ---- Doanh thu ky hien tai / ky truoc (theo ngay thanh toan finalized_at) ----
-        const string revSql = @"
+        var revSql = $@"
             SELECT
               (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing
-                 WHERE tenant_id=@tid AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL
+                 WHERE tenant_id=@tid AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL AND {bc}
                    AND COALESCE(finalized_at, created_at) BETWEEN @from AND @to) AS cur,
               (SELECT COALESCE(SUM(paid_amount),0) FROM diab_his_bil_billing
-                 WHERE tenant_id=@tid AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL
+                 WHERE tenant_id=@tid AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL AND {bc}
                    AND COALESCE(finalized_at, created_at) BETWEEN @pfrom AND @pto) AS prev";
         var rev = await conn.QueryFirstAsync<(decimal Cur, decimal Prev)>(revSql, p);
 
         // ---- Luot kham ky hien tai / ky truoc (status != CANCELLED, theo started_at/created_at) ----
-        const string encSql = @"
+        var encSql = $@"
             SELECT
               (SELECT COUNT(*) FROM diab_his_enc_encounters
-                 WHERE tenant_id=@tid AND status <> 'CANCELLED' AND deleted_at IS NULL
+                 WHERE tenant_id=@tid AND status <> 'CANCELLED' AND deleted_at IS NULL AND {bc}
                    AND COALESCE(started_at, created_at) BETWEEN @from AND @to) AS cur,
               (SELECT COUNT(*) FROM diab_his_enc_encounters
-                 WHERE tenant_id=@tid AND status <> 'CANCELLED' AND deleted_at IS NULL
+                 WHERE tenant_id=@tid AND status <> 'CANCELLED' AND deleted_at IS NULL AND {bc}
                    AND COALESCE(started_at, created_at) BETWEEN @pfrom AND @pto) AS prev";
         var enc = await conn.QueryFirstAsync<(long Cur, long Prev)>(encSql, p);
 
@@ -481,11 +500,11 @@ public class ReportingServiceImpl : IReportingService
         var newPat = await conn.QueryFirstAsync<(long Cur, long Prev)>(newPatSql, p);
 
         // ---- Benh nhan tai kham trong ky (co luot kham trong ky VA tung kham truoc @from) ----
-        var returning = await conn.ExecuteScalarAsync<long>(@"
+        var returning = await conn.ExecuteScalarAsync<long>($@"
             SELECT COUNT(*) FROM (
               SELECT e.patient_id
               FROM diab_his_enc_encounters e
-              WHERE e.tenant_id=@tid AND e.deleted_at IS NULL AND e.status <> 'CANCELLED'
+              WHERE e.tenant_id=@tid AND e.deleted_at IS NULL AND e.status <> 'CANCELLED' AND {bce}
                 AND COALESCE(e.started_at, e.created_at) BETWEEN @from AND @to
                 AND EXISTS (
                   SELECT 1 FROM diab_his_enc_encounters e2
@@ -494,17 +513,17 @@ public class ReportingServiceImpl : IReportingService
               GROUP BY e.patient_id) x", p);
 
         // ---- Dang cho / dang kham ngay hien tai (realtime) ----
-        var live = await conn.QueryFirstAsync<(long Waiting, long InProgress)>(@"
+        var live = await conn.QueryFirstAsync<(long Waiting, long InProgress)>($@"
             SELECT
-              (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id=@tid AND status='WAITING' AND deleted_at IS NULL) AS waiting,
-              (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id=@tid AND status='IN_PROGRESS' AND deleted_at IS NULL) AS in_progress", p);
+              (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id=@tid AND {bc} AND status='WAITING' AND deleted_at IS NULL) AS waiting,
+              (SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id=@tid AND {bc} AND status='IN_PROGRESS' AND deleted_at IS NULL) AS in_progress", p);
 
         // ---- Doanh thu theo nhom dich vu (theo ngay thanh toan) ----
-        var groupRows = (await conn.QueryAsync<(string ItemType, decimal Amount)>(@"
+        var groupRows = (await conn.QueryAsync<(string ItemType, decimal Amount)>($@"
             SELECT bi.item_type, COALESCE(SUM(bi.line_total),0) AS amount
             FROM diab_his_bil_billing_items bi
             JOIN diab_his_bil_billing b ON b.id=bi.billing_id
-            WHERE b.tenant_id=@tid AND b.deleted_at IS NULL
+            WHERE b.tenant_id=@tid AND b.deleted_at IS NULL AND {bcb}
               AND b.status IN ('PAID','PARTIAL_PAID','FINALIZED')
               AND COALESCE(b.finalized_at, b.created_at) BETWEEN @from AND @to
             GROUP BY bi.item_type", p)).ToList();
@@ -526,25 +545,25 @@ public class ReportingServiceImpl : IReportingService
             .ToList();
 
         // ---- Cong no con phai thu (as-of hien tai) ----
-        var debt = await conn.ExecuteScalarAsync<decimal?>(@"
+        var debt = await conn.ExecuteScalarAsync<decimal?>($@"
             SELECT COALESCE(SUM(balance),0) FROM diab_his_bil_billing
-            WHERE tenant_id=@tid AND deleted_at IS NULL
+            WHERE tenant_id=@tid AND deleted_at IS NULL AND {bc}
               AND status IN ('FINALIZED','PARTIAL_PAID') AND balance > 0", p) ?? 0m;
 
         // ---- Lich hen hom nay + ti le den kham ----
-        var appt = await conn.QueryFirstAsync<(long Total, long Attended)>(@"
+        var appt = await conn.QueryFirstAsync<(long Total, long Attended)>($@"
             SELECT
               SUM(CASE WHEN DATE(appointment_at)=CURDATE() THEN 1 ELSE 0 END) AS total,
               SUM(CASE WHEN DATE(appointment_at)=CURDATE()
                         AND status IN ('COMPLETED','CHECKED_IN','ARRIVED','DONE','CONFIRMED') THEN 1 ELSE 0 END) AS attended
             FROM diab_his_sch_appointments
-            WHERE tenant_id=@tid AND deleted_at IS NULL", p);
+            WHERE tenant_id=@tid AND deleted_at IS NULL AND {bc}", p);
         var attendanceRate = appt.Total > 0 ? Math.Round((decimal)appt.Attended / appt.Total * 100, 1) : 0m;
 
         // ---- Qua han tai kham ----
-        var recallOverdue = await conn.ExecuteScalarAsync<long>(@"
+        var recallOverdue = await conn.ExecuteScalarAsync<long>($@"
             SELECT COUNT(*) FROM diab_his_cli_followup_recall
-            WHERE tenant_id=@tid AND deleted_at IS NULL
+            WHERE tenant_id=@tid AND deleted_at IS NULL AND {bc}
               AND due_date < CURDATE()
               AND status NOT IN ('DONE','COMPLETED','CANCELLED','CONTACTED')", p);
 
@@ -553,14 +572,14 @@ public class ReportingServiceImpl : IReportingService
             WITH latest AS (
               SELECT r.patient_id, MAX(r.performed_at) AS last_dt
               FROM diab_his_lab_results r
-              WHERE r.tenant_id=@tid AND {Hba1cMatch} AND {Hba1cValidPct}
+              WHERE r.tenant_id=@tid AND {Hba1cMatch} AND {Hba1cValidPct} AND {bcr}
                 AND r.deleted_at IS NULL AND r.performed_at <= @to
               GROUP BY r.patient_id),
             per_patient AS (
               SELECT r.patient_id, {Hba1cValueAgg} AS hba1c
               FROM diab_his_lab_results r
               JOIN latest l ON l.patient_id=r.patient_id AND l.last_dt=r.performed_at
-              WHERE r.tenant_id=@tid AND {Hba1cMatch} AND {Hba1cValidPct} AND r.deleted_at IS NULL
+              WHERE r.tenant_id=@tid AND {Hba1cMatch} AND {Hba1cValidPct} AND {bcr} AND r.deleted_at IS NULL
               GROUP BY r.patient_id)
             SELECT
               SUM(CASE WHEN hba1c < 7 THEN 1 ELSE 0 END) AS controlled,
@@ -574,9 +593,9 @@ public class ReportingServiceImpl : IReportingService
             WHERE tenant_id=@tid AND risk_level IN ('HIGH','VERY_HIGH','CRITICAL')", p);
 
         // ---- BHYT cho xu ly ----
-        var bhytPending = await conn.ExecuteScalarAsync<long>(@"
+        var bhytPending = await conn.ExecuteScalarAsync<long>($@"
             SELECT COUNT(*) FROM diab_his_int_bhyt_exports
-            WHERE tenant_id=@tid AND status = 'SUBMITTED'", p);
+            WHERE tenant_id=@tid AND {bc} AND status = 'SUBMITTED'", p);
 
         static decimal? Pct(decimal cur, decimal prev) => prev != 0 ? Math.Round((cur - prev) / prev * 100, 1) : (decimal?)null;
 
@@ -673,17 +692,18 @@ public class ReportingServiceImpl : IReportingService
             from.ToDateTime(TimeOnly.MinValue), to.ToDateTime(TimeOnly.MaxValue));
     }
 
-    private static async Task<IReadOnlyList<ChartDataPoint>> EncountersTrendCoreAsync(
+    private async Task<IReadOnlyList<ChartDataPoint>> EncountersTrendCoreAsync(
         System.Data.IDbConnection conn, int tenantId, DateTime from, DateTime to)
     {
-        var sql = @"
+        var sql = $@"
             SELECT DATE_FORMAT(COALESCE(started_at, created_at),'%Y-%m-%d') AS label, COUNT(*) AS value
             FROM diab_his_enc_encounters
             WHERE tenant_id = @tid AND COALESCE(started_at, created_at) BETWEEN @from AND @to
               AND status != 'CANCELLED' AND deleted_at IS NULL
+              AND {BranchSql.Condition("")}
             GROUP BY label ORDER BY label";
 
-        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from, to });
+        var rows = await conn.QueryAsync<dynamic>(sql, new { tid = tenantId, from, to, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
         return rows.Select(r => new ChartDataPoint((string)r.label, (decimal)(long)r.value)).ToList();
     }
 
@@ -707,7 +727,7 @@ public class ReportingServiceImpl : IReportingService
         var toDt   = to.ToDateTime(TimeOnly.MaxValue);
 
         // Khong tinh item_type = DRUG vi da co bao cao rieng pharmacy/top-drugs
-        var sql = @"
+        var sql = $@"
             SELECT
                 bi.code             AS ServiceCode,
                 bi.name             AS ServiceName,
@@ -721,22 +741,24 @@ public class ReportingServiceImpl : IReportingService
               AND b.status IN ('PAID','PARTIAL_PAID','FINALIZED')
               AND bi.item_type <> 'DRUG'
               AND COALESCE(b.finalized_at, b.created_at) BETWEEN @from AND @to
+              AND {BranchSql.Condition("b")}
             GROUP BY COALESCE(bi.code, bi.name), bi.code, bi.name, bi.item_type
             ORDER BY TotalRevenue DESC
             LIMIT @top";
 
-        var rows = (await conn.QueryAsync<dynamic>(sql, new { tenantId, from = fromDt, to = toDt, top })).ToList();
+        var rows = (await conn.QueryAsync<dynamic>(sql, new { tenantId, from = fromDt, to = toDt, top, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter })).ToList();
 
         var grandTotal = await conn.ExecuteScalarAsync<decimal?>(
-            @"SELECT COALESCE(SUM(bi.line_total), 0)
+            $@"SELECT COALESCE(SUM(bi.line_total), 0)
               FROM diab_his_bil_billing_items bi
               JOIN diab_his_bil_billing b ON b.id = bi.billing_id
               WHERE b.tenant_id = @tenantId
                 AND b.deleted_at IS NULL
                 AND b.status IN ('PAID','PARTIAL_PAID','FINALIZED')
                 AND bi.item_type <> 'DRUG'
-                AND COALESCE(b.finalized_at, b.created_at) BETWEEN @from AND @to",
-            new { tenantId, from = fromDt, to = toDt }) ?? 0m;
+                AND COALESCE(b.finalized_at, b.created_at) BETWEEN @from AND @to
+                AND {BranchSql.Condition("b")}",
+            new { tenantId, from = fromDt, to = toDt, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter }) ?? 0m;
 
         return rows.Select(r =>
         {
@@ -760,11 +782,12 @@ public class ReportingServiceImpl : IReportingService
         var toDt   = to.ToDateTime(TimeOnly.MaxValue);
 
         var rows = await conn.QueryAsync<(string Method, decimal Amount, string Status)>(
-            @"SELECT method, amount, status
+            $@"SELECT method, amount, status
               FROM diab_his_bil_payments
               WHERE tenant_id = @tenantId
-                AND COALESCE(paid_at, created_at) BETWEEN @from AND @to",
-            new { tenantId, from = fromDt, to = toDt });
+                AND COALESCE(paid_at, created_at) BETWEEN @from AND @to
+                AND {BranchSql.Condition("")}",
+            new { tenantId, from = fromDt, to = toDt, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         return PaymentBreakdownCalculator.CalculateBreakdown(rows);
     }
@@ -778,33 +801,36 @@ public class ReportingServiceImpl : IReportingService
         var cashierIdStr = cashierId?.ToString();
 
         var payments = (await conn.QueryAsync<(string Method, decimal Amount, string Status)>(
-            @"SELECT method, amount, status
+            $@"SELECT method, amount, status
               FROM diab_his_bil_payments
               WHERE tenant_id = @tenantId
                 AND COALESCE(paid_at, created_at) BETWEEN @dayStart AND @dayEnd
-                AND (@cashierId IS NULL OR paid_by = @cashierId)",
-            new { tenantId, dayStart, dayEnd, cashierId = cashierIdStr })).ToList();
+                AND (@cashierId IS NULL OR paid_by = @cashierId)
+                AND {BranchSql.Condition("")}",
+            new { tenantId, dayStart, dayEnd, cashierId = cashierIdStr, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter })).ToList();
 
         var (totalRevenue, _, totalRefunds) = PaymentBreakdownCalculator.Summarize(payments);
         var byMethod = PaymentBreakdownCalculator.CalculateBreakdown(payments);
 
         var totalInvoices = await conn.ExecuteScalarAsync<int>(
-            @"SELECT COUNT(DISTINCT billing_id)
+            $@"SELECT COUNT(DISTINCT billing_id)
               FROM diab_his_bil_payments
               WHERE tenant_id = @tenantId
                 AND status = @completed
                 AND COALESCE(paid_at, created_at) BETWEEN @dayStart AND @dayEnd
-                AND (@cashierId IS NULL OR paid_by = @cashierId)",
-            new { tenantId, completed = PaymentStatus.Completed, dayStart, dayEnd, cashierId = cashierIdStr });
+                AND (@cashierId IS NULL OR paid_by = @cashierId)
+                AND {BranchSql.Condition("")}",
+            new { tenantId, completed = PaymentStatus.Completed, dayStart, dayEnd, cashierId = cashierIdStr, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         var shiftAgg = await conn.QueryFirstOrDefaultAsync<(decimal? Opening, decimal? Closing)>(
-            @"SELECT SUM(opening_balance) AS opening, SUM(closing_balance) AS closing
+            $@"SELECT SUM(opening_balance) AS opening, SUM(closing_balance) AS closing
               FROM diab_his_bil_cashier_shifts
               WHERE tenant_id = @tenantId
                 AND shift_date = @shiftDate
-                AND (@cashierId IS NULL OR cashier_user_id = @cashierId)",
+                AND (@cashierId IS NULL OR cashier_user_id = @cashierId)
+                AND {BranchSql.Condition("")}",
             // MySqlConnector khong bind duoc DateOnly -> truyen chuoi yyyy-MM-dd (khop cot DATE)
-            new { tenantId, shiftDate = date.ToString("yyyy-MM-dd"), cashierId = cashierIdStr });
+            new { tenantId, shiftDate = date.ToString("yyyy-MM-dd"), cashierId = cashierIdStr, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         return new CashierDailySummaryResponse(
             date,
@@ -826,16 +852,17 @@ public class ReportingServiceImpl : IReportingService
         // Cong no = hoa don da chot (FINALIZED/PARTIAL_PAID) con balance > 0.
         // LIMIT 500 — cung mot quy uoc voi GetReportPdfHandler (bao cao chi tiet, khong phai so lieu ke toan chinh xac tuyet doi).
         var rows = (await conn.QueryAsync<(string Id, string? BillNo, string PatientId, decimal Balance, DateTime CreatedAt, DateTime? PaymentDueDate)>(
-            @"SELECT b.id, b.bill_no, b.patient_id, b.balance, b.created_at, b.payment_due_date
+            $@"SELECT b.id, b.bill_no, b.patient_id, b.balance, b.created_at, b.payment_due_date
               FROM diab_his_bil_billing b
               WHERE b.tenant_id = @tenantId
                 AND b.deleted_at IS NULL
                 AND b.status IN ('FINALIZED','PARTIAL_PAID')
                 AND b.balance > 0
                 AND b.created_at <= @asOfEnd
+                AND {BranchSql.Condition("b")}
               ORDER BY b.balance DESC
               LIMIT 500",
-            new { tenantId, asOfEnd })).ToList();
+            new { tenantId, asOfEnd, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter })).ToList();
 
         if (rows.Count == 0)
             return new DebtsAgingResponse(0, 0, 0, 0, 0, Array.Empty<DebtDetailItem>());
@@ -903,7 +930,7 @@ public class ReportingServiceImpl : IReportingService
 
         // Gia tri ton kho = so luong con lai * gia nhap tung lo (import_price tren diab_his_pha_stock),
         // chi tinh thuoc con han (giong dieu kien dung trong GetReportPdfHandler.Pharmacy).
-        var sql = @"
+        var sql = $@"
             SELECT
                 COALESCE(NULLIF(TRIM(d.drug_category), ''), 'Khác') AS category,
                 SUM(s.quantity * s.import_price)                    AS value,
@@ -916,15 +943,16 @@ public class ReportingServiceImpl : IReportingService
               AND d.is_active = 1
               AND s.quantity > 0
               AND (s.exp_date IS NULL OR s.exp_date >= CURDATE())
+              AND {BranchSql.Condition("s")}
             GROUP BY category
             ORDER BY value DESC";
 
-        var rows = (await conn.QueryAsync<(string Category, decimal Value, int SkuCount)>(sql, new { tenantId })).ToList();
+        var rows = (await conn.QueryAsync<(string Category, decimal Value, int SkuCount)>(sql, new { tenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter })).ToList();
         var byCategory = rows.Select(r => new InventoryCategoryItem(r.Category, r.Value, r.SkuCount)).ToList();
         var totalValue = byCategory.Sum(x => x.Value);
 
         var totalSkus = await conn.ExecuteScalarAsync<int>(
-            @"SELECT COUNT(DISTINCT d.id)
+            $@"SELECT COUNT(DISTINCT d.id)
               FROM diab_his_pha_stock s
               JOIN diab_his_pha_drugs d ON d.id = s.drug_id
               WHERE d.tenant_id = @tenantId
@@ -932,8 +960,9 @@ public class ReportingServiceImpl : IReportingService
                 AND d.deleted_at IS NULL
                 AND d.is_active = 1
                 AND s.quantity > 0
-                AND (s.exp_date IS NULL OR s.exp_date >= CURDATE())",
-            new { tenantId });
+                AND (s.exp_date IS NULL OR s.exp_date >= CURDATE())
+                AND {BranchSql.Condition("s")}",
+            new { tenantId, branchId = _branch.BranchId, ignoreBranch = _branch.IgnoreBranchFilter });
 
         return new InventoryValueResponse(totalValue, totalSkus, byCategory);
     }

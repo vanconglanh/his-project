@@ -1,4 +1,4 @@
-using System.Reflection;
+﻿using System.Reflection;
 using System.Text.RegularExpressions;
 using FluentAssertions;
 using Xunit;
@@ -34,7 +34,10 @@ public class BranchFilterRegressionTests
     public static IEnumerable<object[]> FixedHandlerFiles()
     {
         yield return new object[] { Path.Combine("Pharmacy", "Dispensing", "DispensingHandlers.cs"),
-            new[] { "GetDispenseQueueHandler", "GetDispenseHistoryHandler", "GetDispenseReceiptPdfHandler" } };
+            new[] { "GetDispenseQueueHandler", "GetDispenseHistoryHandler", "GetDispenseReceiptPdfHandler",
+                     "DispenseHandler", "RejectDispenseHandler", "ReturnDispenseHandler" } };
+        yield return new object[] { Path.Combine("Billing", "CashierClosingHandlers.cs"),
+            new[] { "GetTodayReportHandler", "ListShiftsHandler", "GetDebtsHandler" } };
         yield return new object[] { Path.Combine("Pharmacy", "Dtqg", "DtqgHandlers.cs"),
             new[] { "GetDtqgStatusHandler", "ListDtqgSubmissionsHandler" } };
         yield return new object[] { Path.Combine("Pharmacy", "Dtqg", "SubmitDtqgFromPrescriptionHandler.cs"),

@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Dapper;
 using Microsoft.Extensions.Logging;
 using ProDiabHis.Application.Common;
@@ -15,23 +15,32 @@ public class FefoStrategyImpl : IFefoStrategy
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ILogger<FefoStrategyImpl> _logger;
+    private readonly IBranchProvider? _branch;
 
-    public FefoStrategyImpl(IDapperConnectionFactory db, ILogger<FefoStrategyImpl> logger)
+    // _branch optional chi de tuong thich test cu; trong DI luon duoc cap (scoped). null -> khong loc chi nhanh.
+    public FefoStrategyImpl(IDapperConnectionFactory db, ILogger<FefoStrategyImpl> logger, IBranchProvider? branch = null)
     {
         _db = db;
         _logger = logger;
+        _branch = branch;
     }
 
     public async Task<IReadOnlyList<BatchPick>> PickAsync(string warehouseId, int tenantId, string drugId, decimal quantityNeeded, CancellationToken ct = default)
     {
         using var conn = (IDbConnection)_db.CreateConnection();
 
+        // Tru kho la thao tac ghi: khong cho o che do "Tat ca chi nhanh" va chi chon lo thuoc chi nhanh
+        // dang lam viec (hoac lo dung chung branch_id NULL) — khong lay ton cua chi nhanh khac.
+        if (_branch is not null && BranchSql.IsAllBranchesMode(_branch))
+            throw new BranchRequiredException();
+        int? writeBranch = _branch is null ? null : BranchSql.WriteBranch(_branch);
+
         // Query available batches from diab_his_pha_stock (schema moi CHAR(36)),
         // FEFO order theo exp_date ASC, bo qua lo het han / het ton.
         // Ton kho khong scope theo kho (warehouse_id) o schema hien tai —
         // warehouseId chi de log/tra ve, khong dua vao WHERE.
         var batches = (await conn.QueryAsync<dynamic>(
-            @"SELECT lot_number     AS batch_no,
+            $@"SELECT lot_number     AS batch_no,
                      exp_date       AS expiry_date,
                      quantity       AS quantity_available,
                      import_price   AS unit_cost
@@ -40,8 +49,9 @@ public class FefoStrategyImpl : IFefoStrategy
                 AND drug_id   = @drugId
                 AND quantity  > 0
                 AND exp_date  > CURDATE()
+                AND {BranchSql.WriteCondition("")}
               ORDER BY exp_date ASC",
-            new { tenantId, drugId })).ToList();
+            new { tenantId, drugId, writeBranch })).ToList();
 
         var picks = new List<BatchPick>();
         decimal remaining = quantityNeeded;
