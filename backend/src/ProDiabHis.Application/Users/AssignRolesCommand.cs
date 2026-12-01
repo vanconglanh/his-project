@@ -13,16 +13,23 @@ public class AssignRolesCommandHandler : IRequestHandler<AssignRolesCommand, Res
     private readonly IApplicationDbContext _db;
     private readonly ITenantProvider _tenantProvider;
     private readonly IAuditService _audit;
+    private readonly ICurrentUser _actor;
 
-    public AssignRolesCommandHandler(IApplicationDbContext db, ITenantProvider tenantProvider, IAuditService audit)
+    public AssignRolesCommandHandler(IApplicationDbContext db, ITenantProvider tenantProvider, IAuditService audit,
+        ICurrentUser actor)
     {
         _db = db;
         _tenantProvider = tenantProvider;
         _audit = audit;
+        _actor = actor;
     }
 
     public async Task<Result<UserResponse>> Handle(AssignRolesCommand req, CancellationToken ct)
     {
+        // Chong tu cap quyen: khong duoc tu doi vai tro cua chinh minh
+        if (AccessChangeGuard.IsSelf(_actor, req.UserId))
+            return Result<UserResponse>.Failure(AccessChangeGuard.CannotModifyOwnAccess, AccessChangeGuard.SelfMessage);
+
         var user = await _db.Users
             .Include(u => u.UserRoles).ThenInclude(ur => ur.Role)
                 .ThenInclude(r => r!.RolePermissions).ThenInclude(rp => rp.Permission)
@@ -41,6 +48,12 @@ public class AssignRolesCommandHandler : IRequestHandler<AssignRolesCommand, Res
 
         if (roleCodes.Count == 0)
             return Result<UserResponse>.Failure("ROLE_REQUIRED", "Người dùng phải có ít nhất một vai trò");
+
+        // Vai tro admin: chi admin moi duoc gan, va chi admin moi duoc sua vai tro cua user dang la admin
+        if (!AccessChangeGuard.ActorIsAdmin(_actor)
+            && (roles.Any(AccessChangeGuard.IsAdminRole)
+                || user.UserRoles.Any(ur => ur.Role is not null && AccessChangeGuard.IsAdminRole(ur.Role))))
+            return Result<UserResponse>.Failure(AccessChangeGuard.AdminRoleRequiresAdmin, AccessChangeGuard.AdminMessage);
 
         // Gan = thay the toan bo: go vai tro khong con duoc chon (truoc day chi them, bo tick khong co tac dung)
         var keepIds = roles.Select(r => r.Id).ToHashSet();

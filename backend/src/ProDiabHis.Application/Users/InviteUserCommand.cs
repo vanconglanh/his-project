@@ -1,4 +1,4 @@
-using FluentValidation;
+﻿using FluentValidation;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -39,14 +39,17 @@ public class InviteUserCommandHandler : IRequestHandler<InviteUserCommand, Resul
     private readonly ITenantProvider _tenantProvider;
     private readonly IAuditService _audit;
     private readonly ILogger<InviteUserCommandHandler> _logger;
+    private readonly ICurrentUser? _actor;
 
     public InviteUserCommandHandler(
         IApplicationDbContext db,
         IEmailSender emailSender,
         ITenantProvider tenantProvider,
         IAuditService audit,
-        ILogger<InviteUserCommandHandler> logger)
+        ILogger<InviteUserCommandHandler> logger,
+        ICurrentUser? actor = null)
     {
+        _actor = actor;
         _db = db;
         _emailSender = emailSender;
         _tenantProvider = tenantProvider;
@@ -72,6 +75,10 @@ public class InviteUserCommandHandler : IRequestHandler<InviteUserCommand, Resul
 
         if (roles.Count != roleCodes.Count)
             return Result<InviteUserResponse>.Failure("ROLE_NOT_FOUND", "Một hoặc nhiều vai trò không tồn tại");
+
+        // Chi admin moi duoc moi nguoi dung voi vai tro admin (chong tu nang quyen qua tai khoan moi)
+        if (_actor is not null && !AccessChangeGuard.ActorIsAdmin(_actor) && roles.Any(AccessChangeGuard.IsAdminRole))
+            return Result<InviteUserResponse>.Failure(AccessChangeGuard.AdminRoleRequiresAdmin, AccessChangeGuard.AdminMessage);
 
         var inviteToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32)).ToLower();
         var expiresAt = DateTime.UtcNow.AddDays(7);
