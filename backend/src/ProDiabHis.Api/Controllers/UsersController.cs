@@ -1,4 +1,4 @@
-using MediatR;
+﻿using MediatR;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using ProDiabHis.Api.Filters;
@@ -120,6 +120,8 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> AssignRoles(Guid id, [FromBody] AssignRolesRequest request, CancellationToken ct)
     {
         var result = await _mediator.Send(new AssignRolesCommand(id, request.RoleCodes), ct);
+        if (!result.IsSuccess && IsAccessDenied(result.ErrorCode))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         if (!result.IsSuccess)
             return UnprocessableEntity(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         return Ok(new { data = result.Value });
@@ -131,6 +133,8 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> RevokeRole(Guid id, string roleCode, CancellationToken ct)
     {
         var result = await _mediator.Send(new RevokeRoleCommand(id, roleCode), ct);
+        if (!result.IsSuccess && IsAccessDenied(result.ErrorCode))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         if (!result.IsSuccess)
             return NotFound(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         return NoContent();
@@ -153,6 +157,8 @@ public class UsersController : ControllerBase
     public async Task<IActionResult> SetUserBranches(Guid id, [FromBody] SetUserBranchesRequest request, CancellationToken ct)
     {
         var result = await _mediator.Send(new SetUserBranchesCommand(id, request), ct);
+        if (!result.IsSuccess && IsAccessDenied(result.ErrorCode))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         if (!result.IsSuccess)
             return result.ErrorCode == "USER_NOT_FOUND"
                 ? NotFound(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } })
@@ -253,6 +259,9 @@ public class UsersController : ControllerBase
             return UnprocessableEntity(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         return NoContent();
     }
+
+    private static bool IsAccessDenied(string? code) =>
+        code is "CANNOT_MODIFY_OWN_ACCESS" or "ADMIN_ROLE_REQUIRES_ADMIN" or "BRANCH_OUT_OF_SCOPE";
 }
 
 // Request DTOs

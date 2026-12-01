@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Microsoft.EntityFrameworkCore;
 using ProDiabHis.Application.Billing;
 using ProDiabHis.Application.Common;
@@ -31,8 +31,9 @@ public class CashierShiftServiceImpl : ICashierShiftService
 
         var payments = await conn.QueryAsync<dynamic>(
             @"SELECT method, status, amount FROM diab_his_bil_payments
-              WHERE cashier_shift_id = @shiftId AND tenant_id = @tenantId",
-            new { shiftId = shift.Id.ToString(), tenantId = shift.TenantId });
+              WHERE cashier_shift_id = @shiftId AND tenant_id = @tenantId
+                AND (@shiftBranch IS NULL OR branch_id IS NULL OR branch_id = @shiftBranch)",
+            new { shiftId = shift.Id.ToString(), tenantId = shift.TenantId, shiftBranch = shift.BranchId });
 
         decimal totalCash = 0, totalCard = 0, totalTransfer = 0, totalQr = 0, totalOther = 0;
         decimal totalRefund = 0, totalVoid = 0;

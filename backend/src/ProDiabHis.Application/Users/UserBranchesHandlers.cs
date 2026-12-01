@@ -1,4 +1,4 @@
-using MediatR;
+﻿using MediatR;
 using Microsoft.EntityFrameworkCore;
 using ProDiabHis.Application.Auth;
 using ProDiabHis.Application.Common;
@@ -57,18 +57,30 @@ public class SetUserBranchesCommandHandler : IRequestHandler<SetUserBranchesComm
     private readonly IApplicationDbContext _db;
     private readonly ITenantProvider _tenant;
     private readonly IAuditService _audit;
+    private readonly ICurrentUser _actor;
+    private readonly IBranchProvider _branchProvider;
+    private readonly IPermissionChecker _permissions;
 
-    public SetUserBranchesCommandHandler(IApplicationDbContext db, ITenantProvider tenant, IAuditService audit)
+    public SetUserBranchesCommandHandler(IApplicationDbContext db, ITenantProvider tenant, IAuditService audit,
+        ICurrentUser actor, IBranchProvider branchProvider, IPermissionChecker permissions)
     {
         _db = db;
         _tenant = tenant;
         _audit = audit;
+        _actor = actor;
+        _branchProvider = branchProvider;
+        _permissions = permissions;
     }
 
     public async Task<Result<IReadOnlyList<UserBranchResponse>>> Handle(SetUserBranchesCommand request, CancellationToken ct)
     {
         var tenantId = _tenant.TenantId;
         var req = request.Request;
+
+        // Chong tu cap chi nhanh: khong duoc tu doi chi nhanh cua chinh minh
+        if (AccessChangeGuard.IsSelf(_actor, request.UserId))
+            return Result<IReadOnlyList<UserBranchResponse>>.Failure(
+                AccessChangeGuard.CannotModifyOwnAccess, AccessChangeGuard.SelfMessage);
 
         var user = await _db.Users.FirstOrDefaultAsync(u => u.Id == request.UserId && u.TenantId == tenantId && u.DeletedAt == null, ct);
         if (user is null)
@@ -87,6 +99,13 @@ public class SetUserBranchesCommandHandler : IRequestHandler<SetUserBranchesComm
         if (validBranches.Count != branchIds.Count)
             return Result<IReadOnlyList<UserBranchResponse>>.Failure("BRANCH_NOT_FOUND", "Một hoặc nhiều chi nhánh không tồn tại");
 
+        // Chi gan trong tap chi nhanh cua nguoi thao tac, tru khi co branch.cross_view (super admin luon co)
+        var crossView = _permissions.HasPermission("branch.cross_view");
+        var actorScope = _branchProvider.AllowedBranchIds.ToHashSet();
+        if (!crossView && branchIds.Any(id => !actorScope.Contains(id)))
+            return Result<IReadOnlyList<UserBranchResponse>>.Failure(
+                AccessChangeGuard.BranchOutOfScope, AccessChangeGuard.BranchMessage);
+
         var primaryBranchId = req.PrimaryBranchId ?? branchIds[0];
         if (!branchIds.Contains(primaryBranchId))
             return Result<IReadOnlyList<UserBranchResponse>>.Failure(
@@ -97,8 +116,12 @@ public class SetUserBranchesCommandHandler : IRequestHandler<SetUserBranchesComm
             .Where(ub => ub.UserId == request.UserId && ub.TenantId == tenantId && ub.DeletedAt == null)
             .ToListAsync(ct);
 
+        // Actor khong cross_view chi duoc go cac chi nhanh thuoc pham vi cua minh; chi nhanh ngoai pham vi giu nguyen
+        var oldBranchIds = existing.Select(e => e.BranchId).OrderBy(i => i).ToList();
+        var oldPrimaryBranchId = user.BranchId;
+        var removable = existing.Where(e => !branchIds.Contains(e.BranchId) && (crossView || actorScope.Contains(e.BranchId)));
         var now = DateTime.UtcNow;
-        foreach (var ub in existing.Where(e => !branchIds.Contains(e.BranchId)))
+        foreach (var ub in removable)
             ub.DeletedAt = now;
 
         foreach (var branchId in branchIds)
@@ -127,7 +150,19 @@ public class SetUserBranchesCommandHandler : IRequestHandler<SetUserBranchesComm
 
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(AuditAction.Update, "user", request.UserId.ToString(),
-            new { action = "set_branches", branchIds, primaryBranchId }, ct);
+            new
+            {
+                action = "set_branches",
+                branchIds,
+                primaryBranchId,
+                old_branch_ids = oldBranchIds,
+                new_branch_ids = await _db.UserBranches
+                    .Where(ub => ub.UserId == request.UserId && ub.TenantId == tenantId && ub.DeletedAt == null)
+                    .Select(ub => ub.BranchId).OrderBy(i => i).ToListAsync(ct),
+                old_primary_branch_id = oldPrimaryBranchId,
+                new_primary_branch_id = primaryBranchId,
+                changed_by = _actor.UserId
+            }, ct);
 
         var items = await (
             from ub in _db.UserBranches

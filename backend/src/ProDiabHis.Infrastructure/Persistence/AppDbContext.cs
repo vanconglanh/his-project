@@ -342,8 +342,15 @@ public class AppDbContext : DbContext, IApplicationDbContext
             .HasQueryFilter(e => e.TenantId == _tenantProvider.TenantId);
     }
 
+    public override int SaveChanges(bool acceptAllChangesOnSuccess)
+    {
+        BranchWriteGuard.Apply(ChangeTracker.Entries(), _branchProvider);
+        return base.SaveChanges(acceptAllChangesOnSuccess);
+    }
+
     public override Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
+        BranchWriteGuard.Apply(ChangeTracker.Entries(), _branchProvider);
         var now = DateTime.UtcNow;
         foreach (var entry in ChangeTracker.Entries<IAuditTimestamps>())
         {

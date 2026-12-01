@@ -1,4 +1,4 @@
-using System.Data;
+﻿using System.Data;
 using Dapper;
 using MediatR;
 using ProDiabHis.Application.Common;
@@ -88,15 +88,17 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
     private readonly IFefoStrategy _fefo;
     private readonly IAuditService _audit;
     private readonly ICucQldLienThong _cucQld;
+    private readonly IBranchProvider _branch;
 
     public DispenseHandler(IDapperConnectionFactory db, ICurrentUser currentUser,
-        IFefoStrategy fefo, IAuditService audit, ICucQldLienThong cucQld)
+        IFefoStrategy fefo, IAuditService audit, ICucQldLienThong cucQld, IBranchProvider branch)
     {
         _db = db;
         _currentUser = currentUser;
         _fefo = fefo;
         _audit = audit;
         _cucQld = cucQld;
+        _branch = branch;
     }
 
     // Ban ke hoach cap phat mot dong lo — tinh truoc TOAN BO khi chua ghi gi vao DB.
@@ -107,6 +109,12 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
     public async Task<Result<DispenseRecordResponse>> Handle(DispenseCommand cmd, CancellationToken ct)
     {
         var tenantId = _currentUser.TenantId!.Value;
+
+        // Cap phat = tru kho: bat buoc chon 1 chi nhanh cu the; ton kho chi lay tu chi nhanh do.
+        if (BranchSql.IsAllBranchesMode(_branch))
+            return Result<DispenseRecordResponse>.Failure(BranchRequiredException.Code, BranchRequiredException.DefaultMessage);
+        var (branchId, ignoreBranch) = BranchSql.Params(_branch);
+        var writeBranch = BranchSql.WriteBranch(_branch);
 
         // ── GIAI DOAN 1: LEN KE HOACH (chi doc, KHONG ghi) ─────────────────────
         // Tinh truoc tat ca cac dong lo can tru + kiem du ton cho MOI dong. Neu bat ky
@@ -119,8 +127,8 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
         using (var readConn = (IDbConnection)_db.CreateConnection())
         {
             var pres = await readConn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT id, status, tenant_id FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
-                new { id = cmd.PrescriptionId, tenantId });
+                $"SELECT id, status, tenant_id FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL AND {BranchSql.Condition("")}",
+                new { id = cmd.PrescriptionId, tenantId, branchId, ignoreBranch });
 
             if (pres == null)
                 return Result<DispenseRecordResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
@@ -176,8 +184,8 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
                 foreach (var pick in picks)
                 {
                     var stock = await readConn.QueryFirstOrDefaultAsync<dynamic>(
-                        "SELECT id, exp_date AS expiry_date, quantity AS quantity_available, import_price AS unit_cost FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch",
-                        new { tenantId, drug = drugId, batch = pick.BatchNo });
+                        $"SELECT id, exp_date AS expiry_date, quantity AS quantity_available, import_price AS unit_cost FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch AND {BranchSql.WriteCondition("")}",
+                        new { tenantId, drug = drugId, batch = pick.BatchNo, writeBranch });
 
                     if (stock == null)
                         return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND",
@@ -239,9 +247,9 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
                         new { qty = line.Quantity, id = line.StockId }, tx);
 
                     await conn.ExecuteAsync(
-                        @"INSERT INTO diab_his_pha_stock_movements (tenant_id, stock_id, warehouse_id, movement_type, quantity, unit_price, reference_type, reference_id, movement_at, performed_by, created_at, updated_at)
-                          VALUES (@tenantId, @stockId, @wh, 'EXPORT', @qty, @cost, 'PRESCRIPTION', @presId, NOW(), @userId, NOW(), NOW())",
-                        new { tenantId, stockId = line.StockId, wh = cmd.Request.WarehouseId, qty = line.Quantity, cost = line.UnitCost, presId = cmd.PrescriptionId, userId = dispensedByUserId }, tx);
+                        @"INSERT INTO diab_his_pha_stock_movements (tenant_id, branch_id, stock_id, warehouse_id, movement_type, quantity, unit_price, reference_type, reference_id, movement_at, performed_by, created_at, updated_at)
+                          VALUES (@tenantId, @writeBranch, @stockId, @wh, 'EXPORT', @qty, @cost, 'PRESCRIPTION', @presId, NOW(), @userId, NOW(), NOW())",
+                        new { tenantId, writeBranch, stockId = line.StockId, wh = cmd.Request.WarehouseId, qty = line.Quantity, cost = line.UnitCost, presId = cmd.PrescriptionId, userId = dispensedByUserId }, tx);
 
                     var dispItemId = Guid.NewGuid().ToString();
                     await conn.ExecuteAsync(
@@ -254,9 +262,9 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
                 }
 
                 await conn.ExecuteAsync(
-                    @"INSERT INTO diab_his_pha_dispense_records (id, tenant_id, prescription_id, warehouse_id, dispensed_at, dispensed_by, status, note, total_amount, created_at, updated_at)
-                      VALUES (@id, @tenantId, @presId, @wh, NOW(), @dispensedBy, 'DISPENSED', @note, @totalAmount, NOW(), NOW())",
-                    new { id = dispenseId, tenantId, presId = cmd.PrescriptionId, wh = cmd.Request.WarehouseId, dispensedBy = dispensedByUserId, note = cmd.Request.Note, totalAmount }, tx);
+                    @"INSERT INTO diab_his_pha_dispense_records (id, tenant_id, branch_id, prescription_id, warehouse_id, dispensed_at, dispensed_by, status, note, total_amount, created_at, updated_at)
+                      VALUES (@id, @tenantId, @writeBranch, @presId, @wh, NOW(), @dispensedBy, 'DISPENSED', @note, @totalAmount, NOW(), NOW())",
+                    new { id = dispenseId, tenantId, writeBranch, presId = cmd.PrescriptionId, wh = cmd.Request.WarehouseId, dispensedBy = dispensedByUserId, note = cmd.Request.Note, totalAmount }, tx);
 
                 await conn.ExecuteAsync(
                     "UPDATE diab_his_pha_prescriptions SET status = 'DISPENSED', updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
@@ -297,25 +305,30 @@ public class RejectDispenseHandler : IRequestHandler<RejectDispenseCommand, Resu
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IBranchProvider _branch;
 
-    public RejectDispenseHandler(IDapperConnectionFactory db, ICurrentUser currentUser) { _db = db; _currentUser = currentUser; }
+    public RejectDispenseHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IBranchProvider branch) { _db = db; _currentUser = currentUser; _branch = branch; }
 
     public async Task<Result<DispenseRecordResponse>> Handle(RejectDispenseCommand cmd, CancellationToken ct)
     {
+        if (BranchSql.IsAllBranchesMode(_branch))
+            return Result<DispenseRecordResponse>.Failure(BranchRequiredException.Code, BranchRequiredException.DefaultMessage);
+
         using var conn = ((IDbConnection)_db.CreateConnection());
         var tenantId = _currentUser.TenantId!.Value;
+        var (branchId, ignoreBranch) = BranchSql.Params(_branch);
 
         var rejId = Guid.NewGuid().ToString();
         var presId = await conn.ExecuteScalarAsync<string?>(
-            "SELECT prescription_id FROM diab_his_pha_dispense_records WHERE id = @id AND tenant_id = @tenantId",
-            new { id = cmd.DispenseRecordId, tenantId });
+            $"SELECT prescription_id FROM diab_his_pha_dispense_records WHERE id = @id AND tenant_id = @tenantId AND {BranchSql.Condition("")}",
+            new { id = cmd.DispenseRecordId, tenantId, branchId, ignoreBranch });
 
-        // Create a rejection record
+        // Create a rejection record (ke thua branch_id cua phieu goc)
         await conn.ExecuteAsync(
-            @"INSERT INTO diab_his_pha_dispense_records (id, tenant_id, prescription_id, warehouse_id, dispensed_at, status, note, total_amount, created_at, updated_at)
-              SELECT @newId, tenant_id, prescription_id, warehouse_id, NOW(), 'REJECTED', @reason, 0, NOW(), NOW()
-              FROM diab_his_pha_dispense_records WHERE id = @id AND tenant_id = @tenantId",
-            new { newId = rejId, reason = cmd.Reason, id = cmd.DispenseRecordId, tenantId });
+            $@"INSERT INTO diab_his_pha_dispense_records (id, tenant_id, branch_id, prescription_id, warehouse_id, dispensed_at, status, note, total_amount, created_at, updated_at)
+              SELECT @newId, tenant_id, branch_id, prescription_id, warehouse_id, NOW(), 'REJECTED', @reason, 0, NOW(), NOW()
+              FROM diab_his_pha_dispense_records WHERE id = @id AND tenant_id = @tenantId AND {BranchSql.Condition("")}",
+            new { newId = rejId, reason = cmd.Reason, id = cmd.DispenseRecordId, tenantId, branchId, ignoreBranch });
 
         return Result<DispenseRecordResponse>.Success(new DispenseRecordResponse(
             rejId, tenantId, presId ?? "", "", DateTime.UtcNow, null, null, "REJECTED", cmd.Reason, [], 0));
@@ -326,17 +339,23 @@ public class ReturnDispenseHandler : IRequestHandler<ReturnDispenseCommand, Resu
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IBranchProvider _branch;
 
-    public ReturnDispenseHandler(IDapperConnectionFactory db, ICurrentUser currentUser) { _db = db; _currentUser = currentUser; }
+    public ReturnDispenseHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IBranchProvider branch) { _db = db; _currentUser = currentUser; _branch = branch; }
 
     public async Task<Result<DispenseRecordResponse>> Handle(ReturnDispenseCommand cmd, CancellationToken ct)
     {
+        if (BranchSql.IsAllBranchesMode(_branch))
+            return Result<DispenseRecordResponse>.Failure(BranchRequiredException.Code, BranchRequiredException.DefaultMessage);
+
         using var conn = ((IDbConnection)_db.CreateConnection());
         var tenantId = _currentUser.TenantId!.Value;
+        var (branchId, ignoreBranch) = BranchSql.Params(_branch);
+        var writeBranch = BranchSql.WriteBranch(_branch);
 
         var record = await conn.QueryFirstOrDefaultAsync<dynamic>(
-            "SELECT id, prescription_id, warehouse_id, status FROM diab_his_pha_dispense_records WHERE id = @id AND tenant_id = @tenantId",
-            new { id = cmd.DispenseRecordId, tenantId });
+            $"SELECT id, prescription_id, warehouse_id, status FROM diab_his_pha_dispense_records WHERE id = @id AND tenant_id = @tenantId AND {BranchSql.Condition("")}",
+            new { id = cmd.DispenseRecordId, tenantId, branchId, ignoreBranch });
 
         if (record == null)
             return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND", "Không tìm thấy phiếu phát.");
@@ -351,17 +370,17 @@ public class ReturnDispenseHandler : IRequestHandler<ReturnDispenseCommand, Resu
 
             // Return stock
             await conn.ExecuteAsync(
-                @"UPDATE diab_his_pha_stock SET quantity = quantity + @qty, updated_at = NOW()
-                  WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch",
-                new { qty = retItem.Quantity, tenantId, drug = (string)di.drug_id, batch = (string)di.batch_no });
+                $@"UPDATE diab_his_pha_stock SET quantity = quantity + @qty, updated_at = NOW()
+                  WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch AND {BranchSql.WriteCondition("")}",
+                new { qty = retItem.Quantity, tenantId, drug = (string)di.drug_id, batch = (string)di.batch_no, writeBranch });
 
             // Movement RETURN — ghi UUID nguoi thuc hien (BUG-F08, dong bo voi dispense)
             var performedBy = _currentUser.UserId?.ToString();
             await conn.ExecuteAsync(
-                @"INSERT INTO diab_his_pha_stock_movements (tenant_id, stock_id, warehouse_id, movement_type, quantity, reference_type, reference_id, movement_at, performed_by, created_at, updated_at)
-                  SELECT @tenantId, id, @wh, 'RETURN', @qty, 'PRESCRIPTION', @presId, NOW(), @performedBy, NOW(), NOW()
-                  FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch LIMIT 1",
-                new { tenantId, qty = retItem.Quantity, presId = (string)record.prescription_id, wh = (string)record.warehouse_id, drug = (string)di.drug_id, batch = (string)di.batch_no, performedBy });
+                $@"INSERT INTO diab_his_pha_stock_movements (tenant_id, branch_id, stock_id, warehouse_id, movement_type, quantity, reference_type, reference_id, movement_at, performed_by, created_at, updated_at)
+                  SELECT @tenantId, @writeBranch, id, @wh, 'RETURN', @qty, 'PRESCRIPTION', @presId, NOW(), @performedBy, NOW(), NOW()
+                  FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch AND {BranchSql.WriteCondition("")} LIMIT 1",
+                new { tenantId, writeBranch, qty = retItem.Quantity, presId = (string)record.prescription_id, wh = (string)record.warehouse_id, drug = (string)di.drug_id, batch = (string)di.batch_no, performedBy });
 
             await conn.ExecuteAsync(
                 "UPDATE diab_his_pha_dispense_items SET is_returned = 1, returned_quantity = @qty, updated_at = NOW() WHERE id = @id",

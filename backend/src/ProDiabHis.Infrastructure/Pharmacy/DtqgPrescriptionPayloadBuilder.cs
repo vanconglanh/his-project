@@ -1,4 +1,4 @@
-using Dapper;
+﻿using Dapper;
 using Microsoft.Extensions.Logging;
 using ProDiabHis.Application.Common;
 using ProDiabHis.Application.Pharmacy;
@@ -16,25 +16,33 @@ public class DtqgPrescriptionPayloadBuilder : IDtqgPrescriptionPayloadBuilder
     private readonly IDapperConnectionFactory _db;
     private readonly IEncryptionService _encryption;
     private readonly ILogger<DtqgPrescriptionPayloadBuilder> _logger;
+    private readonly IBranchProvider? _branch;
 
+    // _branch optional chi de tuong thich test cu; trong DI luon duoc cap. Builder chi dung trong request HTTP
+    // (SubmitDtqgFromPrescriptionHandler, da loc branch o buoc lay don) — loc lai o day la lop phong thu thu hai.
     public DtqgPrescriptionPayloadBuilder(
         IDapperConnectionFactory db,
         IEncryptionService encryption,
-        ILogger<DtqgPrescriptionPayloadBuilder> logger)
+        ILogger<DtqgPrescriptionPayloadBuilder> logger,
+        IBranchProvider? branch = null)
     {
         _db = db;
         _encryption = encryption;
         _logger = logger;
+        _branch = branch;
     }
 
     public async Task<DtqgPrescriptionData?> BuildAsync(string prescriptionId, int tenantId, CancellationToken ct = default)
     {
         using var conn = _db.CreateConnection();
 
+        var branchId = _branch?.BranchId ?? 0;
+        var ignoreBranch = _branch is null || _branch.IgnoreBranchFilter;
         var header = await conn.QueryFirstOrDefaultAsync<HeaderRow>(
             "SELECT encounter_id AS EncounterId, patient_id AS PatientId, diagnosis_icd10 AS DiagnosisIcd10, note AS Note " +
-            "FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
-            new { id = prescriptionId, tenantId });
+            "FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL AND " +
+            BranchSql.Condition(""),
+            new { id = prescriptionId, tenantId, branchId, ignoreBranch });
         if (header is null)
             return null;
 
