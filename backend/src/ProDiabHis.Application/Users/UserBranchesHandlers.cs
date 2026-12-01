@@ -117,6 +117,8 @@ public class SetUserBranchesCommandHandler : IRequestHandler<SetUserBranchesComm
             .ToListAsync(ct);
 
         // Actor khong cross_view chi duoc go cac chi nhanh thuoc pham vi cua minh; chi nhanh ngoai pham vi giu nguyen
+        var oldBranchIds = existing.Select(e => e.BranchId).OrderBy(i => i).ToList();
+        var oldPrimaryBranchId = user.BranchId;
         var removable = existing.Where(e => !branchIds.Contains(e.BranchId) && (crossView || actorScope.Contains(e.BranchId)));
         var now = DateTime.UtcNow;
         foreach (var ub in removable)
@@ -148,7 +150,19 @@ public class SetUserBranchesCommandHandler : IRequestHandler<SetUserBranchesComm
 
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(AuditAction.Update, "user", request.UserId.ToString(),
-            new { action = "set_branches", branchIds, primaryBranchId }, ct);
+            new
+            {
+                action = "set_branches",
+                branchIds,
+                primaryBranchId,
+                old_branch_ids = oldBranchIds,
+                new_branch_ids = await _db.UserBranches
+                    .Where(ub => ub.UserId == request.UserId && ub.TenantId == tenantId && ub.DeletedAt == null)
+                    .Select(ub => ub.BranchId).OrderBy(i => i).ToListAsync(ct),
+                old_primary_branch_id = oldPrimaryBranchId,
+                new_primary_branch_id = primaryBranchId,
+                changed_by = _actor.UserId
+            }, ct);
 
         var items = await (
             from ub in _db.UserBranches

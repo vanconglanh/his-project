@@ -55,6 +55,9 @@ public class AssignRolesCommandHandler : IRequestHandler<AssignRolesCommand, Res
                 || user.UserRoles.Any(ur => ur.Role is not null && AccessChangeGuard.IsAdminRole(ur.Role))))
             return Result<UserResponse>.Failure(AccessChangeGuard.AdminRoleRequiresAdmin, AccessChangeGuard.AdminMessage);
 
+        // Nhat ky doi quyen: luu vai tro TRUOC khi thay doi
+        var rolesBefore = user.UserRoles.Where(ur => ur.Role is not null).Select(ur => ur.Role!.Code).OrderBy(c => c).ToList();
+
         // Gan = thay the toan bo: go vai tro khong con duoc chon (truoc day chi them, bo tick khong co tac dung)
         var keepIds = roles.Select(r => r.Id).ToHashSet();
         foreach (var ur in user.UserRoles.Where(ur => !keepIds.Contains(ur.RoleId)).ToList())
@@ -78,7 +81,14 @@ public class AssignRolesCommandHandler : IRequestHandler<AssignRolesCommand, Res
 
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(AuditAction.Update, "user", req.UserId.ToString(),
-            new { action = "assign_roles", roles = roleCodes }, ct);
+            new
+            {
+                action = "assign_roles",
+                roles = roleCodes,
+                old_roles = rolesBefore,
+                new_roles = roleCodes.OrderBy(c => c).ToList(),
+                changed_by = _actor.UserId
+            }, ct);
 
         return Result<UserResponse>.Success(user.ToResponse());
     }

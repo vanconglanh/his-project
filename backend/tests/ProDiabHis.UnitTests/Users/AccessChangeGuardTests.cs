@@ -124,6 +124,26 @@ public class AccessChangeGuardTests
         r.ErrorCode.Should().Be("ADMIN_ROLE_REQUIRES_ADMIN");
     }
 
+    // ---- nhat ky old/new ----
+
+    [Fact]
+    public async Task AssignRoles_Audit_ContainsOldAndNewRoles()
+    {
+        var (db, admin, doctor, target) = Seed();
+        db.UserRoles.Add(new UserRole { UserId = target.Id, RoleId = doctor.Id, TenantId = 1 });
+        db.SaveChanges();
+        object? captured = null;
+        await _audit.LogAsync(Arg.Any<string>(), Arg.Any<string?>(), Arg.Any<string?>(),
+            Arg.Do<object?>(d => captured = d), Arg.Any<CancellationToken>());
+
+        var r = await Assign(db, Actor(admin: true)).Handle(
+            new AssignRolesCommand(target.Id, new[] { admin.Code }), CancellationToken.None);
+
+        r.IsSuccess.Should().BeTrue();
+        var json = System.Text.Json.JsonSerializer.Serialize(captured);
+        json.Should().Contain("\"old_roles\":[\"bac_si\"]").And.Contain("\"new_roles\":[\"admin\"]");
+    }
+
     // ---- gan chi nhanh ----
 
     private (SetUserBranchesCommandHandler h, AppDbContext db, User target) BranchSetup(bool crossView, int[] actorScope)

@@ -39,10 +39,23 @@ public class RevokeRoleCommandHandler : IRequestHandler<RevokeRoleCommand, Resul
         if (userRole.Role is not null && AccessChangeGuard.IsAdminRole(userRole.Role) && !AccessChangeGuard.ActorIsAdmin(_actor))
             return Result.Failure(AccessChangeGuard.AdminRoleRequiresAdmin, AccessChangeGuard.AdminMessage);
 
+        var rolesBefore = await _db.UserRoles
+            .Where(ur => ur.UserId == req.UserId && ur.Role != null)
+            .Select(ur => ur.Role!.Code)
+            .OrderBy(c => c)
+            .ToListAsync(ct);
+
         _db.UserRoles.Remove(userRole);
         await _db.SaveChangesAsync(ct);
         await _audit.LogAsync(AuditAction.Update, "user", req.UserId.ToString(),
-            new { action = "revoke_role", role = req.RoleCode }, ct);
+            new
+            {
+                action = "revoke_role",
+                role = req.RoleCode,
+                old_roles = rolesBefore,
+                new_roles = rolesBefore.Where(c => c != req.RoleCode).ToList(),
+                changed_by = _actor.UserId
+            }, ct);
 
         return Result.Success();
     }
