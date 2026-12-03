@@ -121,7 +121,7 @@ public class ListPrescriptionsHandler : IRequestHandler<ListPrescriptionsQuery, 
                    p.dtqg_code as DtqgCode, NULL as DtqgStatus,
                    (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                      WHERE i.prescription_id = p.id AND i.deleted_at IS NULL) as TotalAmount, p.note as Note,
-                   p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion, p.allergy_note as AllergyNote, p.default_days as DefaultDays, p.prescription_no as PrescriptionNo
+                   p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion, p.allergy_note as AllergyNote, p.default_days as DefaultDays, p.prescription_no as PrescriptionNo, COALESCE(p.rx_kind,'THUOC') as RxKind
             FROM diab_his_pha_prescriptions p
             WHERE {whereClause}
             ORDER BY p.created_at DESC
@@ -241,7 +241,7 @@ public class ListPrescriptionsHandler : IRequestHandler<ListPrescriptionsQuery, 
             r.Status ?? "DRAFT", r.PrescribedAt,
             r.SignedAt, r.SignedBy, r.DtqgCode, r.DtqgStatus ?? "NONE",
             items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion,
-            r.AllergyNote, r.DefaultDays, r.PrescriptionNo);
+            r.AllergyNote, r.DefaultDays, r.PrescriptionNo, RxKind: r.RxKind ?? "THUOC");
 }
 
 public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Result<PrescriptionResponse>>
@@ -270,7 +270,7 @@ public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Resu
                      p.dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                      WHERE i.prescription_id = p.id AND i.deleted_at IS NULL) as TotalAmount, p.note as Note,
-                     p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion, p.allergy_note as AllergyNote, p.default_days as DefaultDays, p.prescription_no as PrescriptionNo
+                     p.created_at as CreatedAt, p.updated_at as UpdatedAt, p.row_version as RowVersion, p.allergy_note as AllergyNote, p.default_days as DefaultDays, p.prescription_no as PrescriptionNo, COALESCE(p.rx_kind,'THUOC') as RxKind
               FROM diab_his_pha_prescriptions p
               WHERE p.id = @id AND p.tenant_id = @tenantId AND p.deleted_at IS NULL",
             new { id = q.Id.ToString(), tenantId });
@@ -356,7 +356,7 @@ public class GetPrescriptionHandler : IRequestHandler<GetPrescriptionQuery, Resu
             r.Status ?? "DRAFT", r.PrescribedAt,
             r.SignedAt, r.SignedBy, r.DtqgCode, r.DtqgStatus ?? "NONE",
             items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion,
-            r.AllergyNote, r.DefaultDays, r.PrescriptionNo);
+            r.AllergyNote, r.DefaultDays, r.PrescriptionNo, RxKind: r.RxKind ?? "THUOC");
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -567,7 +567,7 @@ public class CreatePrescriptionHandler : IRequestHandler<CreatePrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo, COALESCE(rx_kind,'THUOC') as RxKind
               FROM diab_his_pha_prescriptions WHERE id = @presId AND tenant_id = @tenantId",
             new { presId, tenantId });
 
@@ -601,7 +601,7 @@ public class CreatePrescriptionHandler : IRequestHandler<CreatePrescriptionComma
             pres.Status ?? "DRAFT", pres.PrescribedAt,
             pres.SignedAt, pres.SignedBy, pres.DtqgCode, pres.DtqgStatus ?? "NONE",
             itemResponses, [], pres.TotalAmount, pres.Note, pres.CreatedAt, pres.UpdatedAt, pres.RowVersion,
-            pres.AllergyNote, pres.DefaultDays, pres.PrescriptionNo);
+            pres.AllergyNote, pres.DefaultDays, pres.PrescriptionNo, RxKind: pres.RxKind ?? "THUOC");
     }
 }
 
@@ -654,7 +654,7 @@ public class UpdatePrescriptionHandler : IRequestHandler<UpdatePrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo, COALESCE(rx_kind,'THUOC') as RxKind
               FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId",
             new { id = cmd.Id.ToString(), tenantId });
 
@@ -667,7 +667,7 @@ public class UpdatePrescriptionHandler : IRequestHandler<UpdatePrescriptionComma
             pres.Status ?? "DRAFT", pres.PrescribedAt, pres.SignedAt, pres.SignedBy,
             pres.DtqgCode, pres.DtqgStatus ?? "NONE", [], [], pres.TotalAmount, pres.Note,
             pres.CreatedAt, pres.UpdatedAt, pres.RowVersion,
-            pres.AllergyNote, pres.DefaultDays, pres.PrescriptionNo));
+            pres.AllergyNote, pres.DefaultDays, pres.PrescriptionNo, RxKind: pres.RxKind ?? "THUOC"));
     }
 }
 
@@ -849,7 +849,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo, COALESCE(rx_kind,'THUOC') as RxKind
               FROM diab_his_pha_prescriptions
               WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id.ToString(), tenantId });
@@ -961,7 +961,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo, COALESCE(rx_kind,'THUOC') as RxKind
               FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId",
             new { id = pres.Id, tenantId });
 
@@ -976,7 +976,7 @@ public class SignPrescriptionHandler : IRequestHandler<SignPrescriptionCommand, 
             null, null, null,
             r.Status ?? "DRAFT", r.PrescribedAt, r.SignedAt, r.SignedBy,
             r.DtqgCode, r.DtqgStatus ?? "NONE", items, warnings, r.TotalAmount, r.Note, r.CreatedAt, r.UpdatedAt, r.RowVersion,
-            r.AllergyNote, r.DefaultDays, r.PrescriptionNo);
+            r.AllergyNote, r.DefaultDays, r.PrescriptionNo, RxKind: r.RxKind ?? "THUOC");
 }
 
 public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionCommand, Result<PrescriptionResponse>>
@@ -1007,7 +1007,7 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo, COALESCE(rx_kind,'THUOC') as RxKind
               FROM diab_his_pha_prescriptions
               WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id.ToString(), tenantId });
@@ -1036,7 +1036,7 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
                      dtqg_code as DtqgCode, NULL as DtqgStatus,
                      (SELECT COALESCE(SUM(i.line_total),0) FROM diab_his_pha_prescription_items i
                        WHERE i.prescription_id = diab_his_pha_prescriptions.id AND i.deleted_at IS NULL) as TotalAmount, note as Note,
-                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo
+                     created_at as CreatedAt, updated_at as UpdatedAt, row_version as RowVersion, allergy_note as AllergyNote, default_days as DefaultDays, prescription_no as PrescriptionNo, COALESCE(rx_kind,'THUOC') as RxKind
               FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId",
             new { id = pres.Id, tenantId });
 
@@ -1049,7 +1049,7 @@ public class CancelPrescriptionHandler : IRequestHandler<CancelPrescriptionComma
             updated.Status ?? "CANCELLED", updated.PrescribedAt, updated.SignedAt, updated.SignedBy,
             updated.DtqgCode, updated.DtqgStatus ?? "NONE", [], [], updated.TotalAmount, updated.Note,
             updated.CreatedAt, updated.UpdatedAt, updated.RowVersion,
-            updated.AllergyNote, updated.DefaultDays, updated.PrescriptionNo));
+            updated.AllergyNote, updated.DefaultDays, updated.PrescriptionNo, RxKind: updated.RxKind ?? "THUOC"));
     }
 }
 
@@ -1255,6 +1255,7 @@ internal class PrescriptionRow
     public string? AllergyNote { get; set; }
     public int? DefaultDays { get; set; }
     public string? PrescriptionNo { get; set; }
+    public string? RxKind { get; set; }
 }
 
 // BM-32: row toi gian phuc vu validate truoc khi ky (SignPrescriptionHandler).

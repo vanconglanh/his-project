@@ -466,3 +466,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Module Kho theo Figma, dot 5: kiem ke + dieu chinh ton (9279) - 2026-12-03
 
 - `9279_kho_stocktake_adjustment.sql`: phien kiem ke them kho (`warehouse_id`), so phieu dieu chinh, nguoi lap/gui duyet/duyet, ly do tu choi; status VARCHAR(20) (DRAFT/PENDING_APPROVAL/APPROVED/CANCELLED, phien cu COMPLETED giu nguyen); dong kiem ke: `counted_qty` cho phep NULL, them ly do lech, HSD, gia von. Quyen `stocktake.read/write` (admin, duoc_si; ke_toan read). Duyet bang `warehouse.approve`. Idempotent. Chay sau 9278.
+
+## Module Kho theo Figma, dot 6 - Ke don / Hoa don / Phat thuoc (9285) - 2026-12-03
+
+- `9285_kho_dispense_invoice_charge.sql`: `dispense_items.stock_id` (hoan tra cong dung lo), `prescription_items.charge_status/no_charge_reason/no_charge_by/no_charge_at` (Khong thu theo dong/nhom), `prescriptions.rx_kind` (THUOC/TPCN). Khong sua du lieu cu. Idempotent.

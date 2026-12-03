@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { RxChargeDialog } from "@/components/domain/RxChargeDialog";
 import { toast } from "sonner";
 import {
   Table,
@@ -24,6 +26,8 @@ export function PendingEncountersClient() {
   const router = useRouter();
   const { data, isLoading, isError, refetch } = usePendingEncounters();
   const createBilling = useCreateBilling();
+  // K-404/K-405: xem / Không thu dòng Thuốc, TPCN trước khi lập hoá đơn
+  const [rxRow, setRxRow] = useState<PendingEncounter | null>(null);
 
   const rows: PendingEncounter[] = data?.data ?? [];
 
@@ -146,6 +150,17 @@ export function PendingEncountersClient() {
                         <Stethoscope className="h-4 w-4" />
                       </Button>
                       <Button
+                        variant="outline"
+                        size="sm"
+                        className="min-h-[44px]"
+                        title="Thuốc / TPCN: Không thu, Thu lại"
+                        data-testid="rx-charge-open"
+                        onClick={() => setRxRow(row)}
+                      >
+                        <Pill className="mr-1 h-4 w-4" />
+                        Thuốc
+                      </Button>
+                      <Button
                         size="sm"
                         className="min-h-[44px]"
                         disabled={createBilling.isPending}
@@ -162,6 +177,9 @@ export function PendingEncountersClient() {
           </TableBody>
         </Table>
       </div>
+      {rxRow && (
+        <RxChargeDialog open encounterId={rxRow.encounter_id} patientName={rxRow.patient_name} onClose={() => setRxRow(null)} />
+      )}
     </div>
   );
 }

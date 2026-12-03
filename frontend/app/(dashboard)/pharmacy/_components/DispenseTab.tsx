@@ -9,14 +9,15 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
-import { Search, RefreshCw, Clock, History, Undo2 } from "lucide-react";
+import { Search, RefreshCw, Clock, History, Undo2, ShoppingBag } from "lucide-react";
+import { RetailTab } from "./RetailTab";
 import { Button } from "@/components/ui/button";
 import type { DispenseQueueItem } from "@/lib/api/pharmacy-dispensing";
 import { format, parseISO } from "date-fns";
 import { vi } from "date-fns/locale";
 
 export function DispenseTab() {
-  const [activeTab, setActiveTab] = useState<"queue" | "history" | "return">("queue");
+  const [activeTab, setActiveTab] = useState<"queue" | "history" | "return" | "retail">("queue");
   const [q, setQ] = useState("");
   const [selectedItem, setSelectedItem] = useState<DispenseQueueItem | null>(null);
   const [viewItem, setViewItem] = useState<DispenseQueueItem | null>(null); // BM-82: xem chi tiet
@@ -51,6 +52,10 @@ export function DispenseTab() {
           <TabsTrigger value="return" className="gap-2">
             <Undo2 className="h-4 w-4" />
             Hoàn trả
+          </TabsTrigger>
+          <TabsTrigger value="retail" className="gap-2">
+            <ShoppingBag className="h-4 w-4" />
+            Bán lẻ
           </TabsTrigger>
         </TabsList>
 
@@ -103,6 +108,11 @@ export function DispenseTab() {
             ))}
           </div>
         )}
+      </TabsContent>
+
+      {/* Tab: Bán lẻ TPCN (K-407) */}
+      <TabsContent value="retail" className="mt-4">
+        <RetailTab />
       </TabsContent>
 
       {/* Tab: Lịch sử */}

@@ -69,7 +69,9 @@ public record SavePrescriptionRequest(
     string? AllergyNote,
     int? DefaultDays,
     int? RowVersion,
-    IReadOnlyList<SavePrescriptionItem> Items);
+    IReadOnlyList<SavePrescriptionItem> Items,
+    /// <summary>K-403: THUOC (mac dinh) | TPCN — toa TPCN rieng, chi chua TPCN. Chi dung khi tao moi.</summary>
+    string? RxKind = null);
 
 public record PrescriptionTemplateRequest(string Name, IReadOnlyList<SavePrescriptionItem> Items);
 
@@ -104,7 +106,9 @@ public record PrescriptionResponse(
     int? DefaultDays = null,
     string? PrescriptionNo = null,
     // Canh bao khong chan luu (VD: SL vuot ton kho)
-    IReadOnlyList<string>? Warnings = null);
+    IReadOnlyList<string>? Warnings = null,
+    // K-403: THUOC | TPCN
+    string RxKind = "THUOC");
 
 public record PatientSummary(string FullName, string? Gender, DateOnly? Dob, string? BhytNo);
 

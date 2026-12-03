@@ -95,4 +95,14 @@ public class PharmacyDispensingController : ControllerBase
             return NotFound(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         return File(result.Value!, "application/pdf", $"receipt-{id}.pdf");
     }
+
+    // K-406: GET /api/v1/pharmacy/dispense/{prescriptionId}/batch-options — lo goi y theo dong, lo qua han bi khoa
+    [HttpGet("{prescriptionId}/batch-options")]
+    [RequirePermission("dispense.queue")]
+    public async Task<IActionResult> BatchOptions(string prescriptionId, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new GetDispenseBatchOptionsQuery(prescriptionId), ct);
+        if (!result.IsSuccess) return BadRequest(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return Ok(new { data = result.Value });
+    }
 }

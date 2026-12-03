@@ -7,6 +7,7 @@ import type { DrugMasterResponse } from "@/lib/api/drugs";
 import { autoQty, DOSE_KEYS, dailyDose, patchRow, rowFromDrug, rowOffCatalog, toNum, type RxRow } from "@/lib/utils/rx-draft";
 import { cn } from "@/lib/utils";
 import { RxDrugSearch } from "./RxDrugSearch";
+import { StockLabelBadge } from "@/components/domain/StockLabelBadge";
 
 const VIGA = "[font-family:var(--font-viga)]";
 const CELL = "min-h-10 w-full min-w-0 rounded-[10px] border bg-card px-1.5 text-sm outline-none focus-visible:border-primary disabled:bg-muted/60 disabled:text-muted-foreground";
@@ -26,9 +27,10 @@ interface Props {
   onCopyLatest: () => void;
   copying: boolean;
   footer?: React.ReactNode;
+  rxKind?: "THUOC" | "TPCN";
 }
 
-export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyLatest, copying, footer }: Props) {
+export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyLatest, copying, footer, rxKind }: Props) {
   const search = useRef<HTMLInputElement>(null);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
   const selected = rows.filter((r) => picked.has(r.key));
@@ -90,7 +92,7 @@ export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyL
                   ) : (
                     <>
                       <input aria-label="Tên thuốc ngoài danh mục" disabled={!editable} maxLength={255} value={r.name} className={CELL} onChange={(e) => patch(r.key, { name: e.target.value })} />
-                      <p className="mt-0.5 text-xs text-muted-foreground">Ngoài danh mục</p>
+                      <p className="mt-0.5"><StockLabelBadge label="NGOAI_KHO" /></p>
                     </>
                   )}
                   {r.instructions && <p className="text-xs text-muted-foreground">{r.instructions}</p>}
@@ -114,7 +116,7 @@ export function RxTable({ rows, days, editable, usages, onRows, onNewRx, onCopyL
               <tr>
                 <td className="text-muted-foreground">{rows.length + 1}</td>
                 <td />
-                <td><RxDrugSearch ref={search} onPick={(d: DrugMasterResponse) => add(rowFromDrug(d, days))} onManual={(name) => add(rowOffCatalog(name, days))} /></td>
+                <td><RxDrugSearch ref={search} rxKind={rxKind} onPick={(d: DrugMasterResponse) => add(rowFromDrug(d, days))} onManual={(name) => add(rowOffCatalog(name, days))} /></td>
                 {DOSE_KEYS.map(([k]) => <td key={k}><span className={cn(RO, "justify-center text-muted-foreground")}>0</span></td>)}
                 <td><span className={RO} /></td><td><span className={RO} /></td>
                 <td><span className={cn(RO, "text-muted-foreground")}>{days}</span></td>

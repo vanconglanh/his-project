@@ -57,7 +57,19 @@ export interface DrugMasterRequest {
   allow_retail?: boolean;
 }
 
+/** K-401/K-402: nhãn tồn của kho chi nhánh đang khám */
+export type StockLabel = "CO_TRONG_KHO" | "SAP_HET" | "HET_HANG" | "CHUA_RO" | "NGOAI_KHO";
+
+export interface DrugSearchOptions {
+  /** TPCN | NOT_TPCN | THUOC | VATTU */
+  item_type?: string;
+  with_stock?: boolean;
+  retail_only?: boolean;
+}
+
 export interface DrugMasterResponse extends DrugMasterRequest {
+  stock_on_hand?: number | null;
+  stock_label?: StockLabel | null;
   id: string;
   code: string;
   tenant_id: string;
@@ -114,9 +126,9 @@ export async function listDrugs(
   return data;
 }
 
-export async function searchDrugs(q: string, limit = 20): Promise<DrugMasterResponse[]> {
+export async function searchDrugs(q: string, limit = 20, opts?: DrugSearchOptions): Promise<DrugMasterResponse[]> {
   const { data } = await apiClient.get<ApiResponse<DrugMasterResponse[]>>("/drugs/search", {
-    params: { q, limit },
+    params: { q, limit, ...opts },
   });
   return data.data;
 }
