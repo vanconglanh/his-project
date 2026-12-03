@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Printer, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PrintDocButton } from "./PrintDocButton";
 import { DrugAutocomplete } from "@/components/domain/DrugAutocomplete";
 import { useSuppliers } from "@/lib/hooks/use-suppliers";
 import { usePermissions } from "@/lib/hooks/use-permissions";
@@ -189,7 +190,7 @@ export function GrnEditor({ id, poId }: { id: string | null; poId?: string | nul
       qc.invalidateQueries({ queryKey: ["kho-grn"] });
       if (a === "delete") { router.push("/pharmacy/grn"); return; }
       qc.setQueryData(["kho-grn-detail", id], g);
-      if (a === "mark-printed") setTimeout(() => window.print(), 50);
+      if (a === "mark-printed") toast.success("Đã đánh dấu phiếu đã in");
       else toast.success(a === "submit" ? "Đã gửi kế toán duyệt" : "Đã cập nhật phiếu");
     },
     onError: (e) => toast.error(apiErrorMessage(e)),
@@ -370,7 +371,7 @@ export function GrnEditor({ id, poId }: { id: string | null; poId?: string | nul
         )}
         {id && status === "PENDING" && isMine && <Button variant="outline" onClick={() => act.mutate("recall")}>Thu hồi về Dự thảo</Button>}
         {id && status === "APPROVED" && (
-          <Button variant="outline" onClick={() => act.mutate("mark-printed")}><Printer className="mr-1 h-4 w-4" />In phiếu{grn?.printed_at ? ` (đã in ${fmtDateTime(grn.printed_at)})` : ""}</Button>
+          <PrintDocButton kind="grns" id={id} label={`In phiếu${grn?.printed_at ? ` (đã in ${fmtDateTime(grn.printed_at)})` : ""}`} onPrinted={() => act.mutate("mark-printed")} />
         )}
         {id && status === "DRAFT" && editable && <Button variant="ghost" className="text-destructive" onClick={() => act.mutate("delete")}>Xóa phiếu nháp</Button>}
       </div>

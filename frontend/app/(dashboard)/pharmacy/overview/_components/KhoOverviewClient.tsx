@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 
 const TONE: Record<string, string> = {
   pending: "text-sky-700",
+  requests_waiting: "text-teal-700",
   in_transit: "text-violet-700",
   low_stock: "text-orange-700",
   near_expiry: "text-amber-700",
@@ -38,9 +39,9 @@ export function KhoOverviewClient() {
         <WarehouseSelect value={warehouseId} onChange={setWarehouseId} />
       </div>
       {isError && <p className="text-sm text-destructive">Không tải được tổng quan kho.</p>}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {isLoading
-          ? Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-24" />)
+          ? Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)
           : data?.cards.map((c) => (
               <button
                 key={c.key}

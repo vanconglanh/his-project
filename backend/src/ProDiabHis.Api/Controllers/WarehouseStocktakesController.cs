@@ -44,4 +44,9 @@ public class WarehouseStocktakesController : ControllerBase
     [RequirePermission("stocktake.write")]
     public async Task<IActionResult> Action(string id, string op, CancellationToken ct)
         => WarehouseApprovalsController.ToResult(await _mediator.Send(new StocktakeActionCommand(id, op), ct));
+
+    /// <summary>In phieu kiem ke / dieu chinh ton (PDF)</summary>
+    [HttpGet("api/v1/pharmacy/stocktakes/{id}/pdf")]
+    [RequirePermission("stocktake.read")]
+    public Task<IActionResult> Print(string id, CancellationToken ct) => WarehouseApprovalsController.PrintAsync(_mediator, "stocktake", id, ct);
 }

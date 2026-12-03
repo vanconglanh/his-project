@@ -5,11 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Printer, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
+import { PrintDocButton } from "./PrintDocButton";
 import { DrugAutocomplete } from "@/components/domain/DrugAutocomplete";
 import { useSuppliers } from "@/lib/hooks/use-suppliers";
 import { usePermissions } from "@/lib/hooks/use-permissions";
@@ -240,7 +241,7 @@ export function PoEditor({ id }: { id: string | null }) {
         {id && status === "DRAFT" && canWrite && <Button disabled={act.isPending} onClick={() => act.mutate("submit")}>Gửi duyệt</Button>}
         {id && status === "PENDING" && canWrite && isMine && <Button variant="outline" onClick={() => act.mutate("recall")}>Thu hồi về Dự thảo</Button>}
         {id && ["APPROVED", "SENT", "PARTIAL", "RECEIVED"].includes(status) && (
-          <Button variant="outline" onClick={() => window.print()}><Printer className="mr-1 h-4 w-4" />In PO</Button>
+          <PrintDocButton kind="purchase-orders" id={id} label="In PO" />
         )}
         {id && status === "APPROVED" && canWrite && <Button onClick={() => act.mutate("mark-sent")}>Đánh dấu Đã gửi NCC</Button>}
         {id && ["APPROVED", "SENT", "PARTIAL"].includes(status) && canWrite && (

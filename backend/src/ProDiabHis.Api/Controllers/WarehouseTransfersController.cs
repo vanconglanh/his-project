@@ -56,6 +56,11 @@ public class WarehouseTransfersController : ControllerBase
         => WarehouseApprovalsController.ToResult(await _mediator.Send(new ReceiveWhTransferCommand(id, body), ct));
 
     /// <summary>Lô còn tồn của hàng trong kho, hạn dùng gần nhất trước (đánh dấu lô quá hạn).</summary>
+    /// <summary>In phieu chuyen kho (PDF)</summary>
+    [HttpGet("api/v1/pharmacy/warehouse-transfers/{id}/pdf")]
+    [RequirePermission("stock_transfer.read")]
+    public Task<IActionResult> Print(string id, CancellationToken ct) => WarehouseApprovalsController.PrintAsync(_mediator, "transfer", id, ct);
+
     [HttpGet("api/v1/pharmacy/warehouse-lots")]
     [RequirePermission("stock.read")]
     public async Task<IActionResult> Lots([FromQuery] int warehouse_id, [FromQuery] string drug_id, CancellationToken ct)

@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PrintDocButton } from "./PrintDocButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -114,6 +115,7 @@ export function StocktakeEditor({ id }: { id: string }) {
           {editable && <Button size="sm" variant="ghost" onClick={() => { if (confirm("Hủy phiên kiểm kê này?")) act.mutate("cancel"); }}>Hủy phiên</Button>}
           {editable && <Button size="sm" disabled={dirty || !d.can_submit || act.isPending} title={dirty ? "Lưu số đếm trước" : undefined} onClick={() => act.mutate("submit")}>Gửi duyệt điều chỉnh</Button>}
           {d.status === "PENDING_APPROVAL" && isMine && <Button size="sm" variant="outline" onClick={() => act.mutate("recall")}>Thu hồi</Button>}
+          <PrintDocButton kind="stocktakes" id={id} size="sm" />
           {d.status === "PENDING_APPROVAL" && <ApprovalActions pendingApprovalId={d.pending_approval_id} isMine={isMine} />}
         </div>
       </div>

@@ -56,10 +56,10 @@ public class LabOrderOverdueAlertJob
                 {
                     await conn.ExecuteAsync(@"
                         INSERT INTO diab_his_nti_notifications
-                            (id, tenant_id, recipient_id, type, title, body, ref_type, ref_id, created_at, updated_at)
+                            (id, tenant_id, user_id, type, title, body, data_json, created_at)
                         VALUES (UUID(), @TId, @RecId, 'LAB_ORDER_OVERDUE_SLA',
                                 'Cảnh báo: Kết quả XN quá hạn cam kết',
-                                @Body, 'LabOrder', @RefId, @Now, @Now)",
+                                @Body, JSON_OBJECT('ref_type', 'LabOrder', 'ref_id', @RefId), @Now)",
                         new
                         {
                             TId = tenantId,

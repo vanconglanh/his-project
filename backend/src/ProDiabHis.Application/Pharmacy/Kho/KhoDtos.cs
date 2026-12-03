@@ -35,5 +35,5 @@ public record KhoExportFile(byte[] Content, string ContentType, string FileName)
 public interface IKhoReportExporter
 {
     byte[] ToExcel(KhoTable table);
-    byte[] ToPdf(KhoTable table);
+    byte[] ToPdf(KhoTable table, ProDiabHis.Application.Reports.LetterheadDto? letterhead = null);
 }

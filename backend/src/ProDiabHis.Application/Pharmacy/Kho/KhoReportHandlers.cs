@@ -63,7 +63,16 @@ public class KhoReportHandler : IRequestHandler<KhoReportQuery, Result<KhoTable>
 public class KhoReportExportHandler : IRequestHandler<KhoReportExportQuery, Result<KhoExportFile>>
 {
     private readonly IMediator _mediator; private readonly IKhoReportExporter _exporter;
-    public KhoReportExportHandler(IMediator mediator, IKhoReportExporter exporter) { _mediator = mediator; _exporter = exporter; }
+    private readonly IDapperConnectionFactory _db; private readonly ICurrentUser _user;
+    public KhoReportExportHandler(IMediator mediator, IKhoReportExporter exporter, IDapperConnectionFactory db, ICurrentUser user)
+    { _mediator = mediator; _exporter = exporter; _db = db; _user = user; }
+
+    private async Task<byte[]> PdfAsync(KhoTable table)
+    {
+        using var conn = _db.CreateConnection();
+        var lh = await KhoLetterhead.LoadAsync(conn, _user.TenantId!.Value);
+        return _exporter.ToPdf(table, lh);
+    }
 
     public async Task<Result<KhoExportFile>> Handle(KhoReportExportQuery q, CancellationToken ct)
     {
@@ -73,7 +82,7 @@ public class KhoReportExportHandler : IRequestHandler<KhoReportExportQuery, Resu
         var name = $"bao-cao-kho-{q.Report.Type}-{stamp}";
         return (q.Format ?? "").ToLowerInvariant() switch
         {
-            "pdf" => Result<KhoExportFile>.Success(new KhoExportFile(_exporter.ToPdf(r.Value!), "application/pdf", name + ".pdf")),
+            "pdf" => Result<KhoExportFile>.Success(new KhoExportFile(await PdfAsync(r.Value!), "application/pdf", name + ".pdf")),
             "xlsx" or "excel" => Result<KhoExportFile>.Success(new KhoExportFile(_exporter.ToExcel(r.Value!),
                 "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", name + ".xlsx")),
             _ => Result<KhoExportFile>.Failure("KHO_EXPORT_FORMAT_INVALID", "Định dạng xuất phải là xlsx hoặc pdf."),

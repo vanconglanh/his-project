@@ -29,6 +29,7 @@ public class KhoDashboardHandler : IRequestHandler<KhoDashboardQuery, Result<Kho
         var cards = new List<KhoDashboardCard>
         {
             await Card("pending", "Chờ duyệt", "/pharmacy/stock-transfers", () => PendingAsync(conn, tenantId, scope)),
+            await Card("requests_waiting", "Yêu cầu chờ lập phiếu", "/pharmacy/requests", () => RequestsWaitingAsync(conn, tenantId, scope)),
             await Card("in_transit", "Hàng đang chuyển", "/pharmacy/reports?type=in-transit", () => InTransitAsync(conn, tenantId, scope)),
             await Card("low_stock", "Tồn thấp", "/pharmacy?tab=stock&status=low", () => KhoReports.BelowMinAsync(conn, tenantId, scope, null)),
             await Card("near_expiry", "Sắp hết hạn (60 ngày)", "/pharmacy?tab=stock&status=near_expiry", () => LotsAsync(conn, tenantId, scope, false)),
@@ -104,6 +105,41 @@ ORDER BY po.created_at", p);
             new("created_at", "Ngày lập"), new("overdue", "Cảnh báo"),
         };
         return new KhoTable("Chờ duyệt", "Phiếu chờ duyệt", cols, rows);
+    }
+
+    // Yeu cau xin hang da gui (SUBMITTED) hoac moi chuyen mot phan (PARTIAL): kho cap can lap phieu chuyen.
+    // Pham vi: kho xin hoac kho cap nam trong pham vi kho nguoi dung.
+    private static async Task<KhoTable> RequestsWaitingAsync(IDbConnection conn, int tenantId, KhoScope scope)
+    {
+        var p = new DynamicParameters(); p.Add("tenantId", tenantId); scope.AddParams(p);
+        var rs = await conn.QueryAsync(@"
+SELECT r.id, r.request_no, r.status, r.need_by, r.submitted_at, r.created_at, rw.name AS rw_name, sw.name AS sw_name
+FROM diab_his_pha_stock_requests r
+LEFT JOIN pha_warehouses rw ON rw.id = r.requesting_warehouse_id AND rw.tenant_id = r.tenant_id
+LEFT JOIN pha_warehouses sw ON sw.id = r.supplying_warehouse_id AND sw.tenant_id = r.tenant_id
+WHERE r.tenant_id = @tenantId AND r.status IN ('SUBMITTED', 'PARTIAL') AND r.deleted_at IS NULL
+  AND (@inclUnassigned = 1 OR r.requesting_warehouse_id IN @whIds OR r.supplying_warehouse_id IN @whIds)
+ORDER BY COALESCE(r.submitted_at, r.created_at)", p);
+        var rows = new List<Dictionary<string, object?>>();
+        foreach (IDictionary<string, object?> r in rs)
+        {
+            var at = Dt(r["submitted_at"]) ?? Dt(r["created_at"]);
+            rows.Add(new()
+            {
+                ["id"] = S(r["id"]), ["code"] = S(r["request_no"]),
+                ["detail"] = $"{S(r["rw_name"])} ← {S(r["sw_name"])}",
+                ["status"] = S(r["status"]) == "PARTIAL" ? "Đã chuyển một phần" : "Chờ lập phiếu",
+                ["created_at"] = Vn(at),
+                ["need_by"] = r["need_by"] is DateTime nb ? nb.ToString("dd/MM/yyyy") : S(r["need_by"]),
+                ["href"] = $"/pharmacy/requests/{S(r["id"])}",
+            });
+        }
+        var cols = new List<KhoColumn>
+        {
+            new("code", "Số yêu cầu"), new("detail", "Kho xin ← Kho cấp"), new("status", "Trạng thái"),
+            new("created_at", "Ngày gửi"), new("need_by", "Cần trước"),
+        };
+        return new KhoTable("Yêu cầu chờ lập phiếu", "Yêu cầu xin hàng đã gửi, chờ kho cấp lập phiếu chuyển", cols, rows);
     }
 
     private static async Task<KhoTable> InTransitAsync(IDbConnection conn, int tenantId, KhoScope scope)

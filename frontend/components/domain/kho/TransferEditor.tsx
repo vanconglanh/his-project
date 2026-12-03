@@ -7,6 +7,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PrintDocButton } from "./PrintDocButton";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -258,6 +259,7 @@ export function TransferEditor({ id }: { id: string | null }) {
         {id && status === "DRAFT" && editable && <Button disabled={!t?.can_submit || act.isPending} onClick={() => act.mutate("submit")}>Gửi duyệt</Button>}
         {id && status === "PENDING_APPROVAL" && isMine && <Button variant="outline" onClick={() => act.mutate("recall")}>Thu hồi về Dự thảo</Button>}
         {id && status === "DRAFT" && editable && <Button variant="ghost" className="text-destructive" onClick={() => act.mutate("cancel")}>Hủy phiếu</Button>}
+        {id && status !== "DRAFT" && <PrintDocButton kind="warehouse-transfers" id={id} />}
         {id && status === "IN_TRANSIT" && has("stock_transfer.receive") && (
           <>
             <Input className="w-64" placeholder="Ghi chú nhận hàng" value={recvNote} onChange={(e) => setRecvNote(e.target.value)} />

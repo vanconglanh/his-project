@@ -135,6 +135,24 @@ public class WarehouseApprovalsController : ControllerBase
         => ToResult(await _mediator.Send(new GrnActionCommand(id, op), ct));
 
     /// <summary>Gợi ý lô đã có của hàng (chọn lô tự điền HSD).</summary>
+
+    internal static async Task<IActionResult> PrintAsync(IMediator mediator, string docType, string id, CancellationToken ct)
+    {
+        var r = await mediator.Send(new ProDiabHis.Application.Pharmacy.Kho.PrintKhoDocQuery(docType, id), ct);
+        if (!r.IsSuccess) return ToResult(r);
+        return new FileContentResult(r.Value!.Content, r.Value.ContentType) { FileDownloadName = r.Value.FileName };
+    }
+
+    /// <summary>In don dat hang (PDF, co tieu de phong kham)</summary>
+    [HttpGet("api/v1/pharmacy/purchase-orders/{id}/pdf")]
+    [RequirePermission("warehouse.read")]
+    public Task<IActionResult> PrintPo(string id, CancellationToken ct) => PrintAsync(_mediator, "po", id, ct);
+
+    /// <summary>In phieu nhap kho (PDF). FE goi them mark-printed sau khi in.</summary>
+    [HttpGet("api/v1/pharmacy/grns/{id}/pdf")]
+    [RequirePermission("warehouse.read")]
+    public Task<IActionResult> PrintGrn(string id, CancellationToken ct) => PrintAsync(_mediator, "grn", id, ct);
+
     [HttpGet("api/v1/pharmacy/lot-suggestions")]
     [RequirePermission("stock.read")]
     public async Task<IActionResult> LotSuggestions([FromQuery] string drug_id, [FromQuery] int? warehouse_id, CancellationToken ct)

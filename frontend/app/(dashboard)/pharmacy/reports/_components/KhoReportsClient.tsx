@@ -5,7 +5,8 @@
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
-import { FileDown, FileSpreadsheet, RefreshCw } from "lucide-react";
+import { FileDown, FileSpreadsheet, RefreshCw, X } from "lucide-react";
+import { DrugAutocomplete } from "@/components/domain/DrugAutocomplete";
 import { useKhoReport } from "@/lib/hooks/use-kho";
 import { exportKhoReport, type KhoReportParams, type KhoReportType } from "@/lib/api/kho";
 import { WarehouseSelect } from "@/components/domain/kho/WarehouseSelect";
@@ -48,6 +49,7 @@ export function KhoReportsClient() {
   const [itemType, setItemType] = useState("");
   const [byLot, setByLot] = useState(false);
   const [drug, setDrug] = useState(sp.get("drug") ?? "");
+  const [drugLabel, setDrugLabel] = useState(sp.get("drug") ?? "");
   const [lot, setLot] = useState("");
   const [applied, setApplied] = useState<{ type: KhoReportType; params: KhoReportParams } | null>(
     initialType === "stock-card" ? null : { type: initialType, params: { from: firstOfMonth(), to: isoToday() } }
@@ -72,7 +74,7 @@ export function KhoReportsClient() {
 
   const load = () => {
     if (type === "stock-card" && !drug.trim()) {
-      toast.error("Nhập mã hàng để xem thẻ kho.");
+      toast.error("Chọn hàng hóa để xem thẻ kho.");
       return;
     }
     setApplied({ type, params: current });
@@ -80,7 +82,7 @@ export function KhoReportsClient() {
 
   const doExport = async (format: "xlsx" | "pdf") => {
     if (type === "stock-card" && !drug.trim()) {
-      toast.error("Nhập mã hàng để xem thẻ kho.");
+      toast.error("Chọn hàng hóa để xem thẻ kho.");
       return;
     }
     setExporting(format);
@@ -133,8 +135,29 @@ export function KhoReportsClient() {
         {type === "stock-card" ? (
           <>
             <div className="space-y-1">
-              <Label className="text-xs">Mã hàng</Label>
-              <Input className="w-[140px]" placeholder="VD: TH001" value={drug} onChange={(e) => setDrug(e.target.value)} />
+              <Label className="text-xs">Hàng hóa</Label>
+              {drug ? (
+                <div className="flex h-9 w-[280px] items-center justify-between gap-2 rounded-md border px-3 text-sm">
+                  <span className="truncate" title={drugLabel}>{drugLabel || drug}</span>
+                  <button
+                    type="button"
+                    aria-label="Bỏ chọn hàng"
+                    className="text-muted-foreground hover:text-foreground"
+                    onClick={() => { setDrug(""); setDrugLabel(""); }}
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              ) : (
+                <DrugAutocomplete
+                  className="w-[280px]"
+                  placeholder="Tìm theo tên hoặc mã hàng…"
+                  onSelect={(d) => {
+                    setDrug(d.code);
+                    setDrugLabel(`${d.code} · ${d.name_vi || d.generic_name || d.name_en || ""}`);
+                  }}
+                />
+              )}
             </div>
             <div className="space-y-1">
               <Label className="text-xs">Số lô (tuỳ chọn)</Label>

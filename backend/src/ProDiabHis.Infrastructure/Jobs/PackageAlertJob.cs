@@ -128,8 +128,8 @@ public class PackageAlertJob
         {
             await conn.ExecuteAsync(
                 @"INSERT INTO diab_his_nti_notifications
-                  (id, tenant_id, recipient_id, type, title, body, ref_type, ref_id, created_at, updated_at)
-                  VALUES (UUID(), @TenantId, @RecipientId, @Type, @Title, @Body, @RefType, @RefId, @Now, @Now)",
+                  (id, tenant_id, user_id, type, title, body, data_json, created_at)
+                  VALUES (UUID(), @TenantId, @RecipientId, @Type, @Title, @Body, JSON_OBJECT('ref_type', @RefType, 'ref_id', @RefId), @Now)",
                 new { TenantId = tenantId, RecipientId = userId, Type = type, Title = title, Body = body, RefType = refType, RefId = refId, Now = now });
         }
     }

@@ -1,5 +1,6 @@
 using ClosedXML.Excel;
 using ProDiabHis.Application.Pharmacy.Kho;
+using ProDiabHis.Application.Reports;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
@@ -58,7 +59,7 @@ public class KhoReportExporter : IKhoReportExporter
         }
     }
 
-    public byte[] ToPdf(KhoTable table)
+    public byte[] ToPdf(KhoTable table, LetterheadDto? letterhead = null)
     {
         return Document.Create(container =>
         {
@@ -67,6 +68,7 @@ public class KhoReportExporter : IKhoReportExporter
                 ReportPdfCommon.ConfigureA4LandscapePage(page);
                 page.Content().Column(col =>
                 {
+                    col.Item().Element(c => ReportPdfCommon.RenderLetterhead(c, letterhead ?? KhoLetterhead.Fallback, null));
                     col.Item().Element(c => ReportPdfCommon.RenderTitle(c, table.Title.ToUpperInvariant()));
                     col.Item().PaddingTop(4).AlignCenter().Text(table.Subtitle).FontSize(9.5f).FontColor(ReportPdfCommon.Muted);
                     col.Item().PaddingTop(8).Table(t =>
@@ -103,7 +105,7 @@ public class KhoReportExporter : IKhoReportExporter
         }).GeneratePdf();
     }
 
-    private static void Cell(TableDescriptor t, Func<IContainer, int, IContainer> style, int i, KhoColumn c,
+    internal static void Cell(TableDescriptor t, Func<IContainer, int, IContainer> style, int i, KhoColumn c,
         Dictionary<string, object?> r, bool bold)
     {
         r.TryGetValue(c.Key, out var v);

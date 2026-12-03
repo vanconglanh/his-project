@@ -630,3 +630,23 @@ export async function stocktakeAction(id: string, action: "submit" | "recall" | 
   const { data } = await apiClient.post<{ data: StocktakeDetail }>(`/pharmacy/stocktakes/${id}/${action}`);
   return data.data;
 }
+
+// ─── In phieu kho (PDF, co tieu de phong kham) ─────────────────────────────
+export type KhoPrintKind = "purchase-orders" | "grns" | "warehouse-transfers" | "stocktakes";
+
+/** Tai PDF phieu va mo tab moi de in; trinh duyet chan popup thi tai file ve. */
+export async function printKhoDoc(kind: KhoPrintKind, id: string): Promise<void> {
+  const res = await apiClient.get(`/pharmacy/${kind}/${id}/pdf`, { responseType: "blob" });
+  const blob = res.data instanceof Blob ? res.data : new Blob([res.data], { type: "application/pdf" });
+  const url = URL.createObjectURL(new Blob([blob], { type: "application/pdf" }));
+  const win = window.open(url, "_blank");
+  if (!win) {
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${kind}-${id}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
