@@ -81,8 +81,8 @@ public static class WhTransferService
         return rows.Select(r =>
         {
             DateOnly? exp = r.exp_date is DateTime d ? DateOnly.FromDateTime(d) : null;
-            return new WarehouseLotDto((string)r.lot_no, exp, Convert.ToDecimal(r.qty), exp != null && exp < DateOnly.FromDateTime(DateTime.Today),
-                (string?)r.pack_unit, Convert.ToInt32(r.pack_factor));
+            return new WarehouseLotDto((string)r.lot_no, exp, Convert.ToDecimal((object?)r.qty), exp != null && exp < DateOnly.FromDateTime(DateTime.Today),
+                (string?)r.pack_unit, Convert.ToInt32((object?)r.pack_factor ?? 1));
         }).ToList();
     }
 
@@ -171,7 +171,7 @@ public static class WhTransferService
             var r = rows[i];
             decimal fromStock = from != null ? await LotQtyAsync(conn, tenantId, from, (string)r.drug_id, (string?)r.lot_no ?? "") : 0m;
             items.Add(new WhTransferLineDto((string)r.id, (string)r.drug_id, (string?)r.drug_code, (string?)r.drug_name, (string?)r.unit,
-                (string?)r.pack_unit, Convert.ToInt32(r.pack_factor), (string?)r.lot_no, PurchasingShared.ToDateOnly(r.expiry_date), fromStock,
+                (string?)r.pack_unit, Convert.ToInt32((object?)r.pack_factor ?? 1), (string?)r.lot_no, PurchasingShared.ToDateOnly(r.expiry_date), fromStock,
                 Convert.ToDecimal(r.qty_requested), Convert.ToDecimal(r.qty_shipped), Convert.ToDecimal(r.qty_received),
                 (string?)r.receive_diff_reason, errors[i]));
         }

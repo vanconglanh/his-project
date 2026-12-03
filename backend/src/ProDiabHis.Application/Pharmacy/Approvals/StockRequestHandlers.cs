@@ -248,11 +248,11 @@ public class CreateTransferFromRequestHandler : IRequestHandler<CreateTransferFr
             @"SELECT ti.drug_id, SUM(ti.qty_requested) AS qty FROM diab_his_pha_stock_transfer_items ti
               JOIN diab_his_pha_stock_transfers t ON t.id = ti.transfer_id AND t.tenant_id = ti.tenant_id
               WHERE t.request_id = @id AND t.tenant_id = @tenantId AND t.status IN ('DRAFT','PENDING_APPROVAL') AND t.deleted_at IS NULL
-              GROUP BY ti.drug_id", new { id = cmd.Id, tenantId })).ToDictionary(r => (string)r.drug_id, r => Convert.ToDecimal(r.qty));
+              GROUP BY ti.drug_id", new { id = cmd.Id, tenantId })).ToDictionary(r => (string)r.drug_id, r => Convert.ToDecimal((object?)r.qty));
         var lines = new List<WhTransferLineRequest>();
         foreach (var it in d.Items)
         {
-            decimal remain = Convert.ToDecimal(it.QtyRequested) - Convert.ToDecimal(it.QtyTransferred) - planned.GetValueOrDefault((string)it.DrugId);
+            decimal remain = Convert.ToDecimal((object?)it.QtyRequested) - Convert.ToDecimal((object?)it.QtyTransferred) - planned.GetValueOrDefault((string)it.DrugId);
             if (remain <= 0) continue;
             foreach (var lot in (await WhTransferService.LotsAsync(conn, tenantId, sw, it.DrugId)).Where(l => !l.IsExpired && l.Quantity > 0))
             {
