@@ -221,7 +221,7 @@ public class CreateStocktakeHandler : IRequestHandler<CreateStocktakeCommand, Re
             new { id, tenantId, code, loc = wh.Code, note = cmd.Body.Note, whId = wh.Id, userId }, tx);
         await conn.ExecuteAsync(
             $@"INSERT INTO diab_his_pha_stocktake_items (id, tenant_id, stocktake_id, drug_id, lot_number, expiry_date, system_qty, counted_qty, difference, unit_cost, created_by, created_at, updated_at)
-               SELECT UUID(), @tenantId, @id, s.drug_id, NULLIF(COALESCE(s.lot_number, ''), ''), MIN(DATE(s.exp_date)), CAST(SUM(s.quantity) AS SIGNED), NULL, NULL,
+               SELECT UUID(), @tenantId, @id, s.drug_id, NULLIF(MAX(COALESCE(s.lot_number, '')), ''), MIN(DATE(s.exp_date)), CAST(SUM(s.quantity) AS SIGNED), NULL, NULL,
                       MAX(s.import_price), @userId, NOW(3), NOW(3)
                FROM diab_his_pha_stock s
                WHERE s.tenant_id = @tenantId AND {WarehouseStockLedger.InWarehouse}

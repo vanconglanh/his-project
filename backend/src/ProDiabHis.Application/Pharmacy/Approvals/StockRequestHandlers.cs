@@ -252,11 +252,11 @@ public class CreateTransferFromRequestHandler : IRequestHandler<CreateTransferFr
         var lines = new List<WhTransferLineRequest>();
         foreach (var it in d.Items)
         {
-            var remain = it.QtyRequested - it.QtyTransferred - planned.GetValueOrDefault(it.DrugId);
+            decimal remain = Convert.ToDecimal(it.QtyRequested) - Convert.ToDecimal(it.QtyTransferred) - planned.GetValueOrDefault((string)it.DrugId);
             if (remain <= 0) continue;
             foreach (var lot in (await WhTransferService.LotsAsync(conn, tenantId, sw, it.DrugId)).Where(l => !l.IsExpired && l.Quantity > 0))
             {
-                var take = Math.Min(remain, lot.Quantity);
+                decimal take = Math.Min(remain, Convert.ToDecimal(lot.Quantity));
                 lines.Add(new WhTransferLineRequest(it.DrugId, lot.LotNo, take, null));
                 remain -= take;
                 if (remain <= 0) break;
