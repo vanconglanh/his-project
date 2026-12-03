@@ -19,7 +19,8 @@ public record PurchaseOrderRequest(
     DateTime? OrderedAt,
     DateOnly? ExpectedDelivery,
     string? Note,
-    IReadOnlyList<PurchaseOrderItemRequest> Items);
+    IReadOnlyList<PurchaseOrderItemRequest> Items,
+    string? ContractNo = null);
 
 public record PurchaseOrderItemRequest(string DrugId, decimal QuantityOrdered, decimal UnitPrice);
 

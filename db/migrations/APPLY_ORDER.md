@@ -452,3 +452,17 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 
 - `9270_kho_stock_warehouse_scope.sql`: them `diab_his_pha_stock.warehouse_id` + index, backfill tu bien dong som nhat cua lo / kho chi nhanh / kho tong. Dung cho Ton kho theo kho, Bao cao kho, Tong quan kho. Idempotent.
 - `9271_kho_view_all_permission.sql`: quyen `warehouse.view_all` (xem moi kho) cho admin, ke_toan, quan_ly_kho. Idempotent.
+
+## Module Kho theo Figma, dot 3: duyet + PO + GRN (9275-9277) - 2026-12-03
+
+- `9275_kho_approval_engine.sql`: bang engine duyet chung `diab_his_pha_approval_requests` + nhat ky `diab_his_pha_approval_logs`, bo dem so phieu `diab_his_pha_doc_counters`, cot `diab_his_pha_stock.warehouse_id` (ton theo kho + lo; dong cu NULL = kho cua chi nhanh). Chi them, idempotent.
+- `9276_kho_po_grn.sql`: PO status ENUM -> VARCHAR (them PENDING), cot hop dong/nguoi lap/duyet/da gui NCC, dong PO luu quy cach (+ drug_id INT -> CHAR(36) neu con INT); GRN them so phieu, trang thai (GRN cu = APPROVED), kho, hoa don, ly do ngoai PO, nguoi lap/duyet, da in; bang dong `diab_his_pha_grn_items`. Idempotent. Chay TRUOC khi deploy backend dot 3 (tu ban nay tao GRN chi luu Du thao, ton tang khi duyet).
+- `9277_kho_approval_permissions.sql`: quyen `warehouse.approve` (admin, ke_toan), `warehouse.approve_override` (admin), dam bao `warehouse.read/write` (admin, duoc_si; ke_toan read). Idempotent. Chay sau 9276.
+
+## Module Kho theo Figma, dot 4: chuyen kho + yeu cau xin hang (9278) - 2026-12-03
+
+- `9278_kho_transfer_request.sql`: phieu chuyen kho them kho di/kho den (`from_warehouse_id`, `to_warehouse_id`), yeu cau goc, ghi chu nhan, ly do lech tung dong; `from_branch_id/to_branch_id` cho phep NULL (kho tong). Bang `diab_his_pha_stock_requests` + `_items`. Quyen `stock_request.read/create/process` (admin full; duoc_si read/create), ke_toan them `stock_transfer.read/approve`. Idempotent. Chay sau 9277, truoc khi deploy backend dot 4.
+
+## Module Kho theo Figma, dot 5: kiem ke + dieu chinh ton (9279) - 2026-12-03
+
+- `9279_kho_stocktake_adjustment.sql`: phien kiem ke them kho (`warehouse_id`), so phieu dieu chinh, nguoi lap/gui duyet/duyet, ly do tu choi; status VARCHAR(20) (DRAFT/PENDING_APPROVAL/APPROVED/CANCELLED, phien cu COMPLETED giu nguyen); dong kiem ke: `counted_qty` cho phep NULL, them ly do lech, HSD, gia von. Quyen `stocktake.read/write` (admin, duoc_si; ke_toan read). Duyet bang `warehouse.approve`. Idempotent. Chay sau 9278.

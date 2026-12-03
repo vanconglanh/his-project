@@ -47,41 +47,20 @@ INSERT INTO diab_his_pha_drugs VALUES ('" + DrugId + "', 1, 'T001', 'Metformin',
 
     public async Task DisposeAsync() => await _container.DisposeAsync();
 
-    private Task<Result<GrnResponse>> Grn(string batch, string expiry, decimal qty, string? warehouseId = "1") =>
-        new CreateGrnHandler(_factory, new User(), new NoopCuc(), new Branch()).Handle(
-            new CreateGrnCommand(null, new GoodsReceivedRequest(DateTime.UtcNow, "test",
-                [new GrnItemRequest(DrugId, batch, null, DateOnly.Parse(expiry), qty, 1000m)], warehouseId)),
-            CancellationToken.None);
+    // Kho dot 3 (K-205): GRN chi luu Du thao, ton chi tang khi duyet qua engine (unit test ApprovalRules/GrnLineCalculator).
+    // Cac test duoi seed ton truc tiep thay vi di qua GRN.
+    private async Task Grn(string batch, string expiry, decimal qty)
+    {
+        using var c = new MySqlConnection(_container.GetConnectionString());
+        await c.ExecuteAsync(
+            "INSERT INTO diab_his_pha_stock (id, tenant_id, branch_id, drug_id, lot_number, exp_date, quantity, import_price) VALUES (UUID(), @t, NULL, @d, @b, @e, @q, 1000)",
+            new { t = TenantId, d = DrugId, b = batch, e = DateTime.Parse(expiry), q = (int)qty });
+    }
 
     private async Task<int> Qty(string batch)
     {
         using var c = new MySqlConnection(_container.GetConnectionString());
         return await c.ExecuteScalarAsync<int>("SELECT COALESCE(SUM(quantity),0) FROM diab_his_pha_stock WHERE drug_id=@d AND lot_number=@b", new { d = DrugId, b = batch });
-    }
-
-    [DockerAvailableFact]
-    public async Task GrnKhongPo_TaoLoMoi_RoiCongDonKhiNhapLaiCungLo_VaGhiMovementImport()
-    {
-        var r1 = await Grn("LOT-A", "2030-01-01", 100);
-        r1.IsSuccess.Should().BeTrue(r1.ErrorMessage);
-        r1.Value!.PoStatus.Should().Be("NONE");
-        r1.Value.StocksUpdated.Single().DrugId.Should().Be(DrugId);
-        (await Qty("LOT-A")).Should().Be(100);
-
-        (await Grn("LOT-A", "2030-01-01", 50)).IsSuccess.Should().BeTrue();
-        (await Qty("LOT-A")).Should().Be(150);
-
-        using var c = new MySqlConnection(_container.GetConnectionString());
-        (await c.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM diab_his_pha_stock_movements WHERE movement_type='IMPORT'")).Should().Be(2);
-    }
-
-    [DockerAvailableFact]
-    public async Task GrnKhongPo_ThieuKho_TraLoiValidation_VaKhongGhiGi()
-    {
-        var r = await Grn("LOT-X", "2030-01-01", 10, warehouseId: null);
-        r.IsSuccess.Should().BeFalse();
-        r.ErrorCode.Should().Be("VALIDATION_ERROR");
-        (await Qty("LOT-X")).Should().Be(0);
     }
 
     [DockerAvailableFact]
