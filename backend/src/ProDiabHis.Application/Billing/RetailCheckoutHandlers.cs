@@ -7,7 +7,7 @@ using ProDiabHis.Domain.Entities;
 namespace ProDiabHis.Application.Billing;
 
 // K-407: Ban le TPCN (khong co toa). Gio hang theo quy cach dong goi; "Chuyen thu ngan" tao hoa don NHAP.
-// Chi hang allow_retail = 1. Khong tru kho o buoc nay (tru kho khi phat sau thu tien — phan tiep theo).
+// Chi hang allow_retail = 1. Khong tru kho o buoc nay: tru kho FEFO khi hoa don duoc thu du (RetailStockService).
 
 public record RetailCartItem(string DrugId, decimal Packs);
 public record RetailCheckoutRequest(Guid PatientId, IReadOnlyList<RetailCartItem> Items, string? Note = null);

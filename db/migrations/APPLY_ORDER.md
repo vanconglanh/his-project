@@ -470,3 +470,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Module Kho theo Figma, dot 6 - Ke don / Hoa don / Phat thuoc (9285) - 2026-12-03
 
 - `9285_kho_dispense_invoice_charge.sql`: `dispense_items.stock_id` (hoan tra cong dung lo), `prescription_items.charge_status/no_charge_reason/no_charge_by/no_charge_at` (Khong thu theo dong/nhom), `prescriptions.rx_kind` (THUOC/TPCN). Khong sua du lieu cu. Idempotent.
+
+## Thu ngan dot E - hoa don gop 4 nhom + ban le tru kho (9295) - 2026-12-03
+
+- `9295_retail_stock_moves.sql`: bang `diab_his_bil_retail_stock_moves` ghi lo da tru cho hoa don ban le (K-407) de cong lai dung lo khi huy/hoan va chong tru hai lan. Chi them bang, idempotent. Chay sau 9285, truoc khi deploy backend dot E.

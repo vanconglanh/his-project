@@ -21,12 +21,22 @@ public static class InvoiceGroups
 
     /// <summary>Hang ke don: TPCN vao nhom TPCN, con lai (thuoc, vat tu, go tay) vao nhom Thuoc.</summary>
     public static string ForItemType(string? itemType) => itemType == "TPCN" ? Tpcn : Drug;
+
+    /// <summary>Dong hoa don sinh tu luot kham: SERVICE = Phi kham, LAB/RAD (va dich vu khac) = Chi dinh.</summary>
+    public static string ForBillingItemType(string? billingItemType) => billingItemType switch
+    {
+        "SERVICE" or "EXAM" => ExamFee,
+        "DRUG" => Drug,
+        "TPCN" => Tpcn,
+        _ => Orders
+    };
 }
 
 public record InvoiceLine(string Id, string Group, string Name, decimal Quantity, decimal UnitPrice,
-    bool Charged, string? NoChargeReason = null, string? StockLabel = null)
+    bool Charged, string? NoChargeReason = null, string? StockLabel = null, decimal? Total = null)
 {
-    public decimal Amount => Math.Round(Quantity * UnitPrice, 0, MidpointRounding.AwayFromZero);
+    /// <summary>Thanh tien: Total (neu co, vd dong dich vu da tru dinh muc goi) hoac SL x don gia.</summary>
+    public decimal Amount => Total ?? Math.Round(Quantity * UnitPrice, 0, MidpointRounding.AwayFromZero);
 }
 
 public record InvoiceGroupTotal(string Group, string Label, decimal ChargedTotal, int ChargedCount, int NoChargeCount);

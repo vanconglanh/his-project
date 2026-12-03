@@ -318,3 +318,39 @@ export async function retailCheckout(body: { patient_id: string; items: Array<{ 
   const { data } = await apiClient.post<{ data: { id: string; bill_no?: string | null } }>("/billings/retail", body);
   return data.data;
 }
+
+// ─── K-404/K-405: hoá đơn gộp 4 nhóm (Phí khám, Chỉ định, Thuốc, TPCN) ─────────
+export type InvoiceGroup = "PHI_KHAM" | "CHI_DINH" | "THUOC" | "TPCN";
+export interface EncounterInvoiceLine {
+  id: string;
+  group: InvoiceGroup;
+  source: "SERVICE" | "RX";
+  name: string;
+  unit?: string | null;
+  quantity: number;
+  unit_price: number;
+  amount: number;
+  charged: boolean;
+  no_charge_reason?: string | null;
+  stock_label?: RxChargeLine["stock_label"] | null;
+  stock_on_hand?: number | null;
+  prescription_status?: string | null;
+  awaiting_dispense: boolean;
+}
+export interface EncounterInvoicePreview {
+  encounter_id: string;
+  lines: EncounterInvoiceLine[];
+  totals: RxCharges["totals"];
+  awaiting_dispense_total: number;
+  billing?: { id: string; bill_no?: string | null; status: string; patient_payable: number; paid_amount: number; balance: number } | null;
+}
+export async function getEncounterInvoicePreview(encounterId: string): Promise<EncounterInvoicePreview> {
+  const { data } = await apiClient.get<{ data: EncounterInvoicePreview }>(`/billings/encounters/${encounterId}/invoice-preview`);
+  return data.data;
+}
+
+export interface EncounterPaymentStatus { encounter_id: string; unpaid: boolean; outstanding: number; billing_id?: string | null; billing_status?: string | null }
+export async function getEncounterPaymentStatus(encounterId: string): Promise<EncounterPaymentStatus> {
+  const { data } = await apiClient.get<{ data: EncounterPaymentStatus }>(`/billings/encounters/${encounterId}/payment-status`);
+  return data.data;
+}
