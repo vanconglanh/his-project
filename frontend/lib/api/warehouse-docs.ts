@@ -540,3 +540,93 @@ export async function createTransferFromRequest(id: string) {
   const { data } = await apiClient.post<{ data: string }>(`/pharmacy/stock-requests/${id}/create-transfer`);
   return data.data;
 }
+
+// ─── Đợt 5: kiểm kê + phiếu điều chỉnh (K-501) ──────────────────────────────
+export const STOCKTAKE_STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Đang kiểm",
+  PENDING_APPROVAL: "Chờ duyệt điều chỉnh",
+  APPROVED: "Đã điều chỉnh",
+  CANCELLED: "Đã hủy",
+  COMPLETED: "Hoàn tất (cũ)",
+};
+
+export interface StocktakeLine {
+  id: string;
+  drug_id: string;
+  drug_code: string | null;
+  drug_name: string | null;
+  unit: string | null;
+  lot_no: string | null;
+  expiry_date: string | null;
+  system_qty: number;
+  counted_qty: number | null;
+  difference: number | null;
+  unit_cost: number | null;
+  reason: string | null;
+  line_error: string | null;
+}
+
+export interface StocktakeDetail {
+  id: string;
+  code: string;
+  adjust_no: string | null;
+  status: string;
+  warehouse_id: number | null;
+  warehouse_code: string | null;
+  warehouse_name: string | null;
+  stocktake_date: string;
+  note: string | null;
+  maker_id: string | null;
+  maker_name: string | null;
+  created_at: string;
+  submitted_at: string | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  reject_reason: string | null;
+  pending_approval_id: string | null;
+  line_count: number;
+  counted_lines: number;
+  diff_lines: number;
+  diff_value: number;
+  can_submit: boolean;
+  items: StocktakeLine[];
+  history: ApprovalLog[];
+}
+
+export interface StocktakeListItem {
+  id: string;
+  code: string;
+  adjust_no: string | null;
+  status: string;
+  warehouse_id: number | null;
+  warehouse_code: string | null;
+  stocktake_date: string;
+  line_count: number;
+  diff_lines: number;
+  diff_value: number;
+  maker_name: string | null;
+  created_at: string;
+  approved_at: string | null;
+  note: string | null;
+}
+
+export async function listStocktakes(params: { status?: string; warehouse_id?: number }) {
+  const { data } = await apiClient.get<{ data: StocktakeListItem[]; meta: ApiMeta }>("/pharmacy/stocktakes", { params: { ...params, page_size: 100 } });
+  return data;
+}
+export async function getStocktake(id: string) {
+  const { data } = await apiClient.get<{ data: StocktakeDetail }>(`/pharmacy/stocktakes/${id}`);
+  return data.data;
+}
+export async function createStocktake(body: { warehouse_id: number; note?: string | null }) {
+  const { data } = await apiClient.post<{ data: StocktakeDetail }>("/pharmacy/stocktakes", body);
+  return data.data;
+}
+export async function updateStocktake(id: string, body: { note?: string | null; items: Array<{ item_id: string; counted_qty: number | null; reason?: string | null }> }) {
+  const { data } = await apiClient.put<{ data: StocktakeDetail }>(`/pharmacy/stocktakes/${id}`, body);
+  return data.data;
+}
+export async function stocktakeAction(id: string, action: "submit" | "recall" | "cancel") {
+  const { data } = await apiClient.post<{ data: StocktakeDetail }>(`/pharmacy/stocktakes/${id}/${action}`);
+  return data.data;
+}

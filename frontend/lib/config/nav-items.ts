@@ -208,6 +208,12 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         permissions: ["stock_request.read"],
       },
       {
+        href: "/pharmacy/stocktakes",
+        labelKey: "stocktakes",
+        icon: Package,
+        permissions: ["stocktake.read"],
+      },
+      {
         href: "/admin/warehouses",
         labelKey: "warehouseConfig",
         icon: Warehouse,

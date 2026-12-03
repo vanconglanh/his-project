@@ -185,3 +185,38 @@ public class StockRequestRulesTests
     public void Chuyen_du()
         => StockRequestRules.StatusFromQuantities(new[] { (500m, 500m), (20m, 20m) }).Should().Be("FULFILLED");
 }
+
+/// <summary>Kiem ke (K-501): chenh lech, ly do bat buoc cho dong lech.</summary>
+public class StocktakeRulesTests
+{
+    [Fact]
+    public void Chenh_lech_bang_dem_tru_he_thong()
+    {
+        StocktakeRules.Difference(100, 97).Should().Be(-3);
+        StocktakeRules.Difference(100, null).Should().BeNull();
+    }
+
+    [Fact]
+    public void Dong_lech_bat_buoc_ly_do()
+    {
+        StocktakeRules.ValidateLine(new StocktakeLineInput(100, 97, null)).Should().Contain("lý do");
+        StocktakeRules.ValidateLine(new StocktakeLineInput(100, 97, "Vỡ 3 viên")).Should().BeNull();
+        StocktakeRules.ValidateLine(new StocktakeLineInput(100, 100, null)).Should().BeNull();
+    }
+
+    [Fact]
+    public void Chua_dem_hoac_so_le_bi_chan()
+    {
+        StocktakeRules.ValidateLine(new StocktakeLineInput(10, null, null)).Should().Contain("chưa nhập");
+        StocktakeRules.ValidateLine(new StocktakeLineInput(10, 9.5m, "x y z")).Should().Contain("số nguyên");
+        StocktakeRules.ValidateLine(new StocktakeLineInput(10, -1, "x y z")).Should().Contain("âm");
+    }
+
+    [Fact]
+    public void Gui_duyet_can_it_nhat_mot_dong_lech()
+    {
+        StocktakeRules.ValidateForSubmit(new[] { new StocktakeLineInput(10, 10, null) }).Should().Contain("Không có dòng lệch");
+        StocktakeRules.ValidateForSubmit(new[] { new StocktakeLineInput(10, 10, null), new StocktakeLineInput(5, 7, "Nhập thiếu phiếu cũ") }).Should().BeNull();
+        StocktakeRules.ValidateForSubmit(Array.Empty<StocktakeLineInput>()).Should().NotBeNull();
+    }
+}

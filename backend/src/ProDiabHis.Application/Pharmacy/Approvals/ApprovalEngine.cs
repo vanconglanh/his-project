@@ -30,6 +30,7 @@ public static class ApprovalEngine
         Register(new PurchaseOrderApprovalDocument());
         Register(new GrnApprovalDocument());
         Register(new TransferApprovalDocument());
+        Register(new StocktakeApprovalDocument());
     }
 
     public static IApprovalDocument? Get(string docType) => Documents.TryGetValue(docType, out var d) ? d : null;

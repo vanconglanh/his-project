@@ -457,3 +457,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Module Kho theo Figma, dot 4: chuyen kho + yeu cau xin hang (9278) - 2026-12-03
 
 - `9278_kho_transfer_request.sql`: phieu chuyen kho them kho di/kho den (`from_warehouse_id`, `to_warehouse_id`), yeu cau goc, ghi chu nhan, ly do lech tung dong; `from_branch_id/to_branch_id` cho phep NULL (kho tong). Bang `diab_his_pha_stock_requests` + `_items`. Quyen `stock_request.read/create/process` (admin full; duoc_si read/create), ke_toan them `stock_transfer.read/approve`. Idempotent. Chay sau 9277, truoc khi deploy backend dot 4.
+
+## Module Kho theo Figma, dot 5: kiem ke + dieu chinh ton (9279) - 2026-12-03
+
+- `9279_kho_stocktake_adjustment.sql`: phien kiem ke them kho (`warehouse_id`), so phieu dieu chinh, nguoi lap/gui duyet/duyet, ly do tu choi; status VARCHAR(20) (DRAFT/PENDING_APPROVAL/APPROVED/CANCELLED, phien cu COMPLETED giu nguyen); dong kiem ke: `counted_qty` cho phep NULL, them ly do lech, HSD, gia von. Quyen `stocktake.read/write` (admin, duoc_si; ke_toan read). Duyet bang `warehouse.approve`. Idempotent. Chay sau 9278.
