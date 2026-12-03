@@ -146,7 +146,37 @@ public class CreatePaymentHandler : IRequestHandler<CreatePaymentCommand, Result
         billing.Balance = billing.PatientPayable - billing.PaidAmount;
         billing.Status = billing.Balance <= 0 ? BillingStatus.Paid : BillingStatus.PartialPaid;
 
-        await _db.SaveChangesAsync(ct);
+        // K-407: hoa don ban le thu du -> tru ton kho chi nhanh theo lo FEFO TRUOC khi ghi nhan thanh toan;
+        // khong du ton -> bao loi, khong ghi thanh toan, khong tru am. Luu that bai -> cong lai.
+        var retailDeducted = false;
+        if (RetailStockRules.IsRetail(billing.EncounterId, billing.BillNo))
+        {
+            using var rc = (IDbConnection)_dapper.CreateConnection();
+            var active = await RetailStockService.HasActiveDeductionAsync(rc, _tenant.TenantId, billing.Id);
+            if (RetailStockRules.Decide(billing.Status, billing.PaidAmount, active) == RetailStockAction.Deduct)
+            {
+                try
+                {
+                    await RetailStockService.DeductAsync(_dapper, _tenant.TenantId, billing.Id,
+                        billing.BranchId ?? (currentBranchId > 0 ? currentBranchId : null), _user.UserId?.ToString());
+                    retailDeducted = true;
+                }
+                catch (RetailStockError ex)
+                {
+                    return Result<PaymentResponse>.Failure(ex.Code, ex.Message);
+                }
+            }
+        }
+
+        try
+        {
+            await _db.SaveChangesAsync(ct);
+        }
+        catch
+        {
+            if (retailDeducted) await RetailStockService.RestoreAsync(_dapper, _tenant.TenantId, billing.Id);
+            throw;
+        }
 
         // BUG-F10: khi hoa don chuyen PAID, cap nhat NGUOC moi cls_round cung tenant + cung
         // encounter sang PAID va gan billing_id, tranh 2 co che (thanh toan hoa don vs
@@ -286,9 +316,11 @@ public class RefundPaymentHandler : IRequestHandler<RefundPaymentCommand, Result
     private readonly ITenantProvider _tenant;
     private readonly ICurrentUser _user;
 
-    public RefundPaymentHandler(IApplicationDbContext db, ITenantProvider tenant, ICurrentUser user)
+    private readonly IDapperConnectionFactory _dapper;
+
+    public RefundPaymentHandler(IApplicationDbContext db, ITenantProvider tenant, ICurrentUser user, IDapperConnectionFactory dapper)
     {
-        _db = db; _tenant = tenant; _user = user;
+        _db = db; _tenant = tenant; _user = user; _dapper = dapper;
     }
 
     public async Task<Result<PaymentResponse>> Handle(RefundPaymentCommand cmd, CancellationToken ct)
@@ -324,6 +356,9 @@ public class RefundPaymentHandler : IRequestHandler<RefundPaymentCommand, Result
         }
 
         await _db.SaveChangesAsync(ct);
+        // K-407: hoan het tien hoa don ban le -> cong lai dung lo da tru.
+        if (billing != null)
+            await RetailStockService.SyncAsync(_dapper, billing, null, _user.UserId?.ToString());
         return Result<PaymentResponse>.Success(PaymentMapper.ToDto(refund));
     }
 }
@@ -438,9 +473,11 @@ public class ProcessQrWebhookHandler : IRequestHandler<ProcessQrWebhookCommand, 
     private readonly IApplicationDbContext _db;
     private readonly IEnumerable<IPaymentGateway> _gateways;
 
-    public ProcessQrWebhookHandler(IApplicationDbContext db, IEnumerable<IPaymentGateway> gateways)
+    private readonly IDapperConnectionFactory _dapper;
+
+    public ProcessQrWebhookHandler(IApplicationDbContext db, IEnumerable<IPaymentGateway> gateways, IDapperConnectionFactory dapper)
     {
-        _db = db; _gateways = gateways;
+        _db = db; _gateways = gateways; _dapper = dapper;
     }
 
     public async Task<Result> Handle(ProcessQrWebhookCommand cmd, CancellationToken ct)
@@ -500,6 +537,13 @@ public class ProcessQrWebhookHandler : IRequestHandler<ProcessQrWebhookCommand, 
                 }
 
                 await _db.SaveChangesAsync(ct);
+                // K-407: tien da ve qua QR (khong tu choi duoc) -> tru kho sau khi luu; thieu ton thi de
+                // hoa don o trang thai da thu nhung chua tru kho (duoc si xu ly tay), khong lam hong webhook.
+                if (billing != null)
+                {
+                    try { await RetailStockService.SyncAsync(_dapper, billing, null, null); }
+                    catch (RetailStockError) { /* thieu ton: khong tru am */ }
+                }
             }
         }
         return Result.Success();
@@ -562,13 +606,16 @@ public class CardChargeHandler : IRequestHandler<CardChargeCommand, Result<Payme
     private readonly ICurrentUser _user;
     private readonly IEnumerable<IPaymentGateway> _gateways;
     private readonly ICashierShiftService _shiftSvc;
+    private readonly IDapperConnectionFactory _dapper;
+    private readonly IBranchProvider _branch;
 
     public CardChargeHandler(
         IApplicationDbContext db, ITenantProvider tenant, ICurrentUser user,
-        IEnumerable<IPaymentGateway> gateways, ICashierShiftService shiftSvc)
+        IEnumerable<IPaymentGateway> gateways, ICashierShiftService shiftSvc,
+        IDapperConnectionFactory dapper, IBranchProvider branch)
     {
         _db = db; _tenant = tenant; _user = user;
-        _gateways = gateways; _shiftSvc = shiftSvc;
+        _gateways = gateways; _shiftSvc = shiftSvc; _dapper = dapper; _branch = branch;
     }
 
     public async Task<Result<PaymentResponse>> Handle(CardChargeCommand cmd, CancellationToken ct)
@@ -584,11 +631,36 @@ public class CardChargeHandler : IRequestHandler<CardChargeCommand, Result<Payme
         if (billing == null)
             return Result<PaymentResponse>.Failure("BILLING_NOT_FOUND", "Không tìm thấy hoá đơn");
 
+        // K-407: hoa don ban le se thu du -> tru kho TRUOC khi quet the (khong du ton thi khong quet the).
+        var retailDeducted = false;
+        if (RetailStockRules.IsRetail(billing.EncounterId, billing.BillNo)
+            && billing.PatientPayable - (billing.PaidAmount + req.Amount) <= 0)
+        {
+            using var rc = (IDbConnection)_dapper.CreateConnection();
+            var active = await RetailStockService.HasActiveDeductionAsync(rc, _tenant.TenantId, billing.Id);
+            if (!active)
+            {
+                try
+                {
+                    await RetailStockService.DeductAsync(_dapper, _tenant.TenantId, billing.Id,
+                        billing.BranchId ?? BranchSql.WriteBranch(_branch), _user.UserId?.ToString());
+                    retailDeducted = true;
+                }
+                catch (RetailStockError ex)
+                {
+                    return Result<PaymentResponse>.Failure(ex.Code, ex.Message);
+                }
+            }
+        }
+
         var chargeResult = await gateway.ChargeCardAsync(
             new CardChargeRequest(req.BillingId, req.Amount, req.CardToken, req.Provider, req.ThreeDsNonce), ct);
         if (!chargeResult.Success)
+        {
+            if (retailDeducted) await RetailStockService.RestoreAsync(_dapper, _tenant.TenantId, billing.Id);
             return Result<PaymentResponse>.Failure("PAYMENT_GATEWAY_ERROR",
                 chargeResult.ErrorMessage ?? "Loi gateway");
+        }
 
         Guid? shiftId = null;
         if (_user.UserId.HasValue)

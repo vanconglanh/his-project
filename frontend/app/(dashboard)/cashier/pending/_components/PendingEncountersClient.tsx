@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
-import { RxChargeDialog } from "@/components/domain/RxChargeDialog";
+import { EncounterInvoiceDialog } from "@/components/domain/EncounterInvoiceDialog";
 import { toast } from "sonner";
 import {
   Table,
@@ -26,8 +26,8 @@ export function PendingEncountersClient() {
   const router = useRouter();
   const { data, isLoading, isError, refetch } = usePendingEncounters();
   const createBilling = useCreateBilling();
-  // K-404/K-405: xem / Không thu dòng Thuốc, TPCN trước khi lập hoá đơn
-  const [rxRow, setRxRow] = useState<PendingEncounter | null>(null);
+  // K-404/K-405: hoá đơn gộp Phí khám, Chỉ định, Thuốc, TPCN (Không thu / Thu lại) trước khi lập
+  const [invoiceRow, setInvoiceRow] = useState<PendingEncounter | null>(null);
 
   const rows: PendingEncounter[] = data?.data ?? [];
 
@@ -37,6 +37,7 @@ export function PendingEncountersClient() {
       {
         onSuccess: (billing) => {
           toast.success("Đã lập hoá đơn");
+          setInvoiceRow(null);
           router.push(`/billings/${billing.id}`);
         },
         onError: (err: unknown) => {
@@ -150,21 +151,11 @@ export function PendingEncountersClient() {
                         <Stethoscope className="h-4 w-4" />
                       </Button>
                       <Button
-                        variant="outline"
                         size="sm"
                         className="min-h-[44px]"
-                        title="Thuốc / TPCN: Không thu, Thu lại"
                         data-testid="rx-charge-open"
-                        onClick={() => setRxRow(row)}
-                      >
-                        <Pill className="mr-1 h-4 w-4" />
-                        Thuốc
-                      </Button>
-                      <Button
-                        size="sm"
-                        className="min-h-[44px]"
                         disabled={createBilling.isPending}
-                        onClick={() => handleCreateBilling(row)}
+                        onClick={() => setInvoiceRow(row)}
                       >
                         <Receipt className="mr-2 h-4 w-4" />
                         Lập hoá đơn
@@ -177,8 +168,15 @@ export function PendingEncountersClient() {
           </TableBody>
         </Table>
       </div>
-      {rxRow && (
-        <RxChargeDialog open encounterId={rxRow.encounter_id} patientName={rxRow.patient_name} onClose={() => setRxRow(null)} />
+      {invoiceRow && (
+        <EncounterInvoiceDialog
+          open
+          encounterId={invoiceRow.encounter_id}
+          patientName={invoiceRow.patient_name}
+          onClose={() => setInvoiceRow(null)}
+          onCreate={() => handleCreateBilling(invoiceRow)}
+          creating={createBilling.isPending}
+        />
       )}
     </div>
   );

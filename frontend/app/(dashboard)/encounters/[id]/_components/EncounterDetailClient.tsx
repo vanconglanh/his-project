@@ -1,5 +1,6 @@
 "use client";
 
+import { EncounterUnpaidBadge } from "@/components/domain/EncounterUnpaidBadge";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -386,6 +387,7 @@ export function EncounterDetailClient({ encounterId }: Props) {
         </Link>
         <span>/</span>
         <span className="font-medium text-foreground">{patientName}</span>
+        <EncounterUnpaidBadge encounterId={encounter.id} />
       </div>
 
       <EncounterToolbar

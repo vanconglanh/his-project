@@ -375,6 +375,28 @@ public class BillingsController : ControllerBase
         return Ok(new { data = result.Value });
     }
 
+    // K-404/K-405: hoa don gop 4 nhom (Phi kham, Chi dinh, Thuoc, TPCN) truoc khi lap hoa don
+    // GET /api/v1/billings/encounters/{encounterId}/invoice-preview
+    [HttpGet("encounters/{encounterId}/invoice-preview")]
+    [RequirePermission("billing.read")]
+    public async Task<IActionResult> InvoicePreview(string encounterId, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new GetEncounterInvoicePreviewQuery(encounterId), ct);
+        if (!result.IsSuccess) return BadRequest(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return Ok(new { data = result.Value });
+    }
+
+    // K-405: nhan "Chua thanh toan" o benh an / luot kham
+    // GET /api/v1/billings/encounters/{encounterId}/payment-status
+    [HttpGet("encounters/{encounterId}/payment-status")]
+    [RequirePermission("billing.read")]
+    public async Task<IActionResult> PaymentStatus(string encounterId, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new GetEncounterPaymentStatusQuery(encounterId), ct);
+        if (!result.IsSuccess) return BadRequest(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return Ok(new { data = result.Value });
+    }
+
     // K-407: POST /api/v1/billings/retail — Ban le TPCN: gio hang theo quy cach -> hoa don nhap
     [HttpPost("retail")]
     [RequirePermission("billing.create")]
