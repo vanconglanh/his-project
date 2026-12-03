@@ -142,7 +142,7 @@ public static class RetailStockService
                 var lots = (await conn.QueryAsync<LotRow>(
                     $@"SELECT CAST(s.id AS CHAR) AS Id, s.lot_number AS LotNumber, s.exp_date AS ExpDate, s.quantity AS Quantity, s.import_price AS ImportPrice
                        FROM diab_his_pha_stock s
-                       WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND s.quantity > 0 AND s.deleted_at IS NULL
+                       WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND s.quantity > 0
                          AND {WarehouseStockLedger.InWarehouse}
                        FOR UPDATE",
                     new { tenantId, drugId = line.DrugId, whId = wh.Id, whBranchId = wh.BranchId }, tx)).ToList();

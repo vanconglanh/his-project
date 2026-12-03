@@ -162,7 +162,7 @@ public static class GrnService
         // Canh bao trung lo khac HSD (lo da co cua hang).
         var existingLots = (await conn.QueryAsync<dynamic>(
             @"SELECT drug_id, lot_number, exp_date FROM diab_his_pha_stock
-              WHERE tenant_id = @tenantId AND drug_id IN @drugIds AND lot_number IS NOT NULL AND deleted_at IS NULL",
+              WHERE tenant_id = @tenantId AND drug_id IN @drugIds AND lot_number IS NOT NULL",
             new { tenantId, drugIds = lines.Select(l => (string)l.drug_id.ToString()).DefaultIfEmpty("-").ToList() })).ToList();
 
         var items = new List<GrnLineDto>();
@@ -352,7 +352,7 @@ public class GetLotSuggestionsHandler : IRequestHandler<GetLotSuggestionsQuery, 
             $@"SELECT s.lot_number, s.exp_date, s.quantity, w.code AS warehouse_code
                FROM diab_his_pha_stock s
                LEFT JOIN pha_warehouses w ON w.id = s.warehouse_id
-               WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND s.lot_number IS NOT NULL AND s.lot_number <> '' AND s.deleted_at IS NULL
+               WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND s.lot_number IS NOT NULL AND s.lot_number <> ''
                  {(wh != null ? "AND " + WarehouseStockLedger.InWarehouse : "")}
                ORDER BY s.exp_date IS NULL, s.exp_date ASC LIMIT 50",
             new { tenantId, drugId = q.DrugId, whId = wh?.Id, whBranchId = wh?.BranchId });

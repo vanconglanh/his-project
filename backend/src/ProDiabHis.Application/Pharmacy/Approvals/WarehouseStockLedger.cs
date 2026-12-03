@@ -65,7 +65,7 @@ public static class WarehouseStockLedger
         var row = await conn.QueryFirstOrDefaultAsync<dynamic>(
             $@"SELECT s.id, s.quantity, s.exp_date FROM diab_his_pha_stock s
                WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND COALESCE(s.lot_number, '') = @lot
-                 AND {InWarehouse} AND s.deleted_at IS NULL
+                 AND {InWarehouse}
                ORDER BY s.warehouse_id IS NULL, s.created_at LIMIT 1 FOR UPDATE",
             new { tenantId, drugId, lot, whId = wh.Id, whBranchId = wh.BranchId }, tx);
         string stockId;
@@ -104,7 +104,7 @@ public static class WarehouseStockLedger
         var row = await conn.QueryFirstOrDefaultAsync<dynamic>(
             $@"SELECT s.id, s.quantity, s.exp_date, s.import_price FROM diab_his_pha_stock s
                WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND COALESCE(s.lot_number, '') = @lot
-                 AND {InWarehouse} AND s.deleted_at IS NULL
+                 AND {InWarehouse}
                ORDER BY s.warehouse_id IS NULL, s.created_at LIMIT 1 FOR UPDATE",
             new { tenantId, drugId, lot, whId = wh.Id, whBranchId = wh.BranchId }, tx);
         if (row == null)

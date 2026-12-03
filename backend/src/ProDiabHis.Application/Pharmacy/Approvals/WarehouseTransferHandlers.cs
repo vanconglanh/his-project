@@ -59,13 +59,13 @@ public static class WhTransferService
     public static async Task<decimal> LotQtyAsync(IDbConnection conn, int tenantId, WarehouseInfo wh, string drugId, string lot, IDbTransaction? tx = null) =>
         await conn.ExecuteScalarAsync<decimal?>(
             $@"SELECT SUM(s.quantity) FROM diab_his_pha_stock s WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId
-               AND COALESCE(s.lot_number, '') = @lot AND {WarehouseStockLedger.InWarehouse} AND s.deleted_at IS NULL",
+               AND COALESCE(s.lot_number, '') = @lot AND {WarehouseStockLedger.InWarehouse}",
             new { tenantId, drugId, lot, whId = wh.Id, whBranchId = wh.BranchId }, tx) ?? 0m;
 
     public static async Task<decimal> DrugQtyAsync(IDbConnection conn, int tenantId, WarehouseInfo wh, string drugId) =>
         await conn.ExecuteScalarAsync<decimal?>(
             $@"SELECT SUM(s.quantity) FROM diab_his_pha_stock s WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId
-               AND {WarehouseStockLedger.InWarehouse} AND s.deleted_at IS NULL AND (s.exp_date IS NULL OR s.exp_date >= CURDATE())",
+               AND {WarehouseStockLedger.InWarehouse} AND (s.exp_date IS NULL OR s.exp_date >= CURDATE())",
             new { tenantId, drugId, whId = wh.Id, whBranchId = wh.BranchId }) ?? 0m;
 
     /// <summary>Lo con dung duoc cua hang trong kho, xep HSD gan nhat truoc (FEFO).</summary>
@@ -75,7 +75,7 @@ public static class WhTransferService
             $@"SELECT COALESCE(s.lot_number, '') AS lot_no, MIN(s.exp_date) AS exp_date, SUM(s.quantity) AS qty,
                       MAX(d.pack_unit) AS pack_unit, MAX(COALESCE(d.pack_factor, 1)) AS pack_factor
                FROM diab_his_pha_stock s LEFT JOIN diab_his_pha_drugs d ON d.id = s.drug_id AND d.tenant_id = s.tenant_id
-               WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND {WarehouseStockLedger.InWarehouse} AND s.deleted_at IS NULL AND s.quantity > 0
+               WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId AND {WarehouseStockLedger.InWarehouse} AND s.quantity > 0
                GROUP BY COALESCE(s.lot_number, '') ORDER BY MIN(s.exp_date) IS NULL, MIN(s.exp_date)",
             new { tenantId, drugId, whId = wh.Id, whBranchId = wh.BranchId });
         return rows.Select(r =>
@@ -100,7 +100,7 @@ public static class WhTransferService
             {
                 var r = await conn.QueryFirstOrDefaultAsync<dynamic>(
                     $@"SELECT SUM(s.quantity) AS qty, MIN(s.exp_date) AS exp FROM diab_his_pha_stock s WHERE s.tenant_id = @tenantId AND s.drug_id = @drugId
-                       AND COALESCE(s.lot_number, '') = @lot AND {WarehouseStockLedger.InWarehouse} AND s.deleted_at IS NULL",
+                       AND COALESCE(s.lot_number, '') = @lot AND {WarehouseStockLedger.InWarehouse}",
                     new { tenantId, drugId = l.DrugId, lot = key.Item2, whId = from.Id, whBranchId = from.BranchId }, tx);
                 info = (r?.qty == null ? 0m : Convert.ToDecimal(r.qty), (DateTime?)r?.exp);
                 cache[key] = info;

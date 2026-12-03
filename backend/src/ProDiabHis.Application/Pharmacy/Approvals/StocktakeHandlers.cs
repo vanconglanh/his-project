@@ -224,7 +224,7 @@ public class CreateStocktakeHandler : IRequestHandler<CreateStocktakeCommand, Re
                SELECT UUID(), @tenantId, @id, s.drug_id, NULLIF(COALESCE(s.lot_number, ''), ''), MIN(DATE(s.exp_date)), CAST(SUM(s.quantity) AS SIGNED), NULL, NULL,
                       MAX(s.import_price), @userId, NOW(3), NOW(3)
                FROM diab_his_pha_stock s
-               WHERE s.tenant_id = @tenantId AND {WarehouseStockLedger.InWarehouse} AND s.deleted_at IS NULL
+               WHERE s.tenant_id = @tenantId AND {WarehouseStockLedger.InWarehouse}
                GROUP BY s.drug_id, COALESCE(s.lot_number, '')
                HAVING SUM(s.quantity) > 0",
             new { tenantId, id, userId, whId = wh.Id, whBranchId = wh.BranchId }, tx);
