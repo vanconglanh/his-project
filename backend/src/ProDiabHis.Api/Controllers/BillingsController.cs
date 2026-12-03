@@ -353,4 +353,35 @@ public class BillingsController : ControllerBase
         Response.Headers["Content-Disposition"] = $"inline; filename=\"cost-statement-{value.ReceiptNo}.pdf\"";
         return File(value.PdfBytes, "application/pdf");
     }
+
+    // K-404/K-405: dong ke don (nhom Thuoc/TPCN) cua luot kham kem nhan kho + tong chi tinh dong dang thu
+    // GET /api/v1/billings/encounters/{encounterId}/rx-charges
+    [HttpGet("encounters/{encounterId}/rx-charges")]
+    [RequirePermission("billing.read")]
+    public async Task<IActionResult> RxCharges(string encounterId, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new GetEncounterRxChargesQuery(encounterId), ct);
+        if (!result.IsSuccess) return BadRequest(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return Ok(new { data = result.Value });
+    }
+
+    // PUT /api/v1/billings/encounters/{encounterId}/rx-charges — Khong thu / Thu lai theo dong (item_ids) hoac theo nhom (group)
+    [HttpPut("encounters/{encounterId}/rx-charges")]
+    [RequirePermission("billing.update")]
+    public async Task<IActionResult> SetRxCharge(string encounterId, [FromBody] SetRxChargeRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new SetEncounterRxChargeCommand(encounterId, request), ct);
+        if (!result.IsSuccess) return BadRequest(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return Ok(new { data = result.Value });
+    }
+
+    // K-407: POST /api/v1/billings/retail — Ban le TPCN: gio hang theo quy cach -> hoa don nhap
+    [HttpPost("retail")]
+    [RequirePermission("billing.create")]
+    public async Task<IActionResult> RetailCheckout([FromBody] RetailCheckoutRequest request, CancellationToken ct)
+    {
+        var result = await _mediator.Send(new RetailCheckoutCommand(request), ct);
+        if (!result.IsSuccess) return BadRequest(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
+        return Ok(new { data = result.Value });
+    }
 }

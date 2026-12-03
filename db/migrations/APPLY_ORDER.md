@@ -447,3 +447,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 
 - `9267_kho_item_master.sql`: Danh muc hang hoa (loai hang, quy cach + he so, 2 gia ban, ton toi thieu, Tinh kho/Dich vu, thong tin TPCN), bo dem ma TH/TP/VT, danh muc DRUG_UNIT/PACK_UNIT, cot kho tong + bang gan nhan su kho, quyen `warehouse.config`. Idempotent.
 - `9268_kho_item_code_renumber.sql`: 3 ma Asta sang TPCN; doi toan bo ma hang cu sang TH/TP/VT + so (ma cu luu `legacy_code`, XML BHYT van xuat ma cu). Idempotent. Backup bang diab_his_pha_drugs truoc khi chay.
+
+## Module Kho theo Figma, dot 6 - Ke don / Hoa don / Phat thuoc (9285) - 2026-12-03
+
+- `9285_kho_dispense_invoice_charge.sql`: `dispense_items.stock_id` (hoan tra cong dung lo), `prescription_items.charge_status/no_charge_reason/no_charge_by/no_charge_at` (Khong thu theo dong/nhom), `prescriptions.rx_kind` (THUOC/TPCN). Khong sua du lieu cu. Idempotent.

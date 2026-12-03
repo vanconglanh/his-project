@@ -88,6 +88,8 @@ export interface PrescriptionResponse {
   prescription_no?: string | null;
   /** Cảnh báo không chặn lưu (vd SL vượt tồn kho) */
   warnings?: string[] | null;
+  /** K-403: toa thuốc hay toa TPCN */
+  rx_kind?: "THUOC" | "TPCN";
 }
 
 export interface SavePrescriptionItem {
@@ -115,6 +117,8 @@ export interface SavePrescriptionRequest {
   default_days: number | null;
   row_version: number | null;
   items: SavePrescriptionItem[];
+  /** K-403: THUOC | TPCN — chỉ dùng khi tạo toa mới */
+  rx_kind?: "THUOC" | "TPCN";
 }
 
 export interface PrescriptionTemplate {

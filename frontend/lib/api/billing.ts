@@ -275,3 +275,46 @@ export async function printCostStatementPdf(id: string): Promise<void> {
   const { printPdfBlob } = await import("@/lib/utils/printPdfBlob");
   await printPdfBlob(url, "POST");
 }
+
+// ─── K-404/K-405: dòng kê đơn (nhóm Thuốc/TPCN) — Không thu / Thu lại ─────────
+export interface RxChargeLine {
+  prescription_item_id: string;
+  prescription_id: string;
+  group: "THUOC" | "TPCN";
+  drug_id?: string | null;
+  name: string;
+  unit?: string | null;
+  quantity: number;
+  unit_price: number;
+  amount: number;
+  charged: boolean;
+  no_charge_reason?: string | null;
+  stock_label: "CO_TRONG_KHO" | "SAP_HET" | "HET_HANG" | "CHUA_RO" | "NGOAI_KHO";
+  stock_on_hand?: number | null;
+  prescription_status: string;
+}
+export interface RxChargeGroupTotal { group: string; label: string; charged_total: number; charged_count: number; no_charge_count: number }
+export interface RxCharges {
+  encounter_id: string;
+  lines: RxChargeLine[];
+  totals: { groups: RxChargeGroupTotal[]; grand_total: number; no_charge_total: number };
+}
+
+export async function getEncounterRxCharges(encounterId: string): Promise<RxCharges> {
+  const { data } = await apiClient.get<{ data: RxCharges }>(`/billings/encounters/${encounterId}/rx-charges`);
+  return data.data;
+}
+
+export async function setEncounterRxCharge(
+  encounterId: string,
+  body: { item_ids?: string[]; group?: string; charge: boolean; reason?: string },
+): Promise<RxCharges> {
+  const { data } = await apiClient.put<{ data: RxCharges }>(`/billings/encounters/${encounterId}/rx-charges`, body);
+  return data.data;
+}
+
+// ─── K-407: Bán lẻ TPCN → hoá đơn nháp ─────────────────────────────────────────
+export async function retailCheckout(body: { patient_id: string; items: Array<{ drug_id: string; packs: number }>; note?: string }): Promise<{ id: string; bill_no?: string | null }> {
+  const { data } = await apiClient.post<{ data: { id: string; bill_no?: string | null } }>("/billings/retail", body);
+  return data.data;
+}

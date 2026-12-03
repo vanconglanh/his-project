@@ -7,7 +7,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { usePrescription } from "@/lib/hooks/use-prescriptions";
-import { useDispensePrescription } from "@/lib/hooks/use-pharmacy-dispensing";
+import { useDispensePrescription, useDispenseBatchOptions } from "@/lib/hooks/use-pharmacy-dispensing";
+import { DispenseLotPicker, initialPicks, lineError, toBatchPicks } from "@/components/domain/DispenseLotPicker";
 import { useWarehouses } from "@/lib/hooks/use-pharmacy-warehouse";
 import { printDispenseReceipt } from "@/lib/api/pharmacy-dispensing";
 import type { DispenseQueueItem } from "@/lib/api/pharmacy-dispensing";
@@ -31,17 +32,25 @@ export function DispenseConfirmDialog({ open, onClose, item, viewOnly = false }:
   const [warehouseId, setWarehouseId] = useState("");
   const [note, setNote] = useState("");
   const [lastDispenseId, setLastDispenseId] = useState<string | null>(null);
+  // K-406: lô theo từng dòng, mặc định theo gợi ý hết hạn sớm nhất của server
+  const { data: options } = useDispenseBatchOptions(item.prescription_id, open && !viewOnly);
+  const [edited, setEdited] = useState<Record<string, Record<string, number>> | null>(null);
+  const lines = options?.lines ?? [];
+  const picks = edited ?? initialPicks(lines);
+  const hasError = lines.some((l) => lineError(l, picks[l.prescription_item_id]) !== null);
 
   async function handleDispense() {
-    if (!prescription || !warehouseId) return;
+    if (!options || !warehouseId || hasError) return;
 
     const body: DispenseRequest = {
       warehouse_id: warehouseId,
       note: note || undefined,
-      items: prescription.items.map((item) => ({
-        prescription_item_id: item.id,
-        batch_picks: [], // FEFO auto-pick by backend
-      })),
+      items: lines
+        .filter((l) => l.charge_status !== "NO_CHARGE" && !l.off_catalog)
+        .map((l) => ({
+          prescription_item_id: l.prescription_item_id,
+          batch_picks: toBatchPicks(l, picks[l.prescription_item_id]).map((p) => ({ batch_no: p.batch_no, quantity: p.quantity })),
+        })),
     };
 
     const result = await dispense.mutateAsync({ prescriptionId: item.prescription_id, body });
@@ -52,6 +61,7 @@ export function DispenseConfirmDialog({ open, onClose, item, viewOnly = false }:
     setWarehouseId("");
     setNote("");
     setLastDispenseId(null);
+    setEdited(null);
     onClose();
   }
 
@@ -121,21 +131,14 @@ export function DispenseConfirmDialog({ open, onClose, item, viewOnly = false }:
           </div>
         ) : (
           <div className="space-y-4">
-            {/* Drug list */}
-            {prescription?.items && prescription.items.length > 0 && (
+            {/* K-406: chọn lô mỗi dòng (kho chi nhánh đang chọn) */}
+            {!options ? (
+              <p className="text-sm text-muted-foreground">Đang tải lô tồn kho...</p>
+            ) : (
               <div className="space-y-2">
-                <p className="text-sm font-medium">Danh sách thuốc (FEFO auto-pick):</p>
-                <div className="rounded-md border divide-y">
-                  {prescription.items.map((it) => (
-                    <div key={it.id} className="flex items-center justify-between px-3 py-2 text-sm">
-                      <div>
-                        <span className="font-medium">{it.drug_name}</span>
-                        <span className="text-muted-foreground ml-2">{it.dosage} · {it.frequency}</span>
-                      </div>
-                      <Badge variant="outline">{it.quantity} {it.unit}</Badge>
-                    </div>
-                  ))}
-                </div>
+                <p className="text-sm font-medium">Chọn lô phát (gợi ý lô hết hạn sớm nhất):</p>
+                <DispenseLotPicker lines={lines} picks={picks}
+                  onChange={(itemId, stockId, qty) => setEdited({ ...picks, [itemId]: { ...picks[itemId], [stockId]: qty } })} />
               </div>
             )}
 
@@ -177,7 +180,7 @@ export function DispenseConfirmDialog({ open, onClose, item, viewOnly = false }:
             <Button variant="outline" onClick={handleClose}>Huỷ</Button>
             <Button
               onClick={handleDispense}
-              disabled={!warehouseId || dispense.isPending}
+              disabled={!warehouseId || !options || hasError || dispense.isPending}
             >
               {dispense.isPending ? "Đang phát..." : "Xác nhận phát thuốc"}
             </Button>

@@ -15,6 +15,44 @@ export interface DispenseQueueItem {
   items_count: number;
   total_amount: number;
   is_bhyt: boolean;
+  status?: string;
+  /** HIS-049: SAN_SANG phát được | CHO_KY bác sĩ chưa ký số (vẫn hiện để dược sĩ biết) */
+  queue_state?: "SAN_SANG" | "CHO_KY" | "KHONG_CAN_PHAT";
+  /** Số dòng Không thu (không phát) */
+  no_charge_count?: number;
+  created_at?: string | null;
+  /** K-403: THUOC | TPCN */
+  rx_kind?: "THUOC" | "TPCN";
+}
+
+/** K-406: lô gợi ý theo từng dòng đơn */
+export interface DispenseLotView {
+  stock_id: string;
+  batch_no: string;
+  expiry_date: string;
+  available: number;
+  unit_cost: number;
+  locked: boolean;
+  lock_reason?: string | null;
+}
+export interface DispenseLotPick { stock_id: string; batch_no: string; quantity: number }
+export interface DispenseLineOptions {
+  prescription_item_id: string;
+  drug_id?: string | null;
+  drug_name: string;
+  unit?: string | null;
+  quantity: number;
+  charge_status: "CHARGE" | "NO_CHARGE";
+  off_catalog: boolean;
+  lots: DispenseLotView[];
+  suggested_picks: DispenseLotPick[];
+  shortage: number;
+}
+export interface DispenseBatchOptions { prescription_id: string; status: string; lines: DispenseLineOptions[] }
+
+export async function getDispenseBatchOptions(prescriptionId: string): Promise<DispenseBatchOptions> {
+  const { data } = await apiClient.get<ApiResponse<DispenseBatchOptions>>(`/pharmacy/dispense/${prescriptionId}/batch-options`);
+  return data.data;
 }
 
 export interface DispenseRequest {

@@ -75,7 +75,10 @@ public record DrugMasterResponse(
     string? TpcnAnnounceNo = null,
     string? StorageCondition = null,
     string? MandatoryWarning = null,
-    bool AllowRetail = false);
+    bool AllowRetail = false,
+    // K-401/K-402 (dot 6): ton con han cua kho chi nhanh dang kham + nhan (CO_TRONG_KHO/SAP_HET/HET_HANG/CHUA_RO)
+    decimal? StockOnHand = null,
+    string? StockLabel = null);
 
 public record DrugCategory(string Id, string Code, string Name, string? ParentId);
 

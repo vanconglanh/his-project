@@ -6,6 +6,7 @@ import {
   rejectDispense,
   returnDispense,
   listDispenseHistory,
+  getDispenseBatchOptions,
   type DispenseRequest,
 } from "../api/pharmacy-dispensing";
 import { prescriptionKeys } from "./use-prescriptions";
@@ -22,6 +23,14 @@ export function useDispenseQueue(params?: { warehouse_id?: string; q?: string; p
     queryKey: dispenseKeys.queue(params),
     queryFn: () => getDispenseQueue(params),
     refetchInterval: 10_000,
+  });
+}
+
+export function useDispenseBatchOptions(prescriptionId: string, enabled = true) {
+  return useQuery({
+    queryKey: [...dispenseKeys.all, "batch-options", prescriptionId] as const,
+    queryFn: () => getDispenseBatchOptions(prescriptionId),
+    enabled: enabled && !!prescriptionId,
   });
 }
 

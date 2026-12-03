@@ -1,4 +1,4 @@
-﻿using System.Data;
+using System.Data;
 using Dapper;
 using MediatR;
 using ProDiabHis.Application.Common;
@@ -15,6 +15,66 @@ public record ReturnDispenseCommand(string DispenseRecordId, ReturnDispenseReque
 public record GetDispenseHistoryQuery(string? PatientId, DateOnly? FromDate, DateOnly? ToDate, string? Status, int Page, int PageSize)
     : IRequest<Result<PagedResult<DispenseRecordResponse>>>;
 public record GetDispenseReceiptPdfQuery(string DispenseRecordId) : IRequest<Result<byte[]>>;
+public record GetDispenseBatchOptionsQuery(string PrescriptionId) : IRequest<Result<DispenseBatchOptionsResponse>>;
+
+/// <summary>K-406: lo goi y theo tung dong don (kho chi nhanh dang chon, HSD som nhat truoc, lo qua han khoa kem ly do).</summary>
+public class GetDispenseBatchOptionsHandler : IRequestHandler<GetDispenseBatchOptionsQuery, Result<DispenseBatchOptionsResponse>>
+{
+    private readonly IDapperConnectionFactory _db;
+    private readonly ICurrentUser _currentUser;
+    private readonly IBranchProvider _branch;
+
+    public GetDispenseBatchOptionsHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IBranchProvider branch) { _db = db; _currentUser = currentUser; _branch = branch; }
+
+    public async Task<Result<DispenseBatchOptionsResponse>> Handle(GetDispenseBatchOptionsQuery q, CancellationToken ct)
+    {
+        if (BranchSql.IsAllBranchesMode(_branch))
+            return Result<DispenseBatchOptionsResponse>.Failure(BranchRequiredException.Code, BranchRequiredException.DefaultMessage);
+        using var conn = (IDbConnection)_db.CreateConnection();
+        var tenantId = _currentUser.TenantId!.Value;
+        var (branchId, ignoreBranch) = BranchSql.Params(_branch);
+        var writeBranch = BranchSql.WriteBranch(_branch);
+
+        var status = await conn.ExecuteScalarAsync<string?>(
+            $"SELECT status FROM diab_his_pha_prescriptions WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL AND {BranchSql.Condition("")}",
+            new { id = q.PrescriptionId, tenantId, branchId, ignoreBranch });
+        if (status == null)
+            return Result<DispenseBatchOptionsResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
+
+        var items = (await conn.QueryAsync<dynamic>(
+            @"SELECT pi.id, pi.drug_id, pi.drug_name, pi.unit, pi.quantity, COALESCE(pi.charge_status,'CHARGE') AS charge_status
+              FROM diab_his_pha_prescription_items pi
+              WHERE pi.prescription_id = @id AND pi.tenant_id = @tenantId AND pi.deleted_at IS NULL
+              ORDER BY pi.created_at",
+            new { id = q.PrescriptionId, tenantId })).ToList();
+
+        var today = DateOnly.FromDateTime(DateTime.Now);
+        var lines = new List<DispenseLineOptions>();
+        foreach (var it in items)
+        {
+            string? drugId = it.drug_id?.ToString();
+            decimal qty = (decimal)it.quantity;
+            string charge = (string)it.charge_status;
+            var lots = new List<LotOption>();
+            if (drugId != null)
+            {
+                var rows = await conn.QueryAsync<dynamic>(
+                    $@"SELECT id, lot_number, exp_date, quantity, import_price FROM diab_his_pha_stock
+                       WHERE tenant_id = @tenantId AND drug_id = @drugId AND quantity > 0 AND {BranchSql.WriteCondition("")}",
+                    new { tenantId, drugId, writeBranch });
+                lots = rows.Select(r => new LotOption(r.id.ToString(), (string?)r.lot_number ?? "",
+                    DateOnly.FromDateTime((DateTime)r.exp_date), (decimal)r.quantity, (decimal?)r.import_price ?? 0m)).ToList();
+            }
+            var views = KhoDispenseRules.Evaluate(lots, today);
+            var (picks, shortage) = drugId != null && charge != "NO_CHARGE"
+                ? KhoDispenseRules.Suggest(lots, qty, today)
+                : ((IReadOnlyList<LotPick>)Array.Empty<LotPick>(), 0m);
+            lines.Add(new DispenseLineOptions(it.id.ToString(), drugId, (string?)it.drug_name ?? "", (string?)it.unit, qty,
+                charge, drugId == null, views, picks, shortage));
+        }
+        return Result<DispenseBatchOptionsResponse>.Success(new DispenseBatchOptionsResponse(q.PrescriptionId, status, lines));
+    }
+}
 
 // ─── Handlers ─────────────────────────────────────────────────────────────────
 public class GetDispenseQueueHandler : IRequestHandler<GetDispenseQueueQuery, Result<PagedResult<DispenseQueueItem>>>
@@ -35,8 +95,12 @@ public class GetDispenseQueueHandler : IRequestHandler<GetDispenseQueueQuery, Re
         var where = new List<string>
         {
             "p.tenant_id = @tenantId",
-            "p.status IN ('SIGNED','SUBMITTED_DTQG')",
+            // HIS-049: truoc day chi lay don SIGNED/SUBMITTED_DTQG -> don bac si da luu (DRAFT, chua ky so
+            // vi can USB token) bi AN HAN khoi hang cho. Nay hien ca don DRAFT co it nhat 1 dong dang thu,
+            // gan trang thai CHO_KY de duoc si biet ly do chua phat duoc thay vi khong thay benh nhan.
+            "p.status IN ('DRAFT','SIGNED','SUBMITTED_DTQG')",
             "p.deleted_at IS NULL",
+            "EXISTS (SELECT 1 FROM diab_his_pha_prescription_items ci WHERE ci.prescription_id = p.id AND ci.tenant_id = @tenantId AND ci.deleted_at IS NULL)",
             BranchSql.Condition("p"),
             "NOT EXISTS (SELECT 1 FROM diab_his_pha_dispense_records dr WHERE dr.prescription_id = p.ID AND dr.status = 'DISPENSED' AND dr.tenant_id = @tenantId)"
         };
@@ -54,16 +118,18 @@ public class GetDispenseQueueHandler : IRequestHandler<GetDispenseQueueQuery, Re
             $@"SELECT p.id AS pres_id, p.prescription_no AS pres_code,
                       pat.id AS patient_id, pat.full_name AS patient_name, pat.code AS patient_code,
                       doc.full_name AS doctor_name,
-                      p.signed_at, p.is_bhyt,
-                      COALESCE(SUM(pi.unit_price * pi.quantity), 0) AS total_amount,
-                      COUNT(pi.id) AS items_count
+                      p.signed_at, p.is_bhyt, p.status AS pres_status, p.created_at AS pres_created_at,
+                      COALESCE(p.rx_kind, 'THUOC') AS rx_kind,
+                      COALESCE(SUM(CASE WHEN COALESCE(pi.charge_status,'CHARGE') <> 'NO_CHARGE' THEN pi.unit_price * pi.quantity ELSE 0 END), 0) AS total_amount,
+                      SUM(CASE WHEN COALESCE(pi.charge_status,'CHARGE') <> 'NO_CHARGE' THEN 1 ELSE 0 END) AS items_count,
+                      COUNT(pi.id) AS all_items_count
                FROM diab_his_pha_prescriptions p
                LEFT JOIN diab_his_pat_patients pat ON pat.id = p.patient_id AND pat.tenant_id = p.tenant_id
                LEFT JOIN diab_his_sec_users doc ON doc.id = p.doctor_id
                LEFT JOIN diab_his_pha_prescription_items pi ON pi.prescription_id = p.id AND pi.deleted_at IS NULL
                WHERE {wc}
-               GROUP BY p.id, p.prescription_no, pat.id, pat.full_name, pat.code, doc.full_name, p.signed_at, p.is_bhyt
-               ORDER BY p.signed_at ASC LIMIT @limit OFFSET @offset", prm);
+               GROUP BY p.id, p.prescription_no, pat.id, pat.full_name, pat.code, doc.full_name, p.signed_at, p.is_bhyt, p.status, p.created_at, p.rx_kind
+               ORDER BY COALESCE(p.signed_at, p.created_at) ASC LIMIT @limit OFFSET @offset", prm);
 
         var items = rows.Select(r => new DispenseQueueItem(
             PrescriptionId: (string)r.pres_id,
@@ -72,10 +138,15 @@ public class GetDispenseQueueHandler : IRequestHandler<GetDispenseQueueQuery, Re
             PatientName: (string?)r.patient_name,
             DoctorName: (string?)r.doctor_name,
             SignedAt: (DateTime?)r.signed_at,
-            ItemsCount: (int)(r.items_count ?? 0L),
+            ItemsCount: Convert.ToInt32(r.items_count ?? 0),
             TotalAmount: (decimal)(r.total_amount ?? 0m),
             IsBhyt: r.is_bhyt == 1,
-            PatientCode: (string?)r.patient_code)).ToList();
+            PatientCode: (string?)r.patient_code,
+            Status: (string?)r.pres_status,
+            QueueState: DispenseQueueStates.From((string?)r.pres_status, Convert.ToInt32(r.items_count ?? 0)),
+            NoChargeCount: Convert.ToInt32(r.all_items_count ?? 0L) - Convert.ToInt32(r.items_count ?? 0),
+            CreatedAt: (DateTime?)r.pres_created_at,
+            RxKind: (string?)r.rx_kind ?? "THUOC")).ToList();
 
         return Result<PagedResult<DispenseQueueItem>>.Success(new PagedResult<DispenseQueueItem>(items, q.Page, q.PageSize, total));
     }
@@ -123,6 +194,7 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
         var plan = new List<DispensePlanLine>();
         decimal totalAmount = 0;
         var plannedDeductByStock = new Dictionary<string, decimal>();
+        var today = DateOnly.FromDateTime(DateTime.Now);
 
         using (var readConn = (IDbConnection)_db.CreateConnection())
         {
@@ -134,8 +206,11 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
                 return Result<DispenseRecordResponse>.Failure("PRESCRIPTION_NOT_FOUND", "Không tìm thấy đơn thuốc.");
 
             string presStatus = pres.status;
+            if (presStatus == "DRAFT")
+                return Result<DispenseRecordResponse>.Failure("PRESCRIPTION_NOT_SIGNED",
+                    "Đơn thuốc chưa được bác sĩ ký số. Vui lòng báo bác sĩ ký đơn trước khi phát.");
             if (presStatus != "SIGNED" && presStatus != "SUBMITTED_DTQG")
-                return Result<DispenseRecordResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Đơn thuốc chưa được ký số.");
+                return Result<DispenseRecordResponse>.Failure("PRESCRIPTION_INVALID_STATE", "Đơn thuốc không ở trạng thái chờ phát.");
 
             var dupCheck = await readConn.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM diab_his_pha_dispense_records WHERE prescription_id = @presId AND tenant_id = @tenantId AND status = 'DISPENSED'",
@@ -146,11 +221,12 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
             foreach (var reqItem in cmd.Request.Items)
             {
                 var presItem = await readConn.QueryFirstOrDefaultAsync<dynamic>(
-                    "SELECT id, drug_id, quantity FROM diab_his_pha_prescription_items WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
-                    new { id = reqItem.PrescriptionItemId, tenantId });
+                    "SELECT id, drug_id, quantity, COALESCE(charge_status,'CHARGE') AS charge_status FROM diab_his_pha_prescription_items WHERE id = @id AND prescription_id = @presId AND tenant_id = @tenantId AND deleted_at IS NULL",
+                    new { id = reqItem.PrescriptionItemId, presId = cmd.PrescriptionId, tenantId });
 
-                // Thuoc ngoai danh muc (drug_id NULL) khong co kho de phat: bo qua dong
-                if (presItem == null || presItem.drug_id == null) continue;
+                // Thuoc ngoai danh muc (drug_id NULL) khong co kho de phat: bo qua dong.
+                // K-405: dong Khong thu khong tru kho, khong phat.
+                if (presItem == null || presItem.drug_id == null || (string)presItem.charge_status == "NO_CHARGE") continue;
 
                 string drugId = (string)presItem.drug_id;
                 decimal neededQty = (decimal)presItem.quantity;
@@ -163,6 +239,10 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
                 if (reqItem.BatchPicks?.Count > 0)
                 {
                     picks = reqItem.BatchPicks.Select(bp => new BatchPick(bp.BatchNo, DateOnly.MinValue, bp.Quantity, 0)).ToList();
+                    var pickedTotal = picks.Sum(p => p.Quantity);
+                    if (pickedTotal != neededQty)
+                        return Result<DispenseRecordResponse>.Failure("VALIDATION_ERROR",
+                            $"Tổng số lượng chọn theo lô của \"{drugName}\" ({pickedTotal}) phải bằng số lượng kê ({neededQty}).");
                 }
                 else
                 {
@@ -184,20 +264,22 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
                 foreach (var pick in picks)
                 {
                     var stock = await readConn.QueryFirstOrDefaultAsync<dynamic>(
-                        $"SELECT id, exp_date AS expiry_date, quantity AS quantity_available, import_price AS unit_cost FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch AND {BranchSql.WriteCondition("")}",
+                        $"SELECT id, exp_date AS expiry_date, quantity AS quantity_available, import_price AS unit_cost FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch AND {BranchSql.WriteCondition("")} ORDER BY (branch_id IS NULL), exp_date DESC LIMIT 1",
                         new { tenantId, drug = drugId, batch = pick.BatchNo, writeBranch });
 
                     if (stock == null)
                         return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND",
                             $"Không tìm thấy lô {pick.BatchNo} của thuốc \"{drugName}\".");
 
-                    string stockId = (string)stock.id;
+                    string stockId = stock.id.ToString();
                     decimal available = (decimal)stock.quantity_available;
                     // Tru di phan da du kien lay o cac dong truoc cua CHINH lo nay (tranh dem trung).
                     decimal alreadyPlanned = plannedDeductByStock.GetValueOrDefault(stockId, 0m);
-                    if (available - alreadyPlanned < pick.Quantity)
-                        return Result<DispenseRecordResponse>.Failure("PHARMACY_STOCK_INSUFFICIENT",
-                            $"Không đủ tồn kho để phát \"{drugName}\" (lô {pick.BatchNo}): còn {available - alreadyPlanned}, cần {pick.Quantity}.");
+                    // K-406: chan lo qua han + thieu ton o SERVER (khong tin client).
+                    var pickError = KhoDispenseRules.ValidatePick(drugName, pick.BatchNo,
+                        DateOnly.FromDateTime((DateTime)stock.expiry_date), available - alreadyPlanned, pick.Quantity, today);
+                    if (pickError is { } pe)
+                        return Result<DispenseRecordResponse>.Failure(pe.Code, pe.Message);
 
                     decimal unitCost = (decimal)stock.unit_cost;
                     plannedDeductByStock[stockId] = alreadyPlanned + pick.Quantity;
@@ -253,9 +335,9 @@ public class DispenseHandler : IRequestHandler<DispenseCommand, Result<DispenseR
 
                     var dispItemId = Guid.NewGuid().ToString();
                     await conn.ExecuteAsync(
-                        @"INSERT INTO diab_his_pha_dispense_items (id, tenant_id, dispense_record_id, prescription_item_id, drug_id, batch_no, expiry_date, quantity, unit_cost, created_at, updated_at)
-                          VALUES (@id, @tenantId, @dispenseId, @presItemId, @drugId, @batchNo, @expiry, @qty, @cost, NOW(), NOW())",
-                        new { id = dispItemId, tenantId, dispenseId, presItemId = line.PrescriptionItemId, drugId = line.DrugId, batchNo = line.BatchNo, expiry = line.Expiry, qty = line.Quantity, cost = line.UnitCost }, tx);
+                        @"INSERT INTO diab_his_pha_dispense_items (id, tenant_id, dispense_record_id, prescription_item_id, drug_id, batch_no, expiry_date, quantity, unit_cost, stock_id, created_at, updated_at)
+                          VALUES (@id, @tenantId, @dispenseId, @presItemId, @drugId, @batchNo, @expiry, @qty, @cost, @stockId, NOW(), NOW())",
+                        new { id = dispItemId, tenantId, stockId = line.StockId, dispenseId, presItemId = line.PrescriptionItemId, drugId = line.DrugId, batchNo = line.BatchNo, expiry = line.Expiry, qty = line.Quantity, cost = line.UnitCost }, tx);
 
                     dispenseItems.Add(new DispenseItemResponse(dispItemId, line.PrescriptionItemId, line.DrugId, line.DrugName,
                         line.BatchNo, DateOnly.FromDateTime(line.Expiry), line.Quantity, line.UnitCost, line.Quantity * line.UnitCost));
@@ -360,36 +442,78 @@ public class ReturnDispenseHandler : IRequestHandler<ReturnDispenseCommand, Resu
         if (record == null)
             return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND", "Không tìm thấy phiếu phát.");
 
-        foreach (var retItem in cmd.Request.Items)
+        if (cmd.Request.Items is null || cmd.Request.Items.Count == 0)
+            return Result<DispenseRecordResponse>.Failure("VALIDATION_ERROR", "Chọn ít nhất 1 dòng thuốc để hoàn trả.");
+        if ((string)record.status != "DISPENSED" && (string)record.status != "RETURNED")
+            return Result<DispenseRecordResponse>.Failure("PHARMACY_RETURN_INVALID_STATE", "Phiếu phát không ở trạng thái cho phép hoàn trả.");
+
+        // K-406: hoan tra cong lai DUNG lo da tru (stock_id luu luc phat, migration 9285); phieu cu chua co
+        // stock_id thi tim lo theo drug + so lo trong kho chi nhanh dang lam viec. Tat ca trong 1 transaction.
+        var performedBy = _currentUser.UserId?.ToString();
+        conn.Open();
+        using var tx = conn.BeginTransaction();
+        try
         {
-            var di = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT id, drug_id, batch_no, unit_cost, dispense_record_id FROM diab_his_pha_dispense_items WHERE id = @id AND tenant_id = @tenantId",
-                new { id = retItem.DispenseItemId, tenantId });
+            foreach (var retItem in cmd.Request.Items)
+            {
+                var di = await conn.QueryFirstOrDefaultAsync<dynamic>(
+                    @"SELECT id, drug_id, batch_no, unit_cost, stock_id, quantity, COALESCE(returned_quantity,0) AS returned_quantity
+                      FROM diab_his_pha_dispense_items WHERE id = @id AND dispense_record_id = @recId AND tenant_id = @tenantId FOR UPDATE",
+                    new { id = retItem.DispenseItemId, recId = cmd.DispenseRecordId, tenantId }, tx);
+                if (di == null) { tx.Rollback(); return Result<DispenseRecordResponse>.Failure("PHARMACY_RETURN_ITEM_NOT_FOUND", "Không tìm thấy dòng thuốc của phiếu phát."); }
 
-            if (di == null) continue;
+                decimal remaining = (decimal)di.quantity - (decimal)di.returned_quantity;
+                if (retItem.Quantity <= 0 || retItem.Quantity > remaining)
+                {
+                    tx.Rollback();
+                    return Result<DispenseRecordResponse>.Failure("VALIDATION_ERROR",
+                        $"Số lượng hoàn trả lô {(string)di.batch_no} phải lớn hơn 0 và không vượt quá {remaining}.");
+                }
 
-            // Return stock
+                string? stockId = di.stock_id?.ToString();
+                if (string.IsNullOrEmpty(stockId))
+                {
+                    stockId = (await conn.ExecuteScalarAsync<object?>(
+                        $@"SELECT id FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch
+                           AND {BranchSql.WriteCondition("")} ORDER BY (branch_id IS NULL) LIMIT 1",
+                        new { tenantId, drug = (string)di.drug_id, batch = (string)di.batch_no, writeBranch }, tx))?.ToString();
+                }
+                if (string.IsNullOrEmpty(stockId))
+                {
+                    tx.Rollback();
+                    return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND", $"Không tìm thấy lô {(string)di.batch_no} trong kho chi nhánh để hoàn trả.");
+                }
+
+                var updated = await conn.ExecuteAsync(
+                    $@"UPDATE diab_his_pha_stock SET quantity = quantity + @qty, updated_at = NOW()
+                       WHERE id = @stockId AND tenant_id = @tenantId AND {BranchSql.WriteCondition("")}",
+                    new { qty = retItem.Quantity, stockId, tenantId, writeBranch }, tx);
+                if (updated == 0)
+                {
+                    tx.Rollback();
+                    return Result<DispenseRecordResponse>.Failure("PHARMACY_BATCH_NOT_FOUND", "Lô đã phát không thuộc kho chi nhánh đang chọn.");
+                }
+
+                await conn.ExecuteAsync(
+                    @"INSERT INTO diab_his_pha_stock_movements (tenant_id, branch_id, stock_id, warehouse_id, movement_type, quantity, unit_price, reference_type, reference_id, movement_at, performed_by, created_at, updated_at)
+                      VALUES (@tenantId, @writeBranch, @stockId, @wh, 'RETURN', @qty, @cost, 'PRESCRIPTION', @presId, NOW(), @performedBy, NOW(), NOW())",
+                    new { tenantId, writeBranch, stockId, wh = (string)record.warehouse_id, qty = retItem.Quantity, cost = (decimal?)di.unit_cost, presId = (string)record.prescription_id, performedBy }, tx);
+
+                await conn.ExecuteAsync(
+                    "UPDATE diab_his_pha_dispense_items SET is_returned = 1, returned_quantity = COALESCE(returned_quantity,0) + @qty, updated_at = NOW() WHERE id = @id",
+                    new { qty = retItem.Quantity, id = retItem.DispenseItemId }, tx);
+            }
+
             await conn.ExecuteAsync(
-                $@"UPDATE diab_his_pha_stock SET quantity = quantity + @qty, updated_at = NOW()
-                  WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch AND {BranchSql.WriteCondition("")}",
-                new { qty = retItem.Quantity, tenantId, drug = (string)di.drug_id, batch = (string)di.batch_no, writeBranch });
-
-            // Movement RETURN — ghi UUID nguoi thuc hien (BUG-F08, dong bo voi dispense)
-            var performedBy = _currentUser.UserId?.ToString();
-            await conn.ExecuteAsync(
-                $@"INSERT INTO diab_his_pha_stock_movements (tenant_id, branch_id, stock_id, warehouse_id, movement_type, quantity, reference_type, reference_id, movement_at, performed_by, created_at, updated_at)
-                  SELECT @tenantId, @writeBranch, id, @wh, 'RETURN', @qty, 'PRESCRIPTION', @presId, NOW(), @performedBy, NOW(), NOW()
-                  FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drug AND lot_number = @batch AND {BranchSql.WriteCondition("")} LIMIT 1",
-                new { tenantId, writeBranch, qty = retItem.Quantity, presId = (string)record.prescription_id, wh = (string)record.warehouse_id, drug = (string)di.drug_id, batch = (string)di.batch_no, performedBy });
-
-            await conn.ExecuteAsync(
-                "UPDATE diab_his_pha_dispense_items SET is_returned = 1, returned_quantity = @qty, updated_at = NOW() WHERE id = @id",
-                new { qty = retItem.Quantity, id = retItem.DispenseItemId });
+                "UPDATE diab_his_pha_dispense_records SET status = 'RETURNED', updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
+                new { id = cmd.DispenseRecordId, tenantId }, tx);
+            tx.Commit();
         }
-
-        await conn.ExecuteAsync(
-            "UPDATE diab_his_pha_dispense_records SET status = 'RETURNED', updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
-            new { id = cmd.DispenseRecordId, tenantId });
+        catch (Exception)
+        {
+            try { tx.Rollback(); } catch { /* bo qua */ }
+            return Result<DispenseRecordResponse>.Failure("PHARMACY_RETURN_FAILED", "Không thể hoàn trả do lỗi hệ thống. Tồn kho được giữ nguyên, vui lòng thử lại.");
+        }
 
         return Result<DispenseRecordResponse>.Success(new DispenseRecordResponse(
             cmd.DispenseRecordId, tenantId, (string)record.prescription_id, (string)record.warehouse_id,

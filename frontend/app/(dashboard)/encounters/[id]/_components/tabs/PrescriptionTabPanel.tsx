@@ -60,6 +60,8 @@ export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
   }, [data]);
 
   const [choice, setChoice] = useState<string | null>(null);
+  // K-403: loại toa đang mở mới (toa thuốc / toa TPCN riêng)
+  const [newKind, setNewKind] = useState<"THUOC" | "TPCN">("THUOC");
   const selectedId = choice && (choice === NEW || active.some((p) => p.id === choice)) ? choice : (active.at(-1)?.id ?? NEW);
   const current = active.find((p) => p.id === selectedId);
 
@@ -102,6 +104,7 @@ export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
             encounter_id: encounterId, note: draft.note.trim() || null, allergy_note: draft.allergy.trim() || null,
             default_days: Math.trunc(Number(draft.days)) || null, row_version: current ? base.version : null,
             items: draft.rows.map((r) => rowToItem(r, draft.days)),
+            rx_kind: current ? undefined : newKind,
           },
         });
         const next = draftFrom(saved);
@@ -136,11 +139,13 @@ export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
   const [askNew, setAskNew] = useState(false);
   const [copying, setCopying] = useState(false);
 
-  const label = (p: PrescriptionResponse, i: number) => `Toa ${p.prescription_no || i + 1} · ${formatVnTime(p.created_at)}`;
-  const options = [...active.map((p, i) => ({ id: p.id, label: label(p, i) })), ...(selectedId === NEW ? [{ id: NEW, label: "Toa mới" }] : [])];
+  const label = (p: PrescriptionResponse, i: number) => `${p.rx_kind === "TPCN" ? "Toa TPCN" : "Toa"} ${p.prescription_no || i + 1} · ${formatVnTime(p.created_at)}`;
+  const options = [...active.map((p, i) => ({ id: p.id, label: label(p, i) })), ...(selectedId === NEW ? [{ id: NEW, label: newKind === "TPCN" ? "Toa TPCN mới" : "Toa mới" }] : [])];
+  const rxKind: "THUOC" | "TPCN" = current ? (current.rx_kind ?? "THUOC") : newKind;
   const currentLabel = options.find((o) => o.id === selectedId)?.label.split(" · ")[0] ?? "Toa";
 
-  const openNew = () => {
+  const openNew = (kind: "THUOC" | "TPCN" = "THUOC") => {
+    setNewKind(kind);
     setChoice(NEW);
     load(NEW, undefined);
     setAskNew(false);
@@ -230,9 +235,21 @@ export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
         <CdssAlertBanner key={`cdss-${current?.id ?? NEW}`} items={cdssItems} patientId={patientId} encounterId={encounterId} prescriptionId={current?.id} onBlockingChange={setCdssBlocking} />
       )}
 
+      {!locked && (
+        <div className="flex items-center justify-end gap-2 text-xs text-muted-foreground" data-testid="rx-kind-bar">
+          {rxKind === "TPCN" && <span className="rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 font-medium text-amber-800">Toa TPCN — chỉ kê thực phẩm chức năng</span>}
+          {!(selectedId === NEW && newKind === "TPCN") && (
+            <Button variant="outline" size="sm" data-testid="rx-new-tpcn" disabled={dirty && editable}
+              title={dirty && editable ? "Lưu toa đang sửa trước khi mở toa TPCN" : undefined}
+              onClick={() => openNew("TPCN")}>+ Toa TPCN</Button>
+          )}
+        </div>
+      )}
+
       <RxTable
-        key={`rx-${selectedId}`} rows={draft.rows} days={draft.days} editable={editable} usages={hint("HINT_CACH_DUNG")} onRows={(rows) => patch({ rows })}
-        onNewRx={locked || (selectedId === NEW && !dirty) ? undefined : () => (dirty && editable ? setAskNew(true) : openNew())}
+        key={`rx-${selectedId}-${rxKind}`} rows={draft.rows} days={draft.days} editable={editable} usages={hint("HINT_CACH_DUNG")} onRows={(rows) => patch({ rows })}
+        rxKind={rxKind}
+        onNewRx={locked || (selectedId === NEW && !dirty && newKind === "THUOC") ? undefined : () => (dirty && editable ? setAskNew(true) : openNew())}
         onCopyLatest={() => void copyLatest()} copying={copying}
         footer={current && (
           <div className="mt-3 flex flex-wrap items-center gap-2 border-t pt-3 text-xs text-muted-foreground" data-testid="rx-footer">
@@ -280,7 +297,7 @@ export function PrescriptionTabPanel({ encounterId, patientId }: Props) {
       <ConfirmChoiceDialog open={askNew} onOpenChange={setAskNew} title="Toa hiện tại chưa lưu"
         description={`${currentLabel} còn thay đổi chưa lưu. Lưu trước khi tạo toa mới?`}
         choices={[
-          { label: "Không lưu", variant: "outline", onClick: openNew },
+          { label: "Không lưu", variant: "outline", onClick: () => openNew() },
           { label: "Lưu và tạo toa mới", onClick: async () => { if (await doSave()) openNew(); } },
         ]} />
       <ConfirmDialog open={cancelOpen} onOpenChange={setCancelOpen} title="Hủy đơn thuốc" description="Bạn có chắc muốn hủy đơn thuốc này? Hành động này không thể hoàn tác."
