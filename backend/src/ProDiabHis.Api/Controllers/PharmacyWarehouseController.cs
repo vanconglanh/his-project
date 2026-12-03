@@ -109,6 +109,8 @@ public class PharmacyWarehouseController : ControllerBase
     public async Task<IActionResult> CreatePurchaseOrder([FromBody] PurchaseOrderRequest request, CancellationToken ct)
     {
         var result = await _mediator.Send(new CreatePurchaseOrderCommand(request), ct);
+        if (!result.IsSuccess)
+            return UnprocessableEntity(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         return Created("", new { data = result.Value });
     }
 

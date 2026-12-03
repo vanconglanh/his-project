@@ -176,6 +176,25 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         icon: Store,
         permissions: ["drug.read"],
       },
+      // Kho Figma dot 3 (K-207, K-202, K-203): backend enforce warehouse.read/approve
+      {
+        href: "/pharmacy/approvals",
+        labelKey: "warehouseApprovals",
+        icon: ArrowLeftRight,
+        permissions: ["warehouse.approve", "warehouse.approve_override", "warehouse.write"],
+      },
+      {
+        href: "/pharmacy/purchase-orders",
+        labelKey: "purchaseOrders",
+        icon: Package,
+        permissions: ["warehouse.read"],
+      },
+      {
+        href: "/pharmacy/grn",
+        labelKey: "goodsReceipts",
+        icon: Package,
+        permissions: ["warehouse.read"],
+      },
       {
         href: "/pharmacy/stock-transfers",
         labelKey: "stockTransfers",
