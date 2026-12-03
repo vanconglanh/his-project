@@ -164,6 +164,19 @@ export const NAV_GROUPS: NavGroupConfig[] = [
   {
     labelVi: "Quản lý kho",
     items: [
+      // Kho dot 2A (Figma 01.1, 06.4): Tong quan kho + Bao cao kho, API enforce warehouse.read
+      {
+        href: "/pharmacy/overview",
+        labelKey: "khoOverview",
+        icon: LayoutDashboard,
+        permissions: ["warehouse.read"],
+      },
+      {
+        href: "/pharmacy/reports",
+        labelKey: "khoReports",
+        icon: BarChart3,
+        permissions: ["warehouse.read"],
+      },
       {
         href: "/pharmacy",
         labelKey: "pharmacy",

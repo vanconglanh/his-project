@@ -609,6 +609,7 @@ public static class DependencyInjection
         services.AddScoped<Application.Appointments.IAppointmentSlipPdfBuilder, Reports.AppointmentSlipPdfBuilder>();
         services.AddScoped<Application.Pharmacy.Dispensing.IPharmacyDispenseReceiptPdfBuilder, Reports.PharmacyDispenseReceiptPdfBuilder>();
         services.AddScoped<Application.Pharmacy.Warehouse.IStocktakePdfBuilder, Reports.StocktakePdfBuilder>();
+        services.AddScoped<Application.Pharmacy.Kho.IKhoReportExporter, Reports.KhoReportExporter>(); // Kho dot 2: bao cao kho Excel/PDF
         services.AddScoped<Application.Billing.ICashierShiftReportPdfBuilder, Reports.CashierShiftReportPdfBuilder>();
 
         // Sprint 14: Report PDF A4 — ma bao cao (Redis INCR, bat buoc — khong fallback)
