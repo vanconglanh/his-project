@@ -328,3 +328,215 @@ export function apiErrorMessage(e: unknown, fallback = "Thao tác thất bại")
   const err = e as { response?: { data?: { error?: { message?: string } } } };
   return err?.response?.data?.error?.message ?? fallback;
 }
+
+// ─── Chuyển kho theo kho (đợt 4, K-302..K-304) ───────────────────────────────
+export const WH_TRANSFER_STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Dự thảo",
+  PENDING_APPROVAL: "Chờ duyệt",
+  APPROVED: "Đã duyệt",
+  IN_TRANSIT: "Đang chuyển",
+  RECEIVED: "Đã nhận",
+  PARTIALLY_RECEIVED: "Nhận thiếu",
+  REJECTED: "Từ chối",
+  CLOSED: "Đã đóng",
+  CANCELLED: "Đã hủy",
+};
+
+export interface WhTransferLine {
+  id: string;
+  drug_id: string;
+  drug_code: string | null;
+  drug_name: string | null;
+  unit: string | null;
+  pack_unit: string | null;
+  pack_factor: number;
+  lot_no: string | null;
+  expiry_date: string | null;
+  from_stock: number;
+  quantity: number;
+  qty_shipped: number;
+  qty_received: number;
+  receive_diff_reason: string | null;
+  line_error: string | null;
+}
+
+export interface WhTransferDetail {
+  id: string;
+  transfer_no: string;
+  status: string;
+  from_warehouse_id: number | null;
+  from_warehouse_code: string | null;
+  to_warehouse_id: number | null;
+  to_warehouse_code: string | null;
+  from_label: string | null;
+  to_label: string | null;
+  is_legacy: boolean;
+  reason: string | null;
+  request_id: string | null;
+  request_no: string | null;
+  maker_id: string | null;
+  maker_name: string | null;
+  created_at: string;
+  submitted_at: string | null;
+  approved_by_name: string | null;
+  approved_at: string | null;
+  shipped_at: string | null;
+  received_by_name: string | null;
+  received_at: string | null;
+  receive_note: string | null;
+  reject_reason: string | null;
+  items: WhTransferLine[];
+  history: ApprovalLog[];
+  pending_approval_id: string | null;
+  can_submit: boolean;
+}
+
+export interface WhTransferListItem {
+  id: string;
+  transfer_no: string;
+  status: string;
+  from_label: string | null;
+  to_label: string | null;
+  is_legacy: boolean;
+  request_no: string | null;
+  total_qty: number;
+  maker_name: string | null;
+  created_at: string;
+}
+
+export interface WarehouseLot {
+  lot_no: string;
+  expiry_date: string | null;
+  quantity: number;
+  is_expired: boolean;
+  pack_unit: string | null;
+  pack_factor: number;
+}
+
+export interface WhTransferSaveRequest {
+  from_warehouse_id: number;
+  to_warehouse_id: number;
+  reason?: string | null;
+  request_id?: string | null;
+  items: Array<{ drug_id: string; lot_no: string; quantity: number; note?: string | null }>;
+}
+
+export async function listWhTransfers(params: { status?: string; warehouse_id?: number }) {
+  const { data } = await apiClient.get<{ data: WhTransferListItem[]; meta: ApiMeta }>("/pharmacy/warehouse-transfers", { params: { ...params, page_size: 100 } });
+  return data;
+}
+export async function getWhTransfer(id: string) {
+  const { data } = await apiClient.get<{ data: WhTransferDetail }>(`/pharmacy/warehouse-transfers/${id}`);
+  return data.data;
+}
+export async function saveWhTransfer(id: string | null, body: WhTransferSaveRequest) {
+  const { data } = id
+    ? await apiClient.put<{ data: WhTransferDetail }>(`/pharmacy/warehouse-transfers/${id}`, body)
+    : await apiClient.post<{ data: WhTransferDetail }>("/pharmacy/warehouse-transfers", body);
+  return data.data;
+}
+export async function whTransferAction(id: string, action: "submit" | "recall" | "cancel") {
+  const { data } = await apiClient.post<{ data: WhTransferDetail }>(`/pharmacy/warehouse-transfers/${id}/${action}`);
+  return data.data;
+}
+export async function receiveWhTransfer(id: string, body: { items: Array<{ item_id: string; qty_received: number; reason?: string | null }>; note?: string | null }) {
+  const { data } = await apiClient.post<{ data: WhTransferDetail }>(`/pharmacy/warehouse-transfers/${id}/receive`, body);
+  return data.data;
+}
+export async function listWarehouseLots(warehouseId: number, drugId: string) {
+  const { data } = await apiClient.get<{ data: WarehouseLot[] }>("/pharmacy/warehouse-lots", { params: { warehouse_id: warehouseId, drug_id: drugId } });
+  return data.data;
+}
+
+// ─── Yêu cầu xin hàng (K-301) ─────────────────────────────────────────────────
+export const STOCK_REQUEST_STATUS_LABEL: Record<string, string> = {
+  DRAFT: "Dự thảo",
+  SUBMITTED: "Đã gửi",
+  PARTIAL: "Đã chuyển một phần",
+  FULFILLED: "Đã chuyển đủ",
+  REJECTED: "Từ chối",
+};
+
+export interface StockRequestLine {
+  id: string;
+  drug_id: string;
+  drug_code: string | null;
+  drug_name: string | null;
+  unit: string | null;
+  pack_unit: string | null;
+  pack_factor: number;
+  min_stock: number | null;
+  qty_requested: number;
+  qty_transferred: number;
+  requesting_stock: number;
+  supplying_stock: number;
+}
+
+export interface StockRequestDetail {
+  id: string;
+  request_no: string;
+  status: string;
+  requesting_warehouse_id: number;
+  requesting_warehouse_code: string | null;
+  supplying_warehouse_id: number;
+  supplying_warehouse_code: string | null;
+  need_by: string | null;
+  note: string | null;
+  reject_reason: string | null;
+  maker_id: string | null;
+  maker_name: string | null;
+  created_at: string;
+  submitted_at: string | null;
+  decided_at: string | null;
+  items: StockRequestLine[];
+  transfers: WhTransferListItem[];
+}
+
+export interface StockRequestListItem {
+  id: string;
+  request_no: string;
+  status: string;
+  requesting_warehouse_code: string | null;
+  supplying_warehouse_code: string | null;
+  summary: string | null;
+  qty_requested: number;
+  qty_transferred: number;
+  need_by: string | null;
+  maker_name: string | null;
+  created_at: string;
+  reject_reason: string | null;
+}
+
+export interface StockRequestSaveRequest {
+  requesting_warehouse_id: number;
+  need_by?: string | null;
+  note?: string | null;
+  items: Array<{ drug_id: string; qty_requested: number; note?: string | null }>;
+}
+
+export async function listStockRequests(params: { status?: string }) {
+  const { data } = await apiClient.get<{ data: StockRequestListItem[]; meta: ApiMeta }>("/pharmacy/stock-requests", { params: { ...params, page_size: 100 } });
+  return data;
+}
+export async function getStockRequest(id: string) {
+  const { data } = await apiClient.get<{ data: StockRequestDetail }>(`/pharmacy/stock-requests/${id}`);
+  return data.data;
+}
+export async function saveStockRequest(id: string | null, body: StockRequestSaveRequest) {
+  const { data } = id
+    ? await apiClient.put<{ data: StockRequestDetail }>(`/pharmacy/stock-requests/${id}`, body)
+    : await apiClient.post<{ data: StockRequestDetail }>("/pharmacy/stock-requests", body);
+  return data.data;
+}
+export async function submitStockRequest(id: string) {
+  const { data } = await apiClient.post<{ data: StockRequestDetail }>(`/pharmacy/stock-requests/${id}/submit`);
+  return data.data;
+}
+export async function rejectStockRequest(id: string, reason: string) {
+  const { data } = await apiClient.post<{ data: StockRequestDetail }>(`/pharmacy/stock-requests/${id}/reject`, { reason });
+  return data.data;
+}
+export async function createTransferFromRequest(id: string) {
+  const { data } = await apiClient.post<{ data: string }>(`/pharmacy/stock-requests/${id}/create-transfer`);
+  return data.data;
+}

@@ -1,145 +1,66 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import Link from "next/link";
+import { useQuery } from "@tanstack/react-query";
+import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Plus, ArrowLeftRight } from "lucide-react";
-import { format, parseISO } from "date-fns";
-import { vi } from "date-fns/locale";
-import { useStockTransfers } from "@/lib/hooks/use-stock-transfers";
-import { useBranches } from "@/lib/hooks/use-branches";
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { usePermissions } from "@/lib/hooks/use-permissions";
-import { StockTransferStatusBadge } from "@/components/domain/StockTransferStatusBadge";
-import { STOCK_TRANSFER_STATUSES, type StockTransferStatus } from "@/lib/api/stock-transfers";
+import { listWhTransfers, WH_TRANSFER_STATUS_LABEL } from "@/lib/api/warehouse-docs";
+import { StatusPill, fmtDateTime, fmtNum, selectCls, useWarehouseList } from "@/components/domain/kho/KhoShared";
 
-const STATUS_LABEL: Record<StockTransferStatus, string> = {
-  DRAFT: "Nháp",
-  PENDING_APPROVAL: "Chờ duyệt",
-  APPROVED: "Đã duyệt",
-  REJECTED: "Từ chối",
-  IN_TRANSIT: "Đang vận chuyển",
-  RECEIVED: "Đã nhận đủ",
-  PARTIALLY_RECEIVED: "Nhận thiếu",
-  CLOSED: "Đã đóng",
-  CANCELLED: "Đã huỷ",
-};
-
+/** Danh sách phiếu chuyển kho (Figma 05.x) — gồm cả phiếu điều chuyển chi nhánh cũ. */
 export function StockTransfersPageClient() {
-  const router = useRouter();
   const { has } = usePermissions();
-  const [status, setStatus] = useState<StockTransferStatus | "ALL">("ALL");
-  const [branchId, setBranchId] = useState<string>("ALL");
-
-  const { data: branchesData } = useBranches();
-  const branches = branchesData?.data ?? [];
-
-  const { data, isLoading } = useStockTransfers({
-    status: status === "ALL" ? undefined : status,
-    branch_id: branchId === "ALL" ? undefined : Number(branchId),
-    page: 1,
-    page_size: 50,
+  const [status, setStatus] = useState("");
+  const [wh, setWh] = useState("");
+  const { data: whs } = useWarehouseList();
+  const { data, isLoading } = useQuery({
+    queryKey: ["kho-wht", status, wh],
+    queryFn: () => listWhTransfers({ status: status || undefined, warehouse_id: wh ? Number(wh) : undefined }),
   });
-
   const items = data?.data ?? [];
-
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={status} onValueChange={(v) => setStatus((v as StockTransferStatus | "ALL") ?? "ALL")}>
-            <SelectTrigger className="w-[180px]">
-              <SelectValue placeholder="Trạng thái" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Tất cả trạng thái</SelectItem>
-              {STOCK_TRANSFER_STATUSES.map((s) => (
-                <SelectItem key={s} value={s}>{STATUS_LABEL[s]}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-
-          <Select value={branchId} onValueChange={(v) => setBranchId(v ?? "ALL")}>
-            <SelectTrigger className="w-[200px]">
-              <SelectValue placeholder="Chi nhánh" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">Tất cả chi nhánh</SelectItem>
-              {branches.map((b) => (
-                <SelectItem key={b.id} value={String(b.id)}>{b.name}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex gap-2">
+          <select className={selectCls + " w-44"} value={status} onChange={(e) => setStatus(e.target.value)}>
+            <option value="">Tất cả trạng thái</option>
+            {Object.entries(WH_TRANSFER_STATUS_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+          </select>
+          <select className={selectCls + " w-44"} value={wh} onChange={(e) => setWh(e.target.value)}>
+            <option value="">Tất cả kho</option>
+            {(whs ?? []).map((w) => <option key={w.id} value={w.id}>{w.code}</option>)}
+          </select>
         </div>
-
-        {has("stock_transfer.create") && (
-          <Button size="sm" onClick={() => router.push("/pharmacy/stock-transfers/new")}>
-            <Plus className="h-4 w-4 mr-2" />
-            Tạo phiếu điều chuyển
-          </Button>
-        )}
+        <div className="flex gap-2">
+          {has("stock_request.read") && <Link href="/pharmacy/requests"><Button size="sm" variant="outline">Yêu cầu xin hàng</Button></Link>}
+          {has("stock_transfer.create") && <Link href="/pharmacy/stock-transfers/new"><Button size="sm"><Plus className="mr-1 h-4 w-4" />Lập phiếu chuyển</Button></Link>}
+        </div>
       </div>
-
-      {isLoading ? (
-        <div className="space-y-2">
-          {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-12 w-full" />)}
-        </div>
-      ) : items.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-lg border border-dashed py-16 text-center">
-          <ArrowLeftRight className="h-10 w-10 text-muted-foreground" />
-          <div>
-            <p className="font-medium">Chưa có phiếu điều chuyển kho nào</p>
-            <p className="text-sm text-muted-foreground">Tạo phiếu để chuyển thuốc/vật tư giữa các chi nhánh</p>
-          </div>
-          {has("stock_transfer.create") && (
-            <Button size="sm" onClick={() => router.push("/pharmacy/stock-transfers/new")}>
-              <Plus className="h-4 w-4 mr-2" />
-              Tạo phiếu điều chuyển
-            </Button>
-          )}
-        </div>
-      ) : (
+      {isLoading ? <Skeleton className="h-40 w-full" /> : (
         <div className="rounded-md border overflow-x-auto">
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Mã phiếu</TableHead>
-                <TableHead>Chi nhánh gửi</TableHead>
-                <TableHead>Chi nhánh nhận</TableHead>
-                <TableHead>Trạng thái</TableHead>
-                <TableHead className="text-right">Giá trị</TableHead>
-                <TableHead>Ngày tạo</TableHead>
-                <TableHead>Người tạo</TableHead>
+                <TableHead>Số phiếu</TableHead><TableHead>Kho đi</TableHead><TableHead>Kho đến</TableHead><TableHead>Theo yêu cầu</TableHead>
+                <TableHead className="text-right">SL (ĐV dùng)</TableHead><TableHead>Trạng thái</TableHead><TableHead>Người lập</TableHead><TableHead>Ngày lập</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
+              {items.length === 0 && <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">Chưa có phiếu chuyển kho.</TableCell></TableRow>}
               {items.map((t) => (
-                <TableRow key={t.id} className="cursor-pointer hover:bg-muted/50">
-                  <TableCell className="font-mono text-sm">
-                    <Link href={`/pharmacy/stock-transfers/${t.id}`} className="hover:underline">
-                      {t.transfer_no}
-                    </Link>
-                  </TableCell>
-                  <TableCell>{t.from_branch_name ?? `#${t.from_branch_id}`}</TableCell>
-                  <TableCell>{t.to_branch_name ?? `#${t.to_branch_id}`}</TableCell>
-                  <TableCell><StockTransferStatusBadge status={t.status} /></TableCell>
-                  <TableCell className="text-right font-medium">
-                    {t.total_value.toLocaleString("vi-VN")}đ
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">
-                    {t.created_at ? format(parseISO(t.created_at), "dd/MM/yyyy HH:mm", { locale: vi }) : "—"}
-                  </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{t.requested_by ?? "—"}</TableCell>
+                <TableRow key={t.id}>
+                  <TableCell className="font-mono"><Link className="hover:underline" href={`/pharmacy/stock-transfers/${t.id}`}>{t.transfer_no}</Link></TableCell>
+                  <TableCell>{t.from_label ?? "—"}{t.is_legacy && <span className="ml-1 text-xs text-muted-foreground">(chi nhánh)</span>}</TableCell>
+                  <TableCell>{t.to_label ?? "—"}</TableCell>
+                  <TableCell>{t.request_no ?? "—"}</TableCell>
+                  <TableCell className="text-right">{fmtNum(t.total_qty)}</TableCell>
+                  <TableCell><StatusPill status={t.status} label={WH_TRANSFER_STATUS_LABEL[t.status] ?? t.status} /></TableCell>
+                  <TableCell>{t.maker_name ?? "—"}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{fmtDateTime(t.created_at)}</TableCell>
                 </TableRow>
               ))}
             </TableBody>

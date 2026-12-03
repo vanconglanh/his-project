@@ -143,6 +143,7 @@
     "warehouseApprovals": "Approval queue",
     "purchaseOrders": "Purchase orders",
     "goodsReceipts": "Goods receipts",
+    "stockRequests": "Stock requests",
     "dispense": "Dispensing",
     "dtqg": "DTQG",
     "suppliers": "Suppliers",

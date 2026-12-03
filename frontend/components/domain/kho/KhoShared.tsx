@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { usePermissions } from "@/lib/hooks/use-permissions";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import { apiErrorMessage, decideApproval, getApproval, type ApprovalLog } from "@/lib/api/warehouse-docs";
+import { listWarehouseConfig } from "@/lib/api/warehouse-config";
 
 export const selectCls =
   "h-9 w-full rounded-md border border-input bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/50";
@@ -244,4 +245,18 @@ export function ApprovalActions({ pendingApprovalId, isMine }: { pendingApproval
 export function useIsMe(makerId: string | null | undefined) {
   const uid = useAuthStore((s) => s.user?.id);
   return uid != null && !!makerId && String(uid).toLowerCase() === makerId.toLowerCase();
+}
+
+/** Danh sách kho (Cấu hình kho): kho tổng + kho chi nhánh. */
+export function useWarehouseList() {
+  return useQuery({ queryKey: ["kho-warehouses"], queryFn: () => listWarehouseConfig(), staleTime: 5 * 60_000 });
+}
+
+/** "33 hộp 10 viên (1.000 viên)" — tồn theo quy cách kèm số theo đơn vị dùng. */
+export function fmtPack(qty: number, packUnit: string | null | undefined, factor: number, unit: string | null | undefined) {
+  if (!packUnit || factor <= 1) return `${fmtNum(qty)} ${unit ?? ""}`.trim();
+  const packs = Math.floor(qty / factor);
+  const rest = qty - packs * factor;
+  const main = packs > 0 ? `${packs} ${packUnit.toLowerCase()}${rest > 0 ? ` ${fmtNum(rest)} ${unit ?? ""}` : ""}` : `${fmtNum(rest)} ${unit ?? ""}`;
+  return packs > 0 ? `${main} (${fmtNum(qty)} ${unit ?? ""})` : main;
 }

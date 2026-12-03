@@ -169,3 +169,19 @@ public class GrnLineCalculatorTests
         GrnLineCalculator.PoReceiveStatus(new[] { (100m, 100m), (50m, 50m) }, "PARTIAL").Should().Be("RECEIVED");
     }
 }
+
+/// <summary>Yeu cau xin hang (K-301): trang thai tu cap nhat theo SL da chuyen.</summary>
+public class StockRequestRulesTests
+{
+    [Fact]
+    public void Chua_chuyen_gi_giu_Da_gui()
+        => StockRequestRules.StatusFromQuantities(new[] { (500m, 0m) }).Should().Be("SUBMITTED");
+
+    [Fact]
+    public void Chuyen_mot_phan()
+        => StockRequestRules.StatusFromQuantities(new[] { (500m, 200m), (20m, 0m) }).Should().Be("PARTIAL");
+
+    [Fact]
+    public void Chuyen_du()
+        => StockRequestRules.StatusFromQuantities(new[] { (500m, 500m), (20m, 20m) }).Should().Be("FULFILLED");
+}
