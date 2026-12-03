@@ -97,10 +97,10 @@ public class WarehouseApprovalsController : ControllerBase
         => ToResult(await _mediator.Send(new SavePoCommand(id, body), ct));
 
     /// <summary>Thao tác PO: submit | recall | mark-sent | cancel.</summary>
-    [HttpPost("api/v1/pharmacy/purchase-orders/{id}/{action:regex(^(submit|recall|mark-sent|cancel)$)}")]
+    [HttpPost("api/v1/pharmacy/purchase-orders/{id}/{op:regex(^(submit|recall|mark-sent|cancel)$)}")]
     [RequirePermission("warehouse.write")]
-    public async Task<IActionResult> PoAction(string id, string action, CancellationToken ct)
-        => ToResult(await _mediator.Send(new PoActionCommand(id, action), ct));
+    public async Task<IActionResult> PoAction(string id, string op, CancellationToken ct)
+        => ToResult(await _mediator.Send(new PoActionCommand(id, op), ct));
 
     // ─── GRN (04.1 - 04.4, Lark HIS-039) ─────────────────────────────────────
     /// <summary>Danh sách phiếu nhập kho.</summary>
@@ -129,10 +129,10 @@ public class WarehouseApprovalsController : ControllerBase
         => ToResult(await _mediator.Send(new SaveGrnCommand(id, body), ct));
 
     /// <summary>Thao tác phiếu nhập: submit | recall | mark-printed | delete.</summary>
-    [HttpPost("api/v1/pharmacy/grns/{id}/{action:regex(^(submit|recall|mark-printed|delete)$)}")]
+    [HttpPost("api/v1/pharmacy/grns/{id}/{op:regex(^(submit|recall|mark-printed|delete)$)}")]
     [RequirePermission("warehouse.write")]
-    public async Task<IActionResult> GrnAction(string id, string action, CancellationToken ct)
-        => ToResult(await _mediator.Send(new GrnActionCommand(id, action), ct));
+    public async Task<IActionResult> GrnAction(string id, string op, CancellationToken ct)
+        => ToResult(await _mediator.Send(new GrnActionCommand(id, op), ct));
 
     /// <summary>Gợi ý lô đã có của hàng (chọn lô tự điền HSD).</summary>
     [HttpGet("api/v1/pharmacy/lot-suggestions")]

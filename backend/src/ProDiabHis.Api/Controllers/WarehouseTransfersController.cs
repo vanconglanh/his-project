@@ -44,10 +44,10 @@ public class WarehouseTransfersController : ControllerBase
         => WarehouseApprovalsController.ToResult(await _mediator.Send(new SaveWhTransferCommand(id, body), ct));
 
     /// <summary>Gửi duyệt / thu hồi / hủy phiếu chuyển. Duyệt qua /pharmacy/approvals.</summary>
-    [HttpPost("api/v1/pharmacy/warehouse-transfers/{id}/{action:regex(^(submit|recall|cancel)$)}")]
+    [HttpPost("api/v1/pharmacy/warehouse-transfers/{id}/{op:regex(^(submit|recall|cancel)$)}")]
     [RequirePermission("stock_transfer.create")]
-    public async Task<IActionResult> Action(string id, string action, CancellationToken ct)
-        => WarehouseApprovalsController.ToResult(await _mediator.Send(new WhTransferActionCommand(id, action), ct));
+    public async Task<IActionResult> Action(string id, string op, CancellationToken ct)
+        => WarehouseApprovalsController.ToResult(await _mediator.Send(new WhTransferActionCommand(id, op), ct));
 
     /// <summary>Kho đến xác nhận SL thực nhận (lệch bắt buộc lý do) → tăng tồn kho đến.</summary>
     [HttpPost("api/v1/pharmacy/warehouse-transfers/{id}/receive")]

@@ -40,8 +40,8 @@ public class WarehouseStocktakesController : ControllerBase
         => WarehouseApprovalsController.ToResult(await _mediator.Send(new UpdateStocktakeCommand(id, body), ct));
 
     /// <summary>Gửi duyệt phiếu điều chỉnh / thu hồi / hủy phiên. Tồn chỉ đổi khi kế toán duyệt.</summary>
-    [HttpPost("api/v1/pharmacy/stocktakes/{id}/{action:regex(^(submit|recall|cancel)$)}")]
+    [HttpPost("api/v1/pharmacy/stocktakes/{id}/{op:regex(^(submit|recall|cancel)$)}")]
     [RequirePermission("stocktake.write")]
-    public async Task<IActionResult> Action(string id, string action, CancellationToken ct)
-        => WarehouseApprovalsController.ToResult(await _mediator.Send(new StocktakeActionCommand(id, action), ct));
+    public async Task<IActionResult> Action(string id, string op, CancellationToken ct)
+        => WarehouseApprovalsController.ToResult(await _mediator.Send(new StocktakeActionCommand(id, op), ct));
 }
