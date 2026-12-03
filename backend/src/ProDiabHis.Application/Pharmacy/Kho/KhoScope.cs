@@ -4,7 +4,15 @@ using ProDiabHis.Application.Common;
 
 namespace ProDiabHis.Application.Pharmacy.Kho;
 
-public record KhoWarehouseDto(int Id, string Code, string Name, bool IsCentral, int? BranchId);
+// Class co setter (khong dung record vi tri): Dapper map theo ten cot, khong phu thuoc kieu MySQL tra ve (BIGINT/INT).
+public sealed class KhoWarehouseDto
+{
+    public int Id { get; set; }
+    public string Code { get; set; } = "";
+    public string Name { get; set; } = "";
+    public bool IsCentral { get; set; }
+    public int? BranchId { get; set; }
+}
 
 /// <summary>Pham vi kho cua nguoi dung hien tai.</summary>
 public sealed class KhoScope
