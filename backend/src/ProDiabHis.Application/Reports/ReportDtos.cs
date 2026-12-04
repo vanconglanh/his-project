@@ -180,7 +180,11 @@ public record LetterheadDto(
     string? EmailSupport,
     string? LogoUrl,
     string? Slogan = null,
-    string? Website = null);
+    string? Website = null)
+{
+    /// <summary>MST phap nhan (khong nam trong constructor de Dapper van map 10 cot cu).</summary>
+    public string? TaxCode { get; init; }
+}
 
 /// <summary>Hang du lieu bao cao tai chinh (Financial).</summary>
 public record FinancialRowDto(

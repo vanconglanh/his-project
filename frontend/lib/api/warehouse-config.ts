@@ -18,6 +18,8 @@ export interface WarehouseConfig {
   is_active: boolean;
   address: string | null;
   staff: WarehouseStaff[];
+  legal_entity_id?: number | null;
+  legal_entity_name?: string | null;
 }
 
 export interface WarehouseConfigRequest {
@@ -28,6 +30,7 @@ export interface WarehouseConfigRequest {
   is_active: boolean;
   address?: string | null;
   staff?: Array<{ user_id: string; duty: WarehouseDuty }>;
+  legal_entity_id?: number | null;
 }
 
 export async function listWarehouseConfig(): Promise<WarehouseConfig[]> {

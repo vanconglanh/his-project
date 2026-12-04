@@ -112,8 +112,14 @@ public class BranchesController : ControllerBase
     /// <summary>Nhan su thuoc chi nhanh</summary>
     [HttpGet("{id:int}/users")]
     [RequirePermission("branch.read")]
-    public async Task<IActionResult> ListUsers(int id, CancellationToken ct = default)
+    public async Task<IActionResult> ListUsers(int id, [FromServices] ProDiabHis.Application.Common.IBranchProvider branch,
+        [FromServices] ProDiabHis.Application.Common.IPermissionChecker perm, CancellationToken ct = default)
     {
+        // Nhan su chi nhanh (nhan_su_chi_nhanh) chi xem nguoi dung cua chi nhanh minh duoc gan.
+        // Admin/quan tri nguoi dung (user.write) hoac co branch.cross_view thi xem moi chi nhanh nhu cu.
+        if (!perm.HasPermission("user.write") && !perm.HasPermission("branch.cross_view")
+            && !branch.IgnoreBranchFilter && branch.BranchId != id && !branch.AllowedBranchIds.Contains(id))
+            return StatusCode(403, new { error = new { code = "BRANCH_FORBIDDEN", message = "Bạn chỉ xem được người dùng của chi nhánh mình." } });
         var result = await _mediator.Send(new ListBranchUsersQuery(id), ct);
         if (!result.IsSuccess)
             return NotFound(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });

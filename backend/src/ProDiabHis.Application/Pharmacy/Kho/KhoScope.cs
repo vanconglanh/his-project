@@ -1,3 +1,4 @@
+using ProDiabHis.Application.Pharmacy.Warehouse;
 using System.Data;
 using Dapper;
 using ProDiabHis.Application.Common;
@@ -12,6 +13,8 @@ public sealed class KhoWarehouseDto
     public string Name { get; set; } = "";
     public bool IsCentral { get; set; }
     public int? BranchId { get; set; }
+    /// <summary>Phap nhan so huu kho (9301). NULL = phap nhan chinh.</summary>
+    public int? LegalEntityId { get; set; }
 }
 
 /// <summary>Pham vi kho cua nguoi dung hien tai.</summary>
@@ -68,11 +71,20 @@ public static class KhoScopeResolver
     {
         var tenantId = user.TenantId!.Value;
         var all = (await conn.QueryAsync<KhoWarehouseDto>(
-            @"SELECT id AS Id, code AS Code, name AS Name, COALESCE(is_central,0) = 1 AS IsCentral, branch_id AS BranchId
+            @"SELECT id AS Id, code AS Code, name AS Name, COALESCE(is_central,0) = 1 AS IsCentral, branch_id AS BranchId,
+                     legal_entity_id AS LegalEntityId
               FROM pha_warehouses
               WHERE tenant_id = @tenantId AND deleted_at IS NULL AND COALESCE(is_active,1) = 1
               ORDER BY is_central DESC, code", new { tenantId })).ToList();
 
+        var primaryId = await conn.ExecuteScalarAsync<int?>(
+            "SELECT id FROM diab_his_sys_clinics WHERE tenant_id = @tenantId AND is_primary = 1 AND deleted_at IS NULL ORDER BY id LIMIT 1",
+            new { tenantId });
+        var branchLe = branch.BranchId > 0
+            ? await conn.ExecuteScalarAsync<int?>(
+                "SELECT clinic_id FROM diab_his_sys_branches WHERE id = @bid AND tenant_id = @tenantId",
+                new { bid = branch.BranchId, tenantId })
+            : null;
         var viewAll = perm.HasPermission(ViewAllPermission);
         List<KhoWarehouseDto> allowed;
         if (viewAll) allowed = all;
@@ -83,14 +95,19 @@ public static class KhoScopeResolver
                 new { tenantId, uid = user.UserId?.ToString() ?? "" })).ToHashSet();
             if (assigned.Count > 0)
             {
-                // Nhan su kho tong thay moi kho (Figma 06.1).
-                allowed = all.Any(w => w.IsCentral && assigned.Contains(w.Id)) ? all : all.Where(w => assigned.Contains(w.Id)).ToList();
+                // Nhan su kho tong thay moi kho CUNG PHAP NHAN voi kho tong do (Figma 06.1 + phan cap phap nhan).
+                var centralLes = all.Where(w => w.IsCentral && assigned.Contains(w.Id))
+                    .Select(w => WarehouseLegalRules.Effective(w.LegalEntityId, primaryId)).ToHashSet();
+                allowed = all.Where(w => assigned.Contains(w.Id)
+                    || (centralLes.Count > 0 && centralLes.Contains(WarehouseLegalRules.Effective(w.LegalEntityId, primaryId)))).ToList();
             }
             else
             {
                 allowed = branch.IgnoreBranchFilter
                     ? all
-                    : all.Where(w => w.BranchId is null || w.BranchId == branch.BranchId).ToList();
+                    : all.Where(w => WarehouseLegalRules.VisibleFromBranch(
+                        new WarehouseLegalRow { Id = w.Id, IsCentral = w.IsCentral, BranchId = w.BranchId, LegalEntityId = w.LegalEntityId },
+                        branch.BranchId, branchLe, primaryId)).ToList();
             }
         }
 

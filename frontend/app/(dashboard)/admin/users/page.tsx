@@ -194,6 +194,8 @@ export default function UsersPage() {
             duoc_si: "Dược sĩ",
             ke_toan: "Kế toán",
             thu_ngan: "Thu ngân",
+            quan_ly_kho: "Quản lý kho",
+            nhan_su_chi_nhanh: "Nhân sự chi nhánh",
             ky_thuat_vien: "Kỹ thuật viên",
           }}
           value={roleFilter}
@@ -210,6 +212,8 @@ export default function UsersPage() {
             <SelectItem value="duoc_si">Dược sĩ</SelectItem>
             <SelectItem value="ke_toan">Kế toán</SelectItem>
             <SelectItem value="thu_ngan">Thu ngân</SelectItem>
+            <SelectItem value="quan_ly_kho">Quản lý kho</SelectItem>
+            <SelectItem value="nhan_su_chi_nhanh">Nhân sự chi nhánh</SelectItem>
             <SelectItem value="ky_thuat_vien">Kỹ thuật viên</SelectItem>
           </SelectContent>
         </Select>

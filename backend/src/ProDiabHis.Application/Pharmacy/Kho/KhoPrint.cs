@@ -33,15 +33,9 @@ public static class KhoLetterhead
 {
     public static readonly LetterheadDto Fallback = new("Pro-Diab HIS", null, null, null, null, null, null, null);
 
-    public static async Task<LetterheadDto> LoadAsync(IDbConnection conn, int tenantId)
-    {
-        var lh = await conn.QueryFirstOrDefaultAsync<LetterheadDto>(
-            @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName, address AS Address,
-                     phone AS Phone, email AS Email, email_support AS EmailSupport, logo_url AS LogoUrl,
-                     slogan AS Slogan, website AS Website
-              FROM diab_his_sys_tenants WHERE id = @tenantId", new { tenantId });
-        return lh ?? Fallback;
-    }
+    /// <summary>Phieu kho: thong tin phap nhan (kho tong thuoc phap nhan) - phap nhan cua chi nhanh, khong co thi phap nhan chinh.</summary>
+    public static async Task<LetterheadDto> LoadAsync(IDbConnection conn, int tenantId, int? branchId = null)
+        => await ProDiabHis.Application.LegalEntities.LegalEntityResolver.LoadLetterheadAsync(conn, tenantId, branchId) ?? Fallback;
 }
 
 public static class KhoPrintDocTypes

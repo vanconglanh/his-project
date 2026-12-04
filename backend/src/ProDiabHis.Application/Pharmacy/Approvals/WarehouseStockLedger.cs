@@ -28,11 +28,21 @@ public static class WarehouseStockLedger
         return new WarehouseInfo((int)r.id, (string)r.code, (string)r.name, (int?)r.branch_id, Convert.ToInt32(r.is_central) == 1);
     }
 
-    public static async Task<WarehouseInfo?> GetCentralAsync(IDbConnection conn, int tenantId, IDbTransaction? tx = null)
+    /// <summary>
+    /// Kho tong theo phap nhan (9301): phap nhan cua chi nhanh (branchId) -> phap nhan chinh -> kho tong bat ky cua tenant.
+    /// Chi 1 phap nhan thi ket qua y nhu truoc (kho tong duy nhat).
+    /// </summary>
+    public static async Task<WarehouseInfo?> GetCentralAsync(IDbConnection conn, int tenantId, IDbTransaction? tx = null, int? branchId = null)
     {
         var id = await conn.ExecuteScalarAsync<int?>(
-            "SELECT id FROM pha_warehouses WHERE tenant_id = @tenantId AND is_central = 1 AND deleted_at IS NULL ORDER BY id LIMIT 1",
-            new { tenantId }, tx);
+            @"SELECT w.id FROM pha_warehouses w
+              LEFT JOIN diab_his_sys_branches b ON b.id = @branchId AND b.tenant_id = w.tenant_id
+              LEFT JOIN diab_his_sys_clinics pc ON pc.tenant_id = w.tenant_id AND pc.is_primary = 1 AND pc.deleted_at IS NULL
+              WHERE w.tenant_id = @tenantId AND w.is_central = 1 AND w.deleted_at IS NULL
+              ORDER BY (w.legal_entity_id <=> b.clinic_id AND b.clinic_id IS NOT NULL) DESC,
+                       (w.legal_entity_id <=> pc.id AND pc.id IS NOT NULL) DESC, w.id
+              LIMIT 1",
+            new { tenantId, branchId }, tx);
         return id == null ? null : await GetWarehouseAsync(conn, tenantId, id.Value, tx);
     }
 

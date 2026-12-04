@@ -370,6 +370,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         permissions: ["tenant.read"],
       },
       {
+        href: "/admin/legal-entities",
+        labelKey: "legalEntities",
+        icon: Building2,
+        // API /admin/legal-entities enforce branch.read (xem) / branch.update (sua)
+        permissions: ["branch.read"],
+      },
+      {
         href: "/admin/branches",
         labelKey: "branches",
         icon: Building2,

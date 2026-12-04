@@ -11,6 +11,8 @@ const ROLE_CONFIG: Record<string, { label: string; className: string }> = {
   duoc_si: { label: "Dược sĩ", className: "bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200" },
   ke_toan: { label: "Kế toán", className: "bg-pink-100 text-pink-800 dark:bg-pink-900 dark:text-pink-200" },
   thu_ngan: { label: "Thu ngân", className: "bg-teal-100 text-teal-800 dark:bg-teal-900 dark:text-teal-200" },
+  quan_ly_kho: { label: "Quản lý kho", className: "bg-lime-100 text-lime-800 dark:bg-lime-900 dark:text-lime-200" },
+  nhan_su_chi_nhanh: { label: "Nhân sự chi nhánh", className: "bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200" },
   ky_thuat_vien: { label: "Kỹ thuật viên", className: "bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-200" },
 };
 

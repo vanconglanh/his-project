@@ -474,3 +474,9 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 ## Thu ngan dot E - hoa don gop 4 nhom + ban le tru kho (9295) - 2026-12-03
 
 - `9295_retail_stock_moves.sql`: bang `diab_his_bil_retail_stock_moves` ghi lo da tru cho hoa don ban le (K-407) de cong lai dung lo khi huy/hoan va chong tru hai lan. Chi them bang, idempotent. Chay sau 9285, truoc khi deploy backend dot E.
+
+## Phan cap He thong -> Phap nhan -> Chi nhanh -> Kho (9300-9302) - 2026-12-04
+
+- `9300_legal_entities.sql`: dung lai `diab_his_sys_clinics` lam PHAP NHAN: them `legal_name`, `tax_code`, `is_primary`, `invoice_email`; moi tenant chua co phap nhan -> tao phap nhan chinh `PN01` tu thong tin tenant; gan `clinic_id` = phap nhan chinh cho chi nhanh dang trong. Idempotent.
+- `9301_warehouse_legal_entity.sql`: `pha_warehouses.legal_entity_id`; backfill kho chi nhanh theo phap nhan cua chi nhanh, kho tong -> phap nhan chinh. Chay sau 9300, truoc khi deploy backend (rang buoc 1 kho tong/phap nhan).
+- `9302_seed_roles_quan_ly_kho_nhan_su_chi_nhanh.sql`: vai tro he thong `quan_ly_kho` (Quản lý kho) va `nhan_su_chi_nhanh` (Nhân sự chi nhánh) + gan quyen. Idempotent.

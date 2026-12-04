@@ -124,6 +124,9 @@ public static class ReportPdfCommon
                         if (!string.IsNullOrWhiteSpace(lh.CompanyName))
                             col.Item().Text(lh.CompanyName).FontColor("#FFFFFF").Bold().FontSize(11.5f);
 
+                        if (!string.IsNullOrWhiteSpace(lh.TaxCode))
+                            col.Item().Text($"MST: {lh.TaxCode}").FontColor("#D7EBE7").FontSize(8.5f);
+
                         if (!string.IsNullOrWhiteSpace(lh.Address))
                             col.Item().PaddingTop(2).Text(lh.Address).FontColor("#D7EBE7").FontSize(8.5f);
 

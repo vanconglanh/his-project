@@ -30,6 +30,9 @@ export interface BranchResponse {
   dtqg_enabled: boolean;
   created_at?: string;
   updated_at?: string;
+  /** Pháp nhân của chi nhánh (diab_his_sys_clinics) */
+  legal_entity_id?: number | null;
+  legal_entity_name?: string | null;
 }
 
 export interface BranchRequest {
@@ -48,6 +51,7 @@ export interface BranchRequest {
   bhyt_contract_valid_to?: string;
   bhyt_enabled?: boolean;
   dtqg_enabled?: boolean;
+  legal_entity_id?: number | null;
 }
 
 export interface ListBranchesParams {

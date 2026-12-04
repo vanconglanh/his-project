@@ -18,6 +18,8 @@ const FALLBACK_ROLES = [
   { code: "duoc_si", label: "Dược sĩ" },
   { code: "ke_toan", label: "Kế toán" },
   { code: "thu_ngan", label: "Thu ngân" },
+  { code: "quan_ly_kho", label: "Quản lý kho" },
+  { code: "nhan_su_chi_nhanh", label: "Nhân sự chi nhánh" },
   { code: "ky_thuat_vien", label: "Kỹ thuật viên" },
 ];
 

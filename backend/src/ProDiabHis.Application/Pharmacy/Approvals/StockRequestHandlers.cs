@@ -149,7 +149,7 @@ public class SaveStockRequestHandler : IRequestHandler<SaveStockRequestCommand, 
         conn.Open();
         var rw = await WarehouseStockLedger.GetWarehouseAsync(conn, tenantId, r.RequestingWarehouseId);
         if (rw == null || rw.IsCentral) return Result<StockRequestDetailDto>.Failure("VALIDATION_ERROR", "Kho yêu cầu phải là kho chi nhánh");
-        var central = await WarehouseStockLedger.GetCentralAsync(conn, tenantId);
+        var central = await WarehouseStockLedger.GetCentralAsync(conn, tenantId, null, rw.BranchId);
         if (central == null) return Result<StockRequestDetailDto>.Failure("WAREHOUSE_CENTRAL_REQUIRED", "Chưa cấu hình kho tổng");
         if (await WarehouseAccess.CheckAsync(conn, _user, tenantId, rw.Id) is { } denied)
             return Result<StockRequestDetailDto>.Failure("WAREHOUSE_NOT_ASSIGNED", denied);
