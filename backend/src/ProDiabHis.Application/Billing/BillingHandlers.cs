@@ -449,9 +449,11 @@ public class VoidBillingHandler : IRequestHandler<VoidBillingCommand, Result<Bil
     private readonly IApplicationDbContext _db;
     private readonly ITenantProvider _tenant;
 
-    public VoidBillingHandler(IApplicationDbContext db, ITenantProvider tenant)
+    private readonly IDapperConnectionFactory _dapper;
+
+    public VoidBillingHandler(IApplicationDbContext db, ITenantProvider tenant, IDapperConnectionFactory dapper)
     {
-        _db = db; _tenant = tenant;
+        _db = db; _tenant = tenant; _dapper = dapper;
     }
 
     public async Task<Result<BillingResponse>> Handle(VoidBillingCommand cmd, CancellationToken ct)
@@ -463,6 +465,8 @@ public class VoidBillingHandler : IRequestHandler<VoidBillingCommand, Result<Bil
         b.Status = BillingStatus.Void;
         b.VoidReason = cmd.Request.Reason;
         await _db.SaveChangesAsync(ct);
+        // K-407: huy hoa don ban le da tru kho -> cong lai dung lo.
+        await RetailStockService.SyncAsync(_dapper, b, null, null);
         return Result<BillingResponse>.Success(BillingMapper.ToDto(b));
     }
 }

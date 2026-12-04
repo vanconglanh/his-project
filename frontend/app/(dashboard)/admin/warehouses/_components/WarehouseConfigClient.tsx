@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { HisStatusBadge } from "@/components/ui/status-badge";
 import { useBranches } from "@/lib/hooks/use-branches";
 import { useUsers } from "@/lib/hooks/use-users";
+import { listLegalEntities } from "@/lib/api/legal-entities";
 import { listWarehouseConfig, saveWarehouseConfig, type WarehouseConfig, type WarehouseDuty } from "@/lib/api/warehouse-config";
 import { cn } from "@/lib/utils";
 
@@ -26,10 +27,11 @@ type Draft = {
   is_central: boolean;
   branch_id: number | null;
   is_active: boolean;
+  legal_entity_id: number | null;
   staff: Array<{ user_id: string; full_name: string; duty: WarehouseDuty }>;
 };
 
-const empty: Draft = { id: null, code: "", name: "", is_central: false, branch_id: null, is_active: true, staff: [] };
+const empty: Draft = { id: null, code: "", name: "", is_central: false, branch_id: null, is_active: true, legal_entity_id: null, staff: [] };
 
 function errMsg(e: unknown) {
   return (e as { response?: { data?: { error?: { message?: string } } } })?.response?.data?.error?.message ?? "Không lưu được cấu hình kho";
@@ -39,13 +41,19 @@ export function WarehouseConfigClient() {
   const qc = useQueryClient();
   const { data: list, isLoading } = useQuery({ queryKey: ["warehouse-config"], queryFn: listWarehouseConfig });
   const { data: branches } = useBranches({ page_size: 100 });
+  const { data: legalEntities } = useQuery({ queryKey: ["legal-entities"], queryFn: listLegalEntities });
+  const primaryLe = (legalEntities ?? []).find((l) => l.is_primary)?.id ?? null;
   const { data: users } = useUsers({ page_size: 200 } as never);
   const [selected, setSelected] = useState<number | "new" | null>(null);
   const [draft, setDraft] = useState<Draft>(empty);
   const [pickUser, setPickUser] = useState("");
   const [pickDuty, setPickDuty] = useState<WarehouseDuty>("MAKER");
 
-  const hasCentral = (list ?? []).some((w) => w.is_central && w.id !== draft.id);
+  // Moi phap nhan 1 kho tong (9301): kiem theo phap nhan dang chon (mac dinh phap nhan chinh).
+  const targetLe = draft.legal_entity_id ?? primaryLe;
+  const hasCentral = (list ?? []).some(
+    (w) => w.is_central && w.id !== draft.id && (w.legal_entity_id ?? primaryLe) === targetLe
+  );
 
   useEffect(() => {
     if (selected === null && list && list.length > 0) setSelected(list[0].id);
@@ -54,7 +62,7 @@ export function WarehouseConfigClient() {
   useEffect(() => {
     if (selected === "new") { setDraft({ ...empty, is_central: !hasCentral ? true : false }); return; }
     const w = list?.find((x) => x.id === selected);
-    if (w) setDraft({ id: w.id, code: w.code, name: w.name, is_central: w.is_central, branch_id: w.branch_id, is_active: w.is_active, staff: w.staff });
+    if (w) setDraft({ id: w.id, code: w.code, name: w.name, is_central: w.is_central, branch_id: w.branch_id, is_active: w.is_active, legal_entity_id: w.legal_entity_id ?? null, staff: w.staff });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, list]);
 
@@ -62,6 +70,7 @@ export function WarehouseConfigClient() {
     mutationFn: () => saveWarehouseConfig(draft.id, {
       code: draft.code, name: draft.name, is_central: draft.is_central,
       branch_id: draft.is_central ? null : draft.branch_id, is_active: draft.is_active,
+      legal_entity_id: draft.is_central ? draft.legal_entity_id : null,
       staff: draft.staff.map((s) => ({ user_id: s.user_id, duty: s.duty })),
     }),
     onSuccess: (w: WarehouseConfig) => {
@@ -102,6 +111,7 @@ export function WarehouseConfigClient() {
                 <th className="text-left font-medium px-4 py-2">Mã kho</th>
                 <th className="text-left font-medium px-4 py-2">Tên kho</th>
                 <th className="text-left font-medium px-4 py-2">Loại kho</th>
+                <th className="text-left font-medium px-4 py-2">Pháp nhân</th>
                 <th className="text-left font-medium px-4 py-2">Chi nhánh</th>
                 <th className="text-left font-medium px-4 py-2">Trạng thái</th>
               </tr>
@@ -118,6 +128,7 @@ export function WarehouseConfigClient() {
                     {w.is_central && <Warehouse className="inline h-4 w-4 mr-1 text-primary" aria-hidden />}{w.name}
                   </td>
                   <td className="px-4 py-2.5">{w.is_central ? "Kho tổng" : "Kho chi nhánh"}</td>
+                  <td className="px-4 py-2.5">{w.legal_entity_name ?? "-"}</td>
                   <td className="px-4 py-2.5 text-muted-foreground">{w.is_central ? "Không thuộc chi nhánh" : w.branch_name ?? "-"}</td>
                   <td className="px-4 py-2.5">
                     <HisStatusBadge variant={w.is_active ? "done" : "waiting"} hideIcon>{w.is_active ? "Hoạt động" : "Ngưng"}</HisStatusBadge>
@@ -128,7 +139,7 @@ export function WarehouseConfigClient() {
           </table>
         )}
         <p className="px-4 py-3 text-xs text-muted-foreground border-t">
-          Chỉ có một kho tổng. PO và GRN chỉ chọn được kho tổng; chi nhánh nhận hàng qua phiếu chuyển kho.
+          Mỗi pháp nhân có một kho tổng. PO và GRN chỉ chọn được kho tổng; chi nhánh nhận hàng qua phiếu chuyển kho.
         </p>
       </div>
 
@@ -158,7 +169,7 @@ export function WarehouseConfigClient() {
                   key={String(c)}
                   type="button"
                   disabled={c && hasCentral}
-                  title={c && hasCentral ? "Đã có kho tổng. Không tạo thêm kho tổng." : undefined}
+                  title={c && hasCentral ? "Pháp nhân này đã có kho tổng. Chọn pháp nhân khác hoặc tạo kho chi nhánh." : undefined}
                   onClick={() => setDraft({ ...draft, is_central: c })}
                   className={cn("px-3 py-1.5 text-sm rounded-md disabled:opacity-40",
                     draft.is_central === c ? "bg-primary text-primary-foreground" : "text-muted-foreground")}
@@ -171,7 +182,21 @@ export function WarehouseConfigClient() {
           <div className="space-y-1">
             <Label>Chi nhánh</Label>
             {draft.is_central ? (
-              <p className="text-sm text-muted-foreground">Không áp dụng: kho tổng độc lập</p>
+              <div className="space-y-1">
+                <p className="text-sm text-muted-foreground">Không áp dụng: kho tổng thuộc pháp nhân</p>
+                <Label htmlFor="wh-legal">Pháp nhân</Label>
+                <select
+                  id="wh-legal"
+                  value={draft.legal_entity_id ? String(draft.legal_entity_id) : ""}
+                  onChange={(e) => setDraft({ ...draft, legal_entity_id: e.target.value ? Number(e.target.value) : null })}
+                  className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+                >
+                  <option value="">— Pháp nhân chính —</option>
+                  {(legalEntities ?? []).map((l) => (
+                    <option key={l.id} value={String(l.id)}>{l.code} · {l.legal_name || l.name}</option>
+                  ))}
+                </select>
+              </div>
             ) : (
               <Select
                 items={branchOptions}

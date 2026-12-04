@@ -141,11 +141,17 @@ public class BillingCalculatorImpl : IBillingCalculator
             try
             {
                 var dispenseItems = await conn.QueryAsync<dynamic>(
-                    @"SELECT di.id, di.prescription_item_id, di.drug_id, d.name, di.quantity, di.unit_cost
+                    // K-404/K-405: dong ke don Khong thu (charge_status = NO_CHARGE) khong vao hoa don; gia ban lay
+                    // don gia ke don (prescription_items.unit_price) de khop tam tinh + man Cho lap hoa don,
+                    // khong co thi giu gia von lo (unit_cost) nhu truoc.
+                    @"SELECT di.id, di.prescription_item_id, di.drug_id, d.name, di.quantity,
+                             COALESCE(NULLIF(pi.unit_price, 0), di.unit_cost, 0) AS unit_cost
                       FROM diab_his_pha_dispense_records dr
                       JOIN diab_his_pha_dispense_items di ON di.dispense_record_id = dr.id
                       JOIN diab_his_pha_drugs d ON d.id = di.drug_id
-                      WHERE dr.prescription_id IN (
+                      LEFT JOIN diab_his_pha_prescription_items pi ON pi.id = di.prescription_item_id AND pi.tenant_id = dr.tenant_id
+                      WHERE COALESCE(pi.charge_status, 'CHARGE') <> 'NO_CHARGE'
+                        AND dr.prescription_id IN (
                                 SELECT id FROM diab_his_pha_prescriptions
                                 WHERE encounter_id = @eid AND tenant_id = @tenantId)
                         AND dr.tenant_id = @tenantId

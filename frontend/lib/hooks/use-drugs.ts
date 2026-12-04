@@ -13,6 +13,7 @@ import {
   listDrugCategories,
   syncCucQld,
   type DrugListParams,
+  type DrugSearchOptions,
   type DrugMasterRequest,
 } from "../api/drugs";
 
@@ -33,10 +34,10 @@ export function useDrugs(params?: DrugListParams) {
   });
 }
 
-export function useDrugSearch(q: string) {
+export function useDrugSearch(q: string, opts?: DrugSearchOptions) {
   return useQuery({
-    queryKey: drugKeys.search(q),
-    queryFn: () => searchDrugs(q),
+    queryKey: [...drugKeys.search(q), opts ?? {}],
+    queryFn: () => searchDrugs(q, 20, opts),
     enabled: q.length >= 1,
     staleTime: 10_000,
   });

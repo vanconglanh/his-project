@@ -1,3 +1,4 @@
+using ProDiabHis.Application.LegalEntities;
 ﻿using Dapper;
 using MediatR;
 using Microsoft.EntityFrameworkCore;
@@ -121,11 +122,7 @@ internal static class BillingPrintData
                     null, Convert.ToBoolean((object)row.dob_year_only));
             }
 
-            letterhead = await conn.QueryFirstOrDefaultAsync<LetterheadDto>(
-                @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName, address AS Address,
-                         phone AS Phone, email AS Email, email_support AS EmailSupport, logo_url AS LogoUrl,
-                         slogan AS Slogan, website AS Website
-                  FROM diab_his_sys_tenants WHERE id = @tenantId", new { tenantId });
+            letterhead = await LegalEntityResolver.LoadLetterheadAsync(conn, tenantId, billing.BranchId);
         }
 
         return (BillingMapper.ToDto(billing, patient), letterhead);
@@ -312,11 +309,8 @@ public class PrintReceiptHandler : IRequestHandler<PrintReceiptCommand, Result<P
                 tenantCskcbCode = (string?)tenantRow.cskcb_code;
             }
 
-            letterhead = await conn.QueryFirstOrDefaultAsync<LetterheadDto>(
-                @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName, address AS Address,
-                         phone AS Phone, email AS Email, email_support AS EmailSupport, logo_url AS LogoUrl,
-                         slogan AS Slogan, website AS Website
-                  FROM diab_his_sys_tenants WHERE id = @tenantId", new { tenantId });
+            letterhead = await LegalEntityResolver.LoadLetterheadForBillingAsync(conn, tenantId, payment.BillingId.ToString());
+            if (!string.IsNullOrWhiteSpace(letterhead?.CskcbCode)) tenantCskcbCode = letterhead!.CskcbCode;
 
             // Cashier
             if (payment.PaidBy.HasValue)
@@ -439,11 +433,8 @@ public class PrintProvisionalReceiptHandler : IRequestHandler<PrintProvisionalRe
                 tenantCskcbCode = (string?)tenantRow.cskcb_code;
             }
 
-            letterhead = await conn.QueryFirstOrDefaultAsync<LetterheadDto>(
-                @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName, address AS Address,
-                         phone AS Phone, email AS Email, email_support AS EmailSupport, logo_url AS LogoUrl,
-                         slogan AS Slogan, website AS Website
-                  FROM diab_his_sys_tenants WHERE id = @tenantId", new { tenantId });
+            letterhead = await LegalEntityResolver.LoadLetterheadForBillingAsync(conn, tenantId, billingIdStr);
+            if (!string.IsNullOrWhiteSpace(letterhead?.CskcbCode)) tenantCskcbCode = letterhead!.CskcbCode;
 
             if (_user.UserId.HasValue)
             {
@@ -548,11 +539,7 @@ public class PrintCostStatementHandler : IRequestHandler<PrintCostStatementComma
                 patientCode = (string?)pat.code;
             }
 
-            letterhead = await conn.QueryFirstOrDefaultAsync<LetterheadDto>(
-                @"SELECT name AS ClinicName, cskcb_code AS CskcbCode, company_name AS CompanyName, address AS Address,
-                         phone AS Phone, email AS Email, email_support AS EmailSupport, logo_url AS LogoUrl,
-                         slogan AS Slogan, website AS Website
-                  FROM diab_his_sys_tenants WHERE id = @tenantId", new { tenantId });
+            letterhead = await LegalEntityResolver.LoadLetterheadForBillingAsync(conn, tenantId, idStr);
         }
 
         letterhead ??= new LetterheadDto("", null, null, null, null, null, null, null);

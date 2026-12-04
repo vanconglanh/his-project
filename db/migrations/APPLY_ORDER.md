@@ -447,3 +447,36 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 
 - `9267_kho_item_master.sql`: Danh muc hang hoa (loai hang, quy cach + he so, 2 gia ban, ton toi thieu, Tinh kho/Dich vu, thong tin TPCN), bo dem ma TH/TP/VT, danh muc DRUG_UNIT/PACK_UNIT, cot kho tong + bang gan nhan su kho, quyen `warehouse.config`. Idempotent.
 - `9268_kho_item_code_renumber.sql`: 3 ma Asta sang TPCN; doi toan bo ma hang cu sang TH/TP/VT + so (ma cu luu `legacy_code`, XML BHYT van xuat ma cu). Idempotent. Backup bang diab_his_pha_drugs truoc khi chay.
+
+## Module Kho theo Figma, dot 2A (9270-9271) - 2026-12-03
+
+- `9270_kho_stock_warehouse_scope.sql`: them `diab_his_pha_stock.warehouse_id` + index, backfill tu bien dong som nhat cua lo / kho chi nhanh / kho tong. Dung cho Ton kho theo kho, Bao cao kho, Tong quan kho. Idempotent.
+- `9271_kho_view_all_permission.sql`: quyen `warehouse.view_all` (xem moi kho) cho admin, ke_toan, quan_ly_kho. Idempotent.
+
+## Module Kho theo Figma, dot 3: duyet + PO + GRN (9275-9277) - 2026-12-03
+
+- `9275_kho_approval_engine.sql`: bang engine duyet chung `diab_his_pha_approval_requests` + nhat ky `diab_his_pha_approval_logs`, bo dem so phieu `diab_his_pha_doc_counters`, cot `diab_his_pha_stock.warehouse_id` (ton theo kho + lo; dong cu NULL = kho cua chi nhanh). Chi them, idempotent.
+- `9276_kho_po_grn.sql`: PO status ENUM -> VARCHAR (them PENDING), cot hop dong/nguoi lap/duyet/da gui NCC, dong PO luu quy cach (+ drug_id INT -> CHAR(36) neu con INT); GRN them so phieu, trang thai (GRN cu = APPROVED), kho, hoa don, ly do ngoai PO, nguoi lap/duyet, da in; bang dong `diab_his_pha_grn_items`. Idempotent. Chay TRUOC khi deploy backend dot 3 (tu ban nay tao GRN chi luu Du thao, ton tang khi duyet).
+- `9277_kho_approval_permissions.sql`: quyen `warehouse.approve` (admin, ke_toan), `warehouse.approve_override` (admin), dam bao `warehouse.read/write` (admin, duoc_si; ke_toan read). Idempotent. Chay sau 9276.
+
+## Module Kho theo Figma, dot 4: chuyen kho + yeu cau xin hang (9278) - 2026-12-03
+
+- `9278_kho_transfer_request.sql`: phieu chuyen kho them kho di/kho den (`from_warehouse_id`, `to_warehouse_id`), yeu cau goc, ghi chu nhan, ly do lech tung dong; `from_branch_id/to_branch_id` cho phep NULL (kho tong). Bang `diab_his_pha_stock_requests` + `_items`. Quyen `stock_request.read/create/process` (admin full; duoc_si read/create), ke_toan them `stock_transfer.read/approve`. Idempotent. Chay sau 9277, truoc khi deploy backend dot 4.
+
+## Module Kho theo Figma, dot 5: kiem ke + dieu chinh ton (9279) - 2026-12-03
+
+- `9279_kho_stocktake_adjustment.sql`: phien kiem ke them kho (`warehouse_id`), so phieu dieu chinh, nguoi lap/gui duyet/duyet, ly do tu choi; status VARCHAR(20) (DRAFT/PENDING_APPROVAL/APPROVED/CANCELLED, phien cu COMPLETED giu nguyen); dong kiem ke: `counted_qty` cho phep NULL, them ly do lech, HSD, gia von. Quyen `stocktake.read/write` (admin, duoc_si; ke_toan read). Duyet bang `warehouse.approve`. Idempotent. Chay sau 9278.
+
+## Module Kho theo Figma, dot 6 - Ke don / Hoa don / Phat thuoc (9285) - 2026-12-03
+
+- `9285_kho_dispense_invoice_charge.sql`: `dispense_items.stock_id` (hoan tra cong dung lo), `prescription_items.charge_status/no_charge_reason/no_charge_by/no_charge_at` (Khong thu theo dong/nhom), `prescriptions.rx_kind` (THUOC/TPCN). Khong sua du lieu cu. Idempotent.
+
+## Thu ngan dot E - hoa don gop 4 nhom + ban le tru kho (9295) - 2026-12-03
+
+- `9295_retail_stock_moves.sql`: bang `diab_his_bil_retail_stock_moves` ghi lo da tru cho hoa don ban le (K-407) de cong lai dung lo khi huy/hoan va chong tru hai lan. Chi them bang, idempotent. Chay sau 9285, truoc khi deploy backend dot E.
+
+## Phan cap He thong -> Phap nhan -> Chi nhanh -> Kho (9300-9302) - 2026-12-04
+
+- `9300_legal_entities.sql`: dung lai `diab_his_sys_clinics` lam PHAP NHAN: them `legal_name`, `tax_code`, `is_primary`, `invoice_email`; moi tenant chua co phap nhan -> tao phap nhan chinh `PN01` tu thong tin tenant; gan `clinic_id` = phap nhan chinh cho chi nhanh dang trong. Idempotent.
+- `9301_warehouse_legal_entity.sql`: `pha_warehouses.legal_entity_id`; backfill kho chi nhanh theo phap nhan cua chi nhanh, kho tong -> phap nhan chinh. Chay sau 9300, truoc khi deploy backend (rang buoc 1 kho tong/phap nhan).
+- `9302_seed_roles_quan_ly_kho_nhan_su_chi_nhanh.sql`: vai tro he thong `quan_ly_kho` (Quản lý kho) va `nhan_su_chi_nhanh` (Nhân sự chi nhánh) + gan quyen. Idempotent.

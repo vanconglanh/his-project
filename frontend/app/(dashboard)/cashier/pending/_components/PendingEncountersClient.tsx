@@ -1,6 +1,8 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { EncounterInvoiceDialog } from "@/components/domain/EncounterInvoiceDialog";
 import { toast } from "sonner";
 import {
   Table,
@@ -24,6 +26,8 @@ export function PendingEncountersClient() {
   const router = useRouter();
   const { data, isLoading, isError, refetch } = usePendingEncounters();
   const createBilling = useCreateBilling();
+  // K-404/K-405: hoá đơn gộp Phí khám, Chỉ định, Thuốc, TPCN (Không thu / Thu lại) trước khi lập
+  const [invoiceRow, setInvoiceRow] = useState<PendingEncounter | null>(null);
 
   const rows: PendingEncounter[] = data?.data ?? [];
 
@@ -33,6 +37,7 @@ export function PendingEncountersClient() {
       {
         onSuccess: (billing) => {
           toast.success("Đã lập hoá đơn");
+          setInvoiceRow(null);
           router.push(`/billings/${billing.id}`);
         },
         onError: (err: unknown) => {
@@ -148,8 +153,9 @@ export function PendingEncountersClient() {
                       <Button
                         size="sm"
                         className="min-h-[44px]"
+                        data-testid="rx-charge-open"
                         disabled={createBilling.isPending}
-                        onClick={() => handleCreateBilling(row)}
+                        onClick={() => setInvoiceRow(row)}
                       >
                         <Receipt className="mr-2 h-4 w-4" />
                         Lập hoá đơn
@@ -162,6 +168,16 @@ export function PendingEncountersClient() {
           </TableBody>
         </Table>
       </div>
+      {invoiceRow && (
+        <EncounterInvoiceDialog
+          open
+          encounterId={invoiceRow.encounter_id}
+          patientName={invoiceRow.patient_name}
+          onClose={() => setInvoiceRow(null)}
+          onCreate={() => handleCreateBilling(invoiceRow)}
+          creating={createBilling.isPending}
+        />
+      )}
     </div>
   );
 }

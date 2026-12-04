@@ -201,165 +201,59 @@ public class CreatePurchaseOrderHandler : IRequestHandler<CreatePurchaseOrderCom
 
     public CreatePurchaseOrderHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IBranchProvider branch) { _db = db; _currentUser = currentUser; _branch = branch; }
 
+    /// <summary>Tu dot 3 kho (K-202): PO luon vao kho tong, so PO tu cap, trang thai Du thao (gui duyet qua engine).</summary>
     public async Task<Result<PurchaseOrderResponse>> Handle(CreatePurchaseOrderCommand cmd, CancellationToken ct)
     {
-        using var conn = ((IDbConnection)_db.CreateConnection());
-        var tenantId = _currentUser.TenantId!.Value;
         var r = cmd.Request;
-        var branchId = _branch.BranchId > 0 ? _branch.BranchId : (int?)null;
-
-        var id = Guid.NewGuid().ToString();
-        decimal totalAmount = r.Items.Sum(i => i.QuantityOrdered * i.UnitPrice);
-
-        await conn.ExecuteAsync(
-            @"INSERT INTO diab_his_pha_purchase_orders (id, tenant_id, branch_id, supplier_id, warehouse_id, order_no, ordered_at, expected_delivery, status, total_amount, note, created_at, updated_at)
-              VALUES (@id, @tenantId, @branchId, @supplierId, @warehouseId, @orderNo, @orderedAt, @expectedDelivery, 'DRAFT', @totalAmount, @note, NOW(), NOW())",
-            new { id, tenantId, branchId, supplierId = r.SupplierId, warehouseId = r.WarehouseId, orderNo = r.OrderNo, orderedAt = r.OrderedAt, expectedDelivery = r.ExpectedDelivery, totalAmount, note = r.Note });
-
-        foreach (var item in r.Items)
-        {
-            await conn.ExecuteAsync(
-                "INSERT INTO diab_his_pha_purchase_order_items (id, tenant_id, purchase_order_id, drug_id, quantity_ordered, quantity_received, unit_price, created_at, updated_at) VALUES (UUID(), @tenantId, @poId, @drugId, @qty, 0, @price, NOW(), NOW())",
-                new { tenantId, poId = id, drugId = item.DrugId, qty = item.QuantityOrdered, price = item.UnitPrice });
-        }
-
-        var supplierName = await conn.ExecuteScalarAsync<string>("SELECT name FROM diab_his_pha_suppliers WHERE id = @id", new { id = r.SupplierId });
-        var itemResponses = r.Items.Select(i => new PurchaseOrderItemResponse(i.DrugId, null, i.QuantityOrdered, 0, i.UnitPrice)).ToList();
-
+        var save = await new ProDiabHis.Application.Pharmacy.Approvals.SavePoHandler(_db, _currentUser).Handle(
+            new ProDiabHis.Application.Pharmacy.Approvals.SavePoCommand(null, new ProDiabHis.Application.Pharmacy.Approvals.PoSaveRequest(
+                r.SupplierId, r.ContractNo, r.ExpectedDelivery, r.Note,
+                r.Items.Select(i => new ProDiabHis.Application.Pharmacy.Approvals.PoLineRequest(i.DrugId, i.QuantityOrdered, i.UnitPrice)).ToList())), ct);
+        if (!save.IsSuccess) return Result<PurchaseOrderResponse>.Failure(save.ErrorCode!, save.ErrorMessage!);
+        var po = save.Value!;
         return Result<PurchaseOrderResponse>.Success(new PurchaseOrderResponse(
-            id, tenantId, r.SupplierId, supplierName, r.WarehouseId, r.OrderNo,
-            r.OrderedAt, r.ExpectedDelivery, "DRAFT", itemResponses, totalAmount, DateTime.UtcNow));
+            po.Id, _currentUser.TenantId!.Value, po.SupplierId, po.SupplierName, po.WarehouseId, po.OrderNo, po.CreatedAt,
+            po.ExpectedDelivery, po.Status,
+            po.Items.Select(i => new PurchaseOrderItemResponse(i.DrugId, i.DrugName, i.QuantityOrdered, i.QuantityReceived, i.UnitPrice)).ToList(),
+            po.TotalAmount, po.CreatedAt));
     }
 }
 
+/// <summary>
+/// Endpoint cu POST /grn, /purchase-orders/{id}/grn: tu dot 3 kho (K-205) chi LUU DU THAO, ton chi tang khi GRN duoc duyet
+/// qua engine duyet. Dong cu (SL theo DV dung) duoc map sang dong GRN moi (UnitKind BASE).
+/// </summary>
 public class CreateGrnHandler : IRequestHandler<CreateGrnCommand, Result<GrnResponse>>
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
-    private readonly ICucQldLienThong _cucQld;
 
-    private readonly IBranchProvider _branch;
-
-    public CreateGrnHandler(IDapperConnectionFactory db, ICurrentUser currentUser, ICucQldLienThong cucQld, IBranchProvider branch)
+    public CreateGrnHandler(IDapperConnectionFactory db, ICurrentUser currentUser)
     {
-        _branch = branch;
         _db = db;
         _currentUser = currentUser;
-        _cucQld = cucQld;
     }
 
     public async Task<Result<GrnResponse>> Handle(CreateGrnCommand cmd, CancellationToken ct)
     {
         using var conn = ((IDbConnection)_db.CreateConnection());
         var tenantId = _currentUser.TenantId!.Value;
-
         var hasPo = !string.IsNullOrWhiteSpace(cmd.PurchaseOrderId);
-        int warehouseId;
-        if (hasPo)
-        {
-            var po = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT id, warehouse_id, status FROM diab_his_pha_purchase_orders WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
-                new { id = cmd.PurchaseOrderId, tenantId });
-
-            if (po == null)
-                return Result<GrnResponse>.Failure("PHARMACY_WAREHOUSE_NOT_FOUND", "Không tìm thấy phiếu đặt hàng.");
-            warehouseId = (int)po.warehouse_id;
-        }
-        else
-        {
-            if (!int.TryParse(cmd.Request.WarehouseId, out warehouseId) || warehouseId <= 0)
-                return Result<GrnResponse>.Failure("VALIDATION_ERROR", "Cần chọn kho khi không có đơn đặt hàng");
-            if (cmd.Request.Items == null || cmd.Request.Items.Count == 0)
-                return Result<GrnResponse>.Failure("VALIDATION_ERROR", "Cần ít nhất một dòng thuốc nhập kho");
-        }
-
-        // Kiem tra thuoc ton tai (GUID, bang active diab_his_pha_drugs) truoc khi ghi.
-        var drugNames = new Dictionary<string, string?>();
-        foreach (var item in cmd.Request.Items)
-        {
-            if (string.IsNullOrWhiteSpace(item.DrugId) || string.IsNullOrWhiteSpace(item.BatchNo))
-                return Result<GrnResponse>.Failure("VALIDATION_ERROR", "Mỗi dòng nhập kho cần có thuốc và số lô");
-            if (item.QuantityReceived <= 0)
-                return Result<GrnResponse>.Failure("VALIDATION_ERROR", "Số lượng nhập phải lớn hơn 0");
-            if (drugNames.ContainsKey(item.DrugId)) continue;
-            var d = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                "SELECT COALESCE(NULLIF(name_vi, ''), name) AS name FROM diab_his_pha_drugs WHERE id = @id AND tenant_id = @tenantId",
-                new { id = item.DrugId, tenantId });
-            if (d == null)
-                return Result<GrnResponse>.Failure("PHARMACY_DRUG_NOT_FOUND", "Không tìm thấy thuốc trong danh mục");
-            drugNames[item.DrugId] = (string?)d.name;
-        }
-
-        var grnId = Guid.NewGuid().ToString();
-        var userId = _currentUser.UserId?.ToString();
-        var branchId = _branch.BranchId > 0 ? _branch.BranchId : (int?)null;
-        var updatedStocks = new List<StockResponse>();
-
-        if (conn.State != ConnectionState.Open) conn.Open();
-        using var tx = conn.BeginTransaction();
-        try
-        {
-            await conn.ExecuteAsync(
-                "INSERT INTO diab_his_pha_grn (id, tenant_id, purchase_order_id, received_at, note, created_at, updated_at) VALUES (@id, @tenantId, @poId, @receivedAt, @note, NOW(), NOW())",
-                new { id = grnId, tenantId, poId = hasPo ? cmd.PurchaseOrderId : null, receivedAt = cmd.Request.ReceivedAt == default ? DateTime.UtcNow : cmd.Request.ReceivedAt, note = cmd.Request.Note }, tx);
-
-            foreach (var item in cmd.Request.Items)
-            {
-                var qty = (int)Math.Round(item.QuantityReceived);
-                // Cong don vao lo da co (tenant, thuoc, so lo); chua co thi tao lo moi.
-                var existing = await conn.QueryFirstOrDefaultAsync<dynamic>(
-                    "SELECT id FROM diab_his_pha_stock WHERE tenant_id = @tenantId AND drug_id = @drugId AND lot_number = @batchNo LIMIT 1 FOR UPDATE",
-                    new { tenantId, drugId = item.DrugId, batchNo = item.BatchNo }, tx);
-                string stockId;
-                if (existing != null)
-                {
-                    stockId = existing.id.ToString();
-                    await conn.ExecuteAsync(
-                        "UPDATE diab_his_pha_stock SET quantity = quantity + @qty, import_price = @unitCost, exp_date = @expiryDate, updated_at = NOW() WHERE id = @id",
-                        new { qty, unitCost = item.UnitCost, expiryDate = item.ExpiryDate.ToDateTime(TimeOnly.MinValue), id = stockId }, tx);
-                }
-                else
-                {
-                    stockId = Guid.NewGuid().ToString();
-                    await conn.ExecuteAsync(
-                        @"INSERT INTO diab_his_pha_stock (id, tenant_id, branch_id, drug_id, lot_number, mfg_date, exp_date, quantity, import_price, created_at, updated_at)
-                          VALUES (@id, @tenantId, @branchId, @drugId, @batchNo, @mfgDate, @expiryDate, @qty, @unitCost, NOW(), NOW())",
-                        new { id = stockId, tenantId, branchId, drugId = item.DrugId, batchNo = item.BatchNo,
-                              mfgDate = item.ManufactureDate?.ToDateTime(TimeOnly.MinValue), expiryDate = item.ExpiryDate.ToDateTime(TimeOnly.MinValue),
-                              qty, unitCost = item.UnitCost }, tx);
-                }
-
-                await conn.ExecuteAsync(
-                    @"INSERT INTO diab_his_pha_stock_movements (tenant_id, stock_id, warehouse_id, movement_type, quantity, unit_price, reference_type, reference_id, movement_at, performed_by, created_at, updated_at)
-                      VALUES (@tenantId, @stockId, @wh, 'IMPORT', @qty, @unitCost, 'GRN', @grnId, NOW(), @userId, NOW(), NOW())",
-                    new { tenantId, stockId, wh = warehouseId.ToString(), qty, unitCost = item.UnitCost, grnId, userId }, tx);
-
-                var cur = await conn.ExecuteScalarAsync<decimal>("SELECT quantity FROM diab_his_pha_stock WHERE id = @id", new { id = stockId }, tx);
-                var daysToExpiry = (item.ExpiryDate.ToDateTime(TimeOnly.MinValue) - DateTime.Today).Days;
-                updatedStocks.Add(new StockResponse(
-                    stockId, tenantId, warehouseId, item.DrugId, drugNames[item.DrugId], item.BatchNo,
-                    item.ManufactureDate, item.ExpiryDate, cur, 0, item.UnitCost,
-                    daysToExpiry, daysToExpiry >= 0 && daysToExpiry <= 30, false, daysToExpiry < 0));
-            }
-
-            if (hasPo)
-            {
-                await conn.ExecuteAsync(
-                    "UPDATE diab_his_pha_purchase_orders SET status = 'RECEIVED', updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
-                    new { id = cmd.PurchaseOrderId, tenantId }, tx);
-            }
-            tx.Commit();
-        }
-        catch
-        {
-            tx.Rollback();
-            throw;
-        }
-        var newPoStatus = hasPo ? "RECEIVED" : "NONE";
-
-        await _cucQld.ReportImportAsync(Guid.Parse(grnId), ct);
-
-        return Result<GrnResponse>.Success(new GrnResponse(grnId, newPoStatus, updatedStocks));
+        if (cmd.Request.Items == null || cmd.Request.Items.Count == 0)
+            return Result<GrnResponse>.Failure("VALIDATION_ERROR", "Cần ít nhất một dòng thuốc nhập kho");
+        var req = new ProDiabHis.Application.Pharmacy.Approvals.GrnSaveRequest(
+            hasPo ? cmd.PurchaseOrderId : null, cmd.Request.SupplierId,
+            DateOnly.FromDateTime(cmd.Request.ReceivedAt == default ? DateTime.Today : cmd.Request.ReceivedAt),
+            null, null, null, null,
+            hasPo ? null : (string.IsNullOrWhiteSpace(cmd.Request.Note) ? "Nhập ngoài PO" : cmd.Request.Note),
+            cmd.Request.Note,
+            cmd.Request.Items.Select(i => new ProDiabHis.Application.Pharmacy.Approvals.GrnLineRequest(
+                i.DrugId, null, "BASE", i.QuantityReceived, i.BatchNo, i.ManufactureDate, i.ExpiryDate,
+                i.UnitCost, 0, null, null, null)).ToList());
+        var saved = await ProDiabHis.Application.Pharmacy.Approvals.GrnService.SaveDraftAsync(conn, tenantId, _currentUser.UserId?.ToString(), null, req);
+        if (!saved.IsSuccess)
+            return Result<GrnResponse>.Failure(saved.ErrorCode == "PHARMACY_DRUG_NOT_FOUND" || saved.ErrorCode == "PURCHASE_ORDER_NOT_FOUND" ? saved.ErrorCode! : "VALIDATION_ERROR", saved.ErrorMessage!);
+        return Result<GrnResponse>.Success(new GrnResponse(saved.Value!, "DRAFT", Array.Empty<StockResponse>()));
     }
 }
 

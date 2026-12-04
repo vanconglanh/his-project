@@ -9,7 +9,7 @@ export default function WarehouseConfigPage() {
       <div>
         <h2 className="text-xl font-bold tracking-tight">Cấu hình kho</h2>
         <p className="text-sm text-muted-foreground">
-          Một kho tổng độc lập và các kho chi nhánh. Nhập hàng chỉ vào kho tổng.
+          Mỗi pháp nhân một kho tổng và các kho chi nhánh. Nhập hàng chỉ vào kho tổng.
         </p>
       </div>
       <WarehouseConfigClient />

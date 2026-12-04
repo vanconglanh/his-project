@@ -81,7 +81,11 @@ public class BhytGenerateXmlJob
                 "SELECT IFNULL(NULLIF(code, ''), CAST(id AS CHAR)) FROM diab_his_sys_tenants WHERE id=@t",
                 new { t = tenantId }) ?? tenantId.ToString();
 
-            var xml = _serializer.Serialize(exportId, tenantCode, periodMonth, result.Items);
+            // MA_CSKCB: chi nhanh (scope branch_id) -> phap nhan (chinh) -> tenant; khong co thi giu ma tenant nhu cu.
+            var issuer = await ProDiabHis.Application.LegalEntities.LegalEntityResolver.ResolveIssuerAsync(
+                conn, tenantId, ScopeBranchId(scopeFilterJson));
+            var maCskcb = string.IsNullOrWhiteSpace(issuer.CskcbCode) ? tenantCode : issuer.CskcbCode!;
+            var xml = _serializer.Serialize(exportId, maCskcb, periodMonth, result.Items);
             var objectKey = $"{tenantId}/{exportId}/bang_all.xml";
             await using (var ms = new MemoryStream(Encoding.UTF8.GetBytes(xml)))
             {
@@ -108,5 +112,21 @@ public class BhytGenerateXmlJob
                 new { id = exportId, msg = $"Job error: {ex.Message}" });
             throw;  // Hangfire will retry
         }
+    }
+
+    /// <summary>branch_id trong scope_filter_json cua dot xuat (neu co).</summary>
+    internal static int? ScopeBranchId(string? json)
+    {
+        try
+        {
+            if (string.IsNullOrWhiteSpace(json)) return null;
+            using var doc = JsonDocument.Parse(json);
+            foreach (var key in new[] { "branch_id", "branchId" })
+                if (doc.RootElement.ValueKind == JsonValueKind.Object && doc.RootElement.TryGetProperty(key, out var v)
+                    && v.ValueKind == JsonValueKind.Number && v.TryGetInt32(out var id))
+                    return id;
+        }
+        catch (Exception) { /* scope khong hop le -> dung phap nhan chinh */ }
+        return null;
     }
 }

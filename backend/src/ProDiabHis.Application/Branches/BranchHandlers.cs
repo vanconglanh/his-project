@@ -6,7 +6,7 @@ namespace ProDiabHis.Application.Branches;
 
 // ─── Commands & Queries ───────────────────────────────────────────────────────
 
-public record ListBranchesQuery(bool? IsActive, string? Q, int Page, int PageSize)
+public record ListBranchesQuery(bool? IsActive, string? Q, int Page, int PageSize, int? LegalEntityId = null)
     : IRequest<PagedResult<BranchDto>>;
 
 public record GetBranchQuery(int Id) : IRequest<Result<BranchDto>>;
@@ -46,10 +46,27 @@ file static class BranchSql
                b.working_hours, b.timezone, b.is_active, b.is_default, b.sort_order,
                b.status, b.hospital_rank, b.kcb_tuyen, b.bhyt_contract_code,
                b.bhyt_contract_valid_from, b.bhyt_contract_valid_to, b.bhyt_enabled, b.dtqg_enabled,
-               b.created_at, b.updated_at, b.logo_url,
+               b.created_at, b.updated_at, b.logo_url, b.clinic_id,
+               (SELECT c.name FROM diab_his_sys_clinics c WHERE c.id = b.clinic_id AND c.tenant_id = b.tenant_id) AS legal_entity_name,
                (SELECT COUNT(*) FROM diab_his_sec_user_branches ub
                  WHERE ub.branch_id = b.id AND ub.deleted_at IS NULL) AS user_count
           FROM diab_his_sys_branches b";
+}
+
+internal static class LegalEntityOfBranch
+{
+    /// <summary>Phap nhan hop le cua tenant: id yeu cau (phai thuoc tenant) hoac phap nhan chinh khi khong truyen.</summary>
+    /// Phap nhan da ngung hoat dong khong duoc gan moi; chi nhanh dang thuoc phap nhan do (branchId) van duoc giu nguyen.
+    public static async Task<int?> ResolveAsync(System.Data.IDbConnection conn, int tenantId, int? requested, int? branchId = null)
+        => await conn.ExecuteScalarAsync<int?>(
+            @"SELECT c.id FROM diab_his_sys_clinics c
+              WHERE c.tenant_id = @tenantId AND c.deleted_at IS NULL
+                AND ((@requested IS NOT NULL AND c.id = @requested
+                      AND (c.is_active = 1
+                           OR c.id = (SELECT b.clinic_id FROM diab_his_sys_branches b
+                                       WHERE b.id = @branchId AND b.tenant_id = @tenantId)))
+                     OR (@requested IS NULL AND c.is_primary = 1))
+              ORDER BY c.id LIMIT 1", new { tenantId, requested, branchId });
 }
 
 internal static class BranchMapper
@@ -79,7 +96,9 @@ internal static class BranchMapper
         ToBool(r.dtqg_enabled),
         (DateTime)r.created_at,
         (DateTime)r.updated_at,
-        (string?)r.logo_url);
+        (string?)r.logo_url,
+        r.clinic_id == null ? (int?)null : Convert.ToInt32((object)r.clinic_id),
+        (string?)r.legal_entity_name);
 
     public static bool ToBool(dynamic val)
     {
@@ -118,6 +137,8 @@ public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResul
             where += " AND b.is_active = @isActive";
         if (!string.IsNullOrWhiteSpace(q.Q))
             where += " AND (b.name LIKE @kw OR b.code LIKE @kw)";
+        if (q.LegalEntityId.HasValue)
+            where += " AND b.clinic_id = @legalEntityId";
 
         // BR-110: chi user co branch.create/branch.update moi thay chi nhanh DRAFT (dang cau hinh,
         // chua go-live) — user thuong chi thay ACTIVE/SUSPENDED (khong thay CLOSED de tranh nham lan).
@@ -141,7 +162,8 @@ public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResul
             tenantId,
             isActive = q.IsActive.HasValue ? (q.IsActive.Value ? 1 : 0) : (int?)null,
             kw = $"%{q.Q}%",
-            allowedIds = _branchProvider.AllowedBranchIds
+            allowedIds = _branchProvider.AllowedBranchIds,
+            legalEntityId = q.LegalEntityId
         };
 
         var total = await conn.ExecuteScalarAsync<int>(
@@ -151,7 +173,7 @@ public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResul
             $"{BranchSql.Select} {where} ORDER BY b.sort_order, b.code LIMIT @limit OFFSET @offset",
             new
             {
-                parameters.tenantId, parameters.isActive, parameters.kw, parameters.allowedIds,
+                parameters.tenantId, parameters.isActive, parameters.kw, parameters.allowedIds, parameters.legalEntityId,
                 limit = q.PageSize, offset
             });
 
@@ -224,16 +246,21 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
                 return Result<BranchDto>.Failure("BRANCH_CSKCB_DUPLICATED", "Mã CSKCB đã được sử dụng bởi chi nhánh khác");
         }
 
+        // Phap nhan cua chi nhanh: chon tu request, mac dinh phap nhan chinh (9300).
+        var legalEntityId = await LegalEntityOfBranch.ResolveAsync(conn, tenantId, req.LegalEntityId);
+        if (req.LegalEntityId is not null && legalEntityId is null)
+            return Result<BranchDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân hoặc pháp nhân đã ngưng hoạt động");
+
         // BR-110: chi nhanh tao moi luon o trang thai DRAFT, phai qua checklist go-live (BR-112)
         // moi duoc kich hoat ACTIVE (xem ActivateBranchHandler).
         var id = await conn.ExecuteScalarAsync<int>(
             @"INSERT INTO diab_his_sys_branches
-                (tenant_id, code, name, cskcb_code, address, phone, email, working_hours, timezone,
+                (tenant_id, clinic_id, code, name, cskcb_code, address, phone, email, working_hours, timezone,
                  is_active, is_default, sort_order, status,
                  hospital_rank, kcb_tuyen, bhyt_contract_code, bhyt_contract_valid_from, bhyt_contract_valid_to,
                  bhyt_enabled, dtqg_enabled, created_at, updated_at)
               VALUES
-                (@tenantId, @code, @name, @cskcbCode, @address, @phone, @email, @workingHours, @timezone,
+                (@tenantId, @legalEntityId, @code, @name, @cskcbCode, @address, @phone, @email, @workingHours, @timezone,
                  @isActive, 0, @sortOrder, 'DRAFT',
                  @hospitalRank, @kcbTuyen, @bhytContractCode, @bhytContractValidFrom, @bhytContractValidTo,
                  @bhytEnabled, @dtqgEnabled, NOW(), NOW());
@@ -241,6 +268,7 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
             new
             {
                 tenantId,
+                legalEntityId,
                 code = req.Code,
                 name = req.Name,
                 cskcbCode = req.CskcbCode,
@@ -307,8 +335,17 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 return Result<BranchDto>.Failure("BRANCH_CSKCB_DUPLICATED", "Mã CSKCB đã được sử dụng bởi chi nhánh khác");
         }
 
+        int? legalEntityId = null;
+        if (req.LegalEntityId is not null)
+        {
+            legalEntityId = await LegalEntityOfBranch.ResolveAsync(conn, tenantId, req.LegalEntityId, cmd.Id);
+            if (legalEntityId is null)
+                return Result<BranchDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân hoặc pháp nhân đã ngưng hoạt động");
+        }
+
         await conn.ExecuteAsync(
             @"UPDATE diab_his_sys_branches SET
+                clinic_id = COALESCE(@legalEntityId, clinic_id),
                 code = COALESCE(@code, code),
                 name = COALESCE(@name, name),
                 cskcb_code = COALESCE(@cskcbCode, cskcb_code),
@@ -330,7 +367,7 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
               WHERE id = @id AND tenant_id = @tenantId",
             new
             {
-                id = cmd.Id, tenantId,
+                id = cmd.Id, tenantId, legalEntityId,
                 code = req.Code, name = req.Name, cskcbCode = req.CskcbCode, address = req.Address,
                 phone = req.Phone, email = req.Email, workingHours = req.WorkingHours,
                 timezone = req.Timezone, sortOrder = req.SortOrder,
@@ -340,6 +377,13 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 dtqgEnabled = req.DtqgEnabled.HasValue ? (req.DtqgEnabled.Value ? 1 : 0) : (int?)null,
                 logoUrl = req.LogoUrl?.Trim()
             });
+
+        // Kho chi nhanh di theo phap nhan cua chi nhanh (9301).
+        if (legalEntityId is not null)
+            await conn.ExecuteAsync(
+                @"UPDATE pha_warehouses SET legal_entity_id = @legalEntityId, updated_at = NOW()
+                  WHERE tenant_id = @tenantId AND branch_id = @id AND COALESCE(is_central, 0) = 0 AND deleted_at IS NULL",
+                new { legalEntityId, tenantId, id = cmd.Id });
 
         var r = await conn.QueryFirstAsync<dynamic>($"{BranchSql.Select} WHERE b.id = @id", new { id = cmd.Id });
         return Result<BranchDto>.Success(BranchMapper.Map(r));

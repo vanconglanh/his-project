@@ -164,6 +164,19 @@ export const NAV_GROUPS: NavGroupConfig[] = [
   {
     labelVi: "Quản lý kho",
     items: [
+      // Kho dot 2A (Figma 01.1, 06.4): Tong quan kho + Bao cao kho, API enforce warehouse.read
+      {
+        href: "/pharmacy/overview",
+        labelKey: "khoOverview",
+        icon: LayoutDashboard,
+        permissions: ["warehouse.read"],
+      },
+      {
+        href: "/pharmacy/reports",
+        labelKey: "khoReports",
+        icon: BarChart3,
+        permissions: ["warehouse.read"],
+      },
       {
         href: "/pharmacy",
         labelKey: "pharmacy",
@@ -176,11 +189,42 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         icon: Store,
         permissions: ["drug.read"],
       },
+      // Kho Figma dot 3 (K-207, K-202, K-203): backend enforce warehouse.read/approve
+      {
+        href: "/pharmacy/approvals",
+        labelKey: "warehouseApprovals",
+        icon: ArrowLeftRight,
+        permissions: ["warehouse.approve", "warehouse.approve_override", "warehouse.write"],
+      },
+      {
+        href: "/pharmacy/purchase-orders",
+        labelKey: "purchaseOrders",
+        icon: Package,
+        permissions: ["warehouse.read"],
+      },
+      {
+        href: "/pharmacy/grn",
+        labelKey: "goodsReceipts",
+        icon: Package,
+        permissions: ["warehouse.read"],
+      },
       {
         href: "/pharmacy/stock-transfers",
         labelKey: "stockTransfers",
         icon: ArrowLeftRight,
         permissions: ["stock_transfer.read"],
+      },
+      {
+        href: "/pharmacy/requests",
+        labelKey: "stockRequests",
+        icon: Package,
+        permissions: ["stock_request.read"],
+      },
+      {
+        href: "/pharmacy/stocktakes",
+        labelKey: "stocktakes",
+        icon: Package,
+        permissions: ["stocktake.read"],
       },
       {
         href: "/admin/warehouses",
@@ -324,6 +368,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         labelKey: "tenants",
         icon: Building2,
         permissions: ["tenant.read"],
+      },
+      {
+        href: "/admin/legal-entities",
+        labelKey: "legalEntities",
+        icon: Building2,
+        // API /admin/legal-entities enforce branch.read (xem) / branch.update (sua)
+        permissions: ["branch.read"],
       },
       {
         href: "/admin/branches",

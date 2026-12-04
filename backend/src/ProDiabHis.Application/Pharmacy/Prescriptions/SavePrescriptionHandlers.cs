@@ -149,6 +149,7 @@ public class SavePrescriptionHandler : IRequestHandler<SavePrescriptionCommand, 
     {
         public string Id { get; set; } = "";
         public string? Name { get; set; }
+        public string? ItemType { get; set; }
         public string? Strength { get; set; }
         public string? Unit { get; set; }
         public decimal? Price { get; set; }
@@ -191,11 +192,22 @@ public class SavePrescriptionHandler : IRequestHandler<SavePrescriptionCommand, 
         var drugs = drugIds.Count == 0
             ? new Dictionary<string, DrugInfo>()
             : (await conn.QueryAsync<DrugInfo>(
-                @"SELECT id AS Id, name AS Name, strength AS Strength, unit AS Unit, price AS Price, route AS Route
+                @"SELECT id AS Id, name AS Name, strength AS Strength, unit AS Unit, price AS Price, route AS Route, item_type AS ItemType
                   FROM diab_his_pha_drugs WHERE id IN @drugIds AND tenant_id = @tenantId AND deleted_at IS NULL",
                 new { drugIds, tenantId })).ToDictionary(d => d.Id, StringComparer.OrdinalIgnoreCase);
         if (drugIds.Any(id => !drugs.ContainsKey(id)))
             return Result<PrescriptionResponse>.Failure("DRUG_NOT_FOUND", "Có thuốc không còn trong danh mục, vui lòng chọn lại.");
+
+        // K-403: toa TPCN rieng chi chua TPCN (thuoc go tay ngoai danh muc van duoc phep, K-408).
+        var rxKind = cmd.Id.HasValue
+            ? await conn.ExecuteScalarAsync<string?>(
+                "SELECT COALESCE(rx_kind,'THUOC') FROM diab_his_pha_prescriptions WHERE id = @presId AND tenant_id = @tenantId",
+                new { presId, tenantId }) ?? "THUOC"
+            : RxKindRules.Normalize(req.RxKind);
+        var rxKindError = RxKindRules.Validate(rxKind, req.Items.Where(i => !string.IsNullOrWhiteSpace(i.DrugId))
+            .Select(i => drugs[i.DrugId!]).Select(d => (d.Name ?? "", d.ItemType)));
+        if (rxKindError != null)
+            return Result<PrescriptionResponse>.Failure("RX_KIND_MISMATCH", rxKindError);
 
         using (var tx = conn.BeginTransaction())
         {
@@ -228,9 +240,9 @@ public class SavePrescriptionHandler : IRequestHandler<SavePrescriptionCommand, 
             {
                 await conn.ExecuteAsync(
                     @"INSERT INTO diab_his_pha_prescriptions
-                      (id, tenant_id, encounter_id, patient_id, doctor_id, status, note, allergy_note, default_days, created_at, updated_at, created_by)
-                      VALUES (@presId, @tenantId, @encounterId, @patientId, @userId, 'DRAFT', @note, @allergy, @days, NOW(), NOW(), @userId)",
-                    new { presId, tenantId, encounterId = req.EncounterId.ToString(), patientId, userId,
+                      (id, tenant_id, encounter_id, patient_id, doctor_id, status, note, allergy_note, default_days, rx_kind, created_at, updated_at, created_by)
+                      VALUES (@presId, @tenantId, @encounterId, @patientId, @userId, 'DRAFT', @note, @allergy, @days, @rxKind, NOW(), NOW(), @userId)",
+                    new { presId, tenantId, rxKind, encounterId = req.EncounterId.ToString(), patientId, userId,
                           note = PrescriptionSaveRules.Trim(req.Note), allergy = PrescriptionSaveRules.Trim(req.AllergyNote), days = req.DefaultDays }, tx);
             }
 
@@ -265,6 +277,25 @@ public class SavePrescriptionHandler : IRequestHandler<SavePrescriptionCommand, 
             }
             tx.Commit();
         }
+
+        // K-404: dong Ngoai kho (go tay) va Het hang (kho chi nhanh khong con lo con han) mac dinh Khong thu.
+        // Thu ngan co the Thu lai. Loi khi lay ton -> giu nguyen dang thu (Chua ro ton).
+        try
+        {
+            var writeBranch = BranchSql.WriteBranch(_branch);
+            await conn.ExecuteAsync(
+                $@"UPDATE diab_his_pha_prescription_items pi
+                      SET pi.charge_status = 'NO_CHARGE',
+                          pi.no_charge_reason = CASE WHEN pi.drug_id IS NULL THEN 'Ngoài kho' ELSE 'Hết hàng' END,
+                          pi.no_charge_at = UTC_TIMESTAMP()
+                    WHERE pi.prescription_id = @presId AND pi.tenant_id = @tenantId AND pi.deleted_at IS NULL
+                      AND (pi.drug_id IS NULL OR NOT EXISTS (
+                            SELECT 1 FROM diab_his_pha_stock st
+                             WHERE st.tenant_id = @tenantId AND st.drug_id = pi.drug_id AND st.quantity > 0 AND st.exp_date > CURDATE()
+                               AND {BranchSql.WriteCondition("st")}))",
+                new { presId, tenantId, writeBranch });
+        }
+        catch (Exception) { /* khong chan luu toa */ }
 
         await _audit.LogAsync(cmd.Id.HasValue ? "UPDATE" : "CREATE", "diab_his_pha_prescriptions", presId,
             new { status = "DRAFT", items = req.Items.Count }, ct);

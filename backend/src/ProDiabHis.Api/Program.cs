@@ -362,6 +362,11 @@ try
         "0 * * * *");
 
     // FR-1206: canh bao goi dinh muc sap het han / sap het dinh muc / cong no qua han (hang ngay 00:15)
+    // K-208: phieu kho cho duyet qua 1 ngay -> thong bao nguoi duyet / duyet thay
+    RecurringJob.AddOrUpdate<ProDiabHis.Infrastructure.Jobs.WarehouseApprovalOverdueAlertJob>(
+        "warehouse-approval-overdue",
+        j => j.Execute(),
+        "*/30 * * * *");
     RecurringJob.AddOrUpdate<ProDiabHis.Infrastructure.Jobs.PackageAlertJob>(
         "package-entitlement-alert",
         j => j.ExecuteAsync(),

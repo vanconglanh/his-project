@@ -7,7 +7,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
+import { useQuery } from "@tanstack/react-query";
 import type { BranchRequest, BranchResponse } from "@/lib/api/branches";
+import { listLegalEntities } from "@/lib/api/legal-entities";
 
 const schema = z.object({
   code: z.string().min(1, "Bắt buộc"),
@@ -24,6 +26,7 @@ const schema = z.object({
   bhyt_contract_valid_to: z.string().optional(),
   bhyt_enabled: z.boolean().optional(),
   dtqg_enabled: z.boolean().optional(),
+  legal_entity_id: z.string().optional(),
 });
 
 type FormData = z.infer<typeof schema>;
@@ -66,6 +69,7 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
           bhyt_contract_valid_to: toDateInputValue(branch.bhyt_contract_valid_to),
           bhyt_enabled: branch.bhyt_enabled ?? false,
           dtqg_enabled: branch.dtqg_enabled ?? false,
+          legal_entity_id: branch.legal_entity_id ? String(branch.legal_entity_id) : "",
         }
       : {
           code: "",
@@ -82,9 +86,11 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
           bhyt_contract_valid_to: "",
           bhyt_enabled: false,
           dtqg_enabled: false,
+          legal_entity_id: "",
         },
   });
 
+  const { data: legalEntities } = useQuery({ queryKey: ["legal-entities"], queryFn: listLegalEntities });
   const bhytEnabled = watch("bhyt_enabled");
   const dtqgEnabled = watch("dtqg_enabled");
 
@@ -95,6 +101,8 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
         onSubmit({
           ...data,
           email: data.email || undefined,
+          // Rong = giu nguyen (sua) / phap nhan chinh (tao moi)
+          legal_entity_id: data.legal_entity_id ? Number(data.legal_entity_id) : undefined,
         })
       )}
       className="space-y-6"
@@ -130,6 +138,26 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
         <div className="col-span-2 space-y-1">
           <Label htmlFor="address">Địa chỉ</Label>
           <Input id="address" {...register("address")} />
+        </div>
+        <div className="col-span-2 space-y-1">
+          <Label htmlFor="legal_entity_id">Pháp nhân</Label>
+          <select
+            id="legal_entity_id"
+            {...register("legal_entity_id")}
+            className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+          >
+            <option value="">— Pháp nhân chính —</option>
+            {(legalEntities ?? [])
+              .filter((l) => l.is_active || String(l.id) === (branch?.legal_entity_id ? String(branch.legal_entity_id) : ""))
+              .map((l) => (
+              <option key={l.id} value={String(l.id)}>
+                {l.code} · {l.legal_name || l.name}{l.is_primary ? " (chính)" : ""}
+              </option>
+            ))}
+          </select>
+          <p className="text-xs text-muted-foreground">
+            Hoá đơn và XML BHYT của chi nhánh in tên, MST, địa chỉ của pháp nhân; mã CSKCB lấy của chi nhánh.
+          </p>
         </div>
       </div>
 

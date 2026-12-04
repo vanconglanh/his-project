@@ -57,12 +57,14 @@ public class DrugsController : ControllerBase
     // GET /api/v1/drugs/search
     [HttpGet("search")]
     [RequirePermission("drug.read")]
-    public async Task<IActionResult> Search([FromQuery] string q, [FromQuery] int limit = 20, CancellationToken ct = default)
+    public async Task<IActionResult> Search([FromQuery] string q, [FromQuery] int limit = 20,
+        [FromQuery] string? item_type = null, [FromQuery] bool with_stock = false, [FromQuery] bool retail_only = false,
+        CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(q))
             return BadRequest(new { error = new { code = "VALIDATION", message = "q là bắt buộc." } });
 
-        var result = await _mediator.Send(new SearchDrugsQuery(q, limit), ct);
+        var result = await _mediator.Send(new SearchDrugsQuery(q, limit, item_type, with_stock, retail_only), ct);
         return Ok(new { data = result.Value });
     }
 

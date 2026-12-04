@@ -13,7 +13,7 @@ public record CreateDrugCommand(DrugMasterRequest Request) : IRequest<Result<Dru
 public record UpdateDrugCommand(string Id, DrugMasterRequest Request) : IRequest<Result<DrugMasterResponse>>;
 public record DeleteDrugCommand(string Id) : IRequest<Result<bool>>;
 public record ImportDrugsCommand(System.IO.Stream ExcelStream, string Mode) : IRequest<Result<DrugImportSummary>>;
-public record SearchDrugsQuery(string Q, int Limit) : IRequest<Result<IReadOnlyList<DrugMasterResponse>>>;
+public record SearchDrugsQuery(string Q, int Limit, string? ItemType = null, bool WithStock = false, bool RetailOnly = false) : IRequest<Result<IReadOnlyList<DrugMasterResponse>>>;
 public record GetEquivalentDrugsQuery(string Id) : IRequest<Result<IReadOnlyList<DrugMasterResponse>>>;
 public record GetDrugInteractionsQuery(string Id) : IRequest<Result<IReadOnlyList<DdiRule>>>;
 public record ListDrugCategoriesQuery : IRequest<Result<IReadOnlyList<DrugCategory>>>;
@@ -304,6 +304,13 @@ public class SearchDrugsHandler : IRequestHandler<SearchDrugsQuery, Result<IRead
             prm.Add("vAsOf", DateTime.Today.ToString("yyyy-MM-dd"));
         }
 
+        // K-403: loc theo loai hang (toa TPCN chi tim TPCN, toa thuoc khong lay TPCN); K-407: chi hang ban le.
+        var typeFilter = "";
+        if (q.ItemType == "TPCN") typeFilter += " AND d.item_type = 'TPCN'";
+        else if (q.ItemType == "NOT_TPCN") typeFilter += " AND d.item_type <> 'TPCN'";
+        else if (!string.IsNullOrWhiteSpace(q.ItemType)) { typeFilter += " AND d.item_type = @itemType"; prm.Add("itemType", q.ItemType); }
+        if (q.RetailOnly) typeFilter += " AND d.allow_retail = 1";
+
         var rows = await conn.QueryAsync<DrugRow>(
             $@"SELECT d.ID as Id, d.tenant_id as TenantId, d.code as Code,
                      d.name as NameVi, d.name_en as NameEn, d.generic_name as GenericName,
@@ -313,18 +320,49 @@ public class SearchDrugsHandler : IRequestHandler<SearchDrugsQuery, Result<IRead
                      COALESCE(d.requires_rx, d.requires_prescription, 0) as RequiresPrescription,
                      d.is_psychotropic as IsPsychotropic, d.is_narcotic as IsNarcotic,
                      d.dtqg_drug_code as DtqgDrugCode, d.status as Status,
-                     d.created_at as CreatedAt, d.updated_at as UpdatedAt, 0 as InteractionsCount, d.drug_category as DrugCategory, d.route as Route
+                     d.created_at as CreatedAt, d.updated_at as UpdatedAt, 0 as InteractionsCount, d.drug_category as DrugCategory, d.route as Route,
+                     d.item_type as ItemType, d.pack_unit as PackUnit, d.pack_factor as PackFactor, d.pack_desc as PackDesc,
+                     d.pack_price as PackPrice, d.pack_price_overridden as PackPriceOverridden, d.min_stock as MinStock,
+                     d.track_lot as TrackLot, d.usage_kind as UsageKind, d.allow_retail as AllowRetail
               FROM diab_his_pha_drugs d
               WHERE d.tenant_id = @tenantId AND d.deleted_at IS NULL AND d.status = 'ACTIVE'
                 AND (d.name LIKE @q OR d.code LIKE @q OR d.generic_name LIKE @q)
-                {visibilityFilter}
+                {visibilityFilter}{typeFilter}
               ORDER BY d.name LIMIT @limit",
             prm);
 
         var items = rows.Select(r => new DrugMasterResponse(r.Id?.ToString() ?? "", r.TenantId, r.Code ?? "", r.NameVi ?? "", r.NameEn, r.GenericName,
             r.AtcCode, r.Strength, r.Unit ?? "", r.Form, r.Manufacturer, r.Country, r.Price, r.CategoryId,
             Convert.ToBoolean(r.RequiresPrescription), Convert.ToBoolean(r.IsPsychotropic), Convert.ToBoolean(r.IsNarcotic), r.DtqgDrugCode,
-            r.Status ?? "ACTIVE", 0, r.CreatedAt, r.UpdatedAt, r.Route, null, r.DrugCategory)).ToList();
+            r.Status ?? "ACTIVE", 0, r.CreatedAt, r.UpdatedAt, r.Route, null, r.DrugCategory,
+            r.ItemType ?? "THUOC", r.PackUnit, r.PackFactor ?? 1, r.PackDesc, r.PackPrice,
+            Convert.ToBoolean(r.PackPriceOverridden ?? 0), r.MinStock, Convert.ToBoolean(r.TrackLot ?? 1), r.UsageKind ?? "SALE",
+            AllowRetail: Convert.ToBoolean(r.AllowRetail ?? 0))).ToList();
+
+        // K-401/K-402: ton con han cua kho chi nhanh dang kham. Loi khi lay ton -> nhan "Chua ro ton", van ke duoc.
+        if (q.WithStock && items.Count > 0)
+        {
+            Dictionary<string, decimal>? stock = null;
+            if (!BranchSql.IsAllBranchesMode(_branch))
+            {
+                try
+                {
+                    var writeBranch = BranchSql.WriteBranch(_branch);
+                    stock = (await conn.QueryAsync<(string DrugId, decimal Qty)>(
+                        $@"SELECT CAST(drug_id AS CHAR) AS DrugId, COALESCE(SUM(quantity),0) AS Qty FROM diab_his_pha_stock
+                           WHERE tenant_id = @tenantId AND drug_id IN @ids AND exp_date > CURDATE() AND {BranchSql.WriteCondition("")}
+                           GROUP BY drug_id",
+                        new { tenantId, ids = items.Select(i => i.Id).ToArray(), writeBranch }))
+                        .ToDictionary(x => x.DrugId, x => x.Qty);
+                }
+                catch { stock = null; }
+            }
+            items = items.Select(i =>
+            {
+                decimal? onHand = stock == null ? null : stock.GetValueOrDefault(i.Id, 0m);
+                return i with { StockOnHand = onHand, StockLabel = ProDiabHis.Application.Pharmacy.Dispensing.StockLabels.Classify(true, onHand, i.MinStock) };
+            }).ToList();
+        }
 
         return Result<IReadOnlyList<DrugMasterResponse>>.Success(items);
     }

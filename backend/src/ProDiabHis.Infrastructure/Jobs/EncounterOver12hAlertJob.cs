@@ -51,10 +51,10 @@ public class EncounterOver12hAlertJob
                 {
                     await conn.ExecuteAsync(@"
                         INSERT INTO diab_his_nti_notifications
-                            (id, tenant_id, recipient_id, type, title, body, ref_type, ref_id, created_at, updated_at)
+                            (id, tenant_id, user_id, type, title, body, data_json, created_at)
                         VALUES (UUID(), @TId, @RecId, 'ENCOUNTER_OVER_12H',
                                 'Cảnh báo: Lượt khám quá 12 giờ',
-                                @Body, 'Encounter', @RefId, @Now, @Now)",
+                                @Body, JSON_OBJECT('ref_type', 'Encounter', 'ref_id', @RefId), @Now)",
                         new
                         {
                             TId = tenantId,
