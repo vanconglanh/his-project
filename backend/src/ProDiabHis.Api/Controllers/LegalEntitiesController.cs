@@ -25,6 +25,16 @@ public class LegalEntitiesController : ControllerBase
         return Ok(new { data = r.Value });
     }
 
+    /// <summary>Chi tiết pháp nhân kèm chi nhánh và kho tổng</summary>
+    [HttpGet("{id:int}")]
+    [RequirePermission("branch.read")]
+    public async Task<IActionResult> Get(int id, CancellationToken ct = default)
+    {
+        var r = await _mediator.Send(new GetLegalEntityQuery(id), ct);
+        if (!r.IsSuccess) return NotFound(new { error = new { code = r.ErrorCode, message = r.ErrorMessage } });
+        return Ok(new { data = r.Value });
+    }
+
     /// <summary>Tạo pháp nhân</summary>
     [HttpPost]
     [RequirePermission("branch.update")]
@@ -42,6 +52,12 @@ public class LegalEntitiesController : ControllerBase
     [RequirePermission("branch.update")]
     public async Task<IActionResult> SetPrimary(int id, CancellationToken ct = default)
         => ToResult(await _mediator.Send(new SetPrimaryLegalEntityCommand(id), ct));
+
+    /// <summary>Ngưng hoạt động pháp nhân (chặn khi là pháp nhân chính hoặc còn chi nhánh hoạt động)</summary>
+    [HttpPost("{id:int}/deactivate")]
+    [RequirePermission("branch.update")]
+    public async Task<IActionResult> Deactivate(int id, CancellationToken ct = default)
+        => ToResult(await _mediator.Send(new DeactivateLegalEntityCommand(id), ct));
 
     private IActionResult ToResult(ProDiabHis.Application.Common.Result<LegalEntityDto> r, bool created = false)
     {

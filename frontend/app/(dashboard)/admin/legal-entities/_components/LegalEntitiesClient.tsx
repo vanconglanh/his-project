@@ -11,7 +11,7 @@ import { Switch } from "@/components/ui/switch";
 import { Skeleton } from "@/components/ui/skeleton";
 import { HisStatusBadge } from "@/components/ui/status-badge";
 import {
-  listLegalEntities, saveLegalEntity, setPrimaryLegalEntity,
+  deactivateLegalEntity, getLegalEntity, listLegalEntities, saveLegalEntity, setPrimaryLegalEntity,
   type LegalEntity, type LegalEntityRequest,
 } from "@/lib/api/legal-entities";
 import { cn } from "@/lib/utils";
@@ -74,6 +74,21 @@ export function LegalEntitiesClient() {
       qc.invalidateQueries({ queryKey: ["legal-entities"] });
     },
     onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const deactivate = useMutation({
+    mutationFn: (id: number) => deactivateLegalEntity(id),
+    onSuccess: () => {
+      toast.success("Đã ngưng hoạt động pháp nhân");
+      qc.invalidateQueries({ queryKey: ["legal-entities"] });
+    },
+    onError: (e) => toast.error(errMsg(e)),
+  });
+
+  const { data: detail } = useQuery({
+    queryKey: ["legal-entities", "detail", current?.id],
+    queryFn: () => getLegalEntity(current!.id),
+    enabled: current !== undefined,
   });
 
   return (
@@ -139,6 +154,14 @@ export function LegalEntitiesClient() {
               </Button>
             )}
           </div>
+          {current && detail && (
+            <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
+              <div><span className="font-medium">Chi nhánh ({detail.branches.length}):</span>{" "}
+                {detail.branches.length === 0 ? "chưa có" : detail.branches.map((b) => b.name).join(", ")}</div>
+              <div><span className="font-medium">Kho tổng ({detail.central_warehouses.length}):</span>{" "}
+                {detail.central_warehouses.length === 0 ? "chưa có" : detail.central_warehouses.map((w) => w.name).join(", ")}</div>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
               <Label>Mã *</Label>
@@ -169,6 +192,12 @@ export function LegalEntitiesClient() {
             <span className="text-sm">Hoạt động</span>
           </label>
           <div className="flex justify-end gap-2">
+            {current && !current.is_primary && current.is_active && (
+              <Button
+                type="button" variant="outline" disabled={deactivate.isPending}
+                onClick={() => { if (window.confirm("Ngưng hoạt động pháp nhân này?")) deactivate.mutate(current.id); }}
+              >Ngưng hoạt động</Button>
+            )}
             <Button type="button" variant="ghost" onClick={() => setSelected(list?.[0]?.id ?? null)}>Hủy</Button>
             <Button type="submit" disabled={save.isPending}>{save.isPending ? "Đang lưu..." : "Lưu"}</Button>
           </div>

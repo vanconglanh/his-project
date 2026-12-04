@@ -6,7 +6,7 @@ namespace ProDiabHis.Application.Branches;
 
 // ─── Commands & Queries ───────────────────────────────────────────────────────
 
-public record ListBranchesQuery(bool? IsActive, string? Q, int Page, int PageSize)
+public record ListBranchesQuery(bool? IsActive, string? Q, int Page, int PageSize, int? LegalEntityId = null)
     : IRequest<PagedResult<BranchDto>>;
 
 public record GetBranchQuery(int Id) : IRequest<Result<BranchDto>>;
@@ -56,12 +56,17 @@ file static class BranchSql
 internal static class LegalEntityOfBranch
 {
     /// <summary>Phap nhan hop le cua tenant: id yeu cau (phai thuoc tenant) hoac phap nhan chinh khi khong truyen.</summary>
-    public static async Task<int?> ResolveAsync(System.Data.IDbConnection conn, int tenantId, int? requested)
+    /// Phap nhan da ngung hoat dong khong duoc gan moi; chi nhanh dang thuoc phap nhan do (branchId) van duoc giu nguyen.
+    public static async Task<int?> ResolveAsync(System.Data.IDbConnection conn, int tenantId, int? requested, int? branchId = null)
         => await conn.ExecuteScalarAsync<int?>(
-            @"SELECT id FROM diab_his_sys_clinics
-              WHERE tenant_id = @tenantId AND deleted_at IS NULL
-                AND ((@requested IS NOT NULL AND id = @requested) OR (@requested IS NULL AND is_primary = 1))
-              ORDER BY id LIMIT 1", new { tenantId, requested });
+            @"SELECT c.id FROM diab_his_sys_clinics c
+              WHERE c.tenant_id = @tenantId AND c.deleted_at IS NULL
+                AND ((@requested IS NOT NULL AND c.id = @requested
+                      AND (c.is_active = 1
+                           OR c.id = (SELECT b.clinic_id FROM diab_his_sys_branches b
+                                       WHERE b.id = @branchId AND b.tenant_id = @tenantId)))
+                     OR (@requested IS NULL AND c.is_primary = 1))
+              ORDER BY c.id LIMIT 1", new { tenantId, requested, branchId });
 }
 
 internal static class BranchMapper
@@ -132,6 +137,8 @@ public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResul
             where += " AND b.is_active = @isActive";
         if (!string.IsNullOrWhiteSpace(q.Q))
             where += " AND (b.name LIKE @kw OR b.code LIKE @kw)";
+        if (q.LegalEntityId.HasValue)
+            where += " AND b.clinic_id = @legalEntityId";
 
         // BR-110: chi user co branch.create/branch.update moi thay chi nhanh DRAFT (dang cau hinh,
         // chua go-live) — user thuong chi thay ACTIVE/SUSPENDED (khong thay CLOSED de tranh nham lan).
@@ -155,7 +162,8 @@ public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResul
             tenantId,
             isActive = q.IsActive.HasValue ? (q.IsActive.Value ? 1 : 0) : (int?)null,
             kw = $"%{q.Q}%",
-            allowedIds = _branchProvider.AllowedBranchIds
+            allowedIds = _branchProvider.AllowedBranchIds,
+            legalEntityId = q.LegalEntityId
         };
 
         var total = await conn.ExecuteScalarAsync<int>(
@@ -165,7 +173,7 @@ public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResul
             $"{BranchSql.Select} {where} ORDER BY b.sort_order, b.code LIMIT @limit OFFSET @offset",
             new
             {
-                parameters.tenantId, parameters.isActive, parameters.kw, parameters.allowedIds,
+                parameters.tenantId, parameters.isActive, parameters.kw, parameters.allowedIds, parameters.legalEntityId,
                 limit = q.PageSize, offset
             });
 
@@ -241,7 +249,7 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
         // Phap nhan cua chi nhanh: chon tu request, mac dinh phap nhan chinh (9300).
         var legalEntityId = await LegalEntityOfBranch.ResolveAsync(conn, tenantId, req.LegalEntityId);
         if (req.LegalEntityId is not null && legalEntityId is null)
-            return Result<BranchDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân");
+            return Result<BranchDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân hoặc pháp nhân đã ngưng hoạt động");
 
         // BR-110: chi nhanh tao moi luon o trang thai DRAFT, phai qua checklist go-live (BR-112)
         // moi duoc kich hoat ACTIVE (xem ActivateBranchHandler).
@@ -330,9 +338,9 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
         int? legalEntityId = null;
         if (req.LegalEntityId is not null)
         {
-            legalEntityId = await LegalEntityOfBranch.ResolveAsync(conn, tenantId, req.LegalEntityId);
+            legalEntityId = await LegalEntityOfBranch.ResolveAsync(conn, tenantId, req.LegalEntityId, cmd.Id);
             if (legalEntityId is null)
-                return Result<BranchDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân");
+                return Result<BranchDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân hoặc pháp nhân đã ngưng hoạt động");
         }
 
         await conn.ExecuteAsync(

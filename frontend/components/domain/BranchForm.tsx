@@ -147,7 +147,9 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
             className="h-9 w-full rounded-md border bg-background px-3 text-sm"
           >
             <option value="">— Pháp nhân chính —</option>
-            {(legalEntities ?? []).map((l) => (
+            {(legalEntities ?? [])
+              .filter((l) => l.is_active || String(l.id) === (branch?.legal_entity_id ? String(branch.legal_entity_id) : ""))
+              .map((l) => (
               <option key={l.id} value={String(l.id)}>
                 {l.code} · {l.legal_name || l.name}{l.is_primary ? " (chính)" : ""}
               </option>

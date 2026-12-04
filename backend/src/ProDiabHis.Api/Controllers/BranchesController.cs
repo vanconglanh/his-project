@@ -23,11 +23,12 @@ public class BranchesController : ControllerBase
     public async Task<IActionResult> ListBranches(
         [FromQuery] string? q,
         [FromQuery] bool? isActive,
+        [FromQuery] int? legalEntityId,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20,
         CancellationToken ct = default)
     {
-        var result = await _mediator.Send(new ListBranchesQuery(isActive, q, page, pageSize), ct);
+        var result = await _mediator.Send(new ListBranchesQuery(isActive, q, page, pageSize, legalEntityId), ct);
         return Ok(new
         {
             data = result.Items,

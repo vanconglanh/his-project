@@ -36,3 +36,18 @@ export async function setPrimaryLegalEntity(id: number): Promise<LegalEntity> {
   const { data } = await apiClient.post<{ data: LegalEntity }>(`/admin/legal-entities/${id}/set-primary`);
   return data.data;
 }
+
+export interface LegalEntityDetail extends LegalEntity {
+  branches: Array<{ id: number; code: string; name: string; is_active: boolean }>;
+  central_warehouses: Array<{ id: number; code: string; name: string }>;
+}
+
+export async function getLegalEntity(id: number): Promise<LegalEntityDetail> {
+  const { data } = await apiClient.get<{ data: LegalEntityDetail }>(`/admin/legal-entities/${id}`);
+  return data.data;
+}
+
+export async function deactivateLegalEntity(id: number): Promise<LegalEntity> {
+  const { data } = await apiClient.post<{ data: LegalEntity }>(`/admin/legal-entities/${id}/deactivate`);
+  return data.data;
+}
