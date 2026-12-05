@@ -159,7 +159,7 @@ public class DeactivateLegalEntityHandler : IRequestHandler<DeactivateLegalEntit
 
     internal static async Task<int> ActiveBranchCountAsync(IDbConnection conn, int tenantId, int id)
         => await conn.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM diab_his_sys_branches WHERE tenant_id = @tenantId AND clinic_id = @id AND deleted_at IS NULL AND is_active = 1",
+            "SELECT COUNT(*) FROM diab_his_sys_branches WHERE tenant_id = @tenantId AND clinic_id = @id AND deleted_at IS NULL AND (is_active = 1 OR status IN ('DRAFT','ACTIVE','SUSPENDED'))",
             new { tenantId, id });
 }
 

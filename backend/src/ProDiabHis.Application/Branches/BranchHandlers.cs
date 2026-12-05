@@ -401,6 +401,16 @@ public class SetBranchStatusHandler : IRequestHandler<SetBranchStatusCommand, Re
         _currentUser = currentUser;
     }
 
+    internal static async Task<Result<BranchDto>?> CheckLegalEntityActiveAsync(System.Data.IDbConnection conn, int tenantId, int branchId)
+    {
+        var inactive = await Dapper.SqlMapper.ExecuteScalarAsync<int>(conn,
+            "SELECT COUNT(*) FROM diab_his_sys_branches b JOIN diab_his_sys_clinics c ON c.id = b.clinic_id AND c.tenant_id = b.tenant_id WHERE b.id = @branchId AND b.tenant_id = @tenantId AND c.is_active = 0",
+            new { branchId, tenantId });
+        return inactive > 0
+            ? Result<BranchDto>.Failure("LEGAL_ENTITY_INACTIVE", "Pháp nhân của chi nhánh đã ngưng hoạt động, không thể kích hoạt chi nhánh.")
+            : null;
+    }
+
     public async Task<Result<BranchDto>> Handle(SetBranchStatusCommand cmd, CancellationToken ct)
     {
         using var conn = _db.CreateConnection();
@@ -415,6 +425,12 @@ public class SetBranchStatusHandler : IRequestHandler<SetBranchStatusCommand, Re
         // INV-2: khong duoc vo hieu hoa branch mac dinh
         if (!cmd.IsActive && BranchMapper.ToBool(existing.is_default))
             return Result<BranchDto>.Failure("BRANCH_IS_DEFAULT", "Không thể xoá/vô hiệu hoá chi nhánh mặc định");
+
+        if (cmd.IsActive)
+        {
+            var leErr = await CheckLegalEntityActiveAsync(conn, tenantId, cmd.Id);
+            if (leErr != null) return leErr;
+        }
 
         await conn.ExecuteAsync(
             "UPDATE diab_his_sys_branches SET is_active = @isActive, updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
@@ -928,6 +944,9 @@ public class ActivateBranchHandler : IRequestHandler<ActivateBranchCommand, Resu
             new { id = cmd.Id, tenantId });
         if (branch == null)
             return Result<BranchDto>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh");
+
+        var leErr = await SetBranchStatusHandler.CheckLegalEntityActiveAsync(conn, tenantId, cmd.Id);
+        if (leErr != null) return leErr;
 
         BranchReadinessInput input = await GetBranchReadinessHandler.BuildInputAsync(conn, tenantId, cmd.Id, branch);
         BranchReadinessDto readiness = BranchReadinessCalculator.Build(cmd.Id, input);
