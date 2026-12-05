@@ -99,6 +99,7 @@ export function BranchSwitcher() {
               <span className={activeBranchId === null ? "font-medium" : ""}>
                 Tất cả chi nhánh
               </span>
+              <span className="ml-auto text-[10px] text-muted-foreground">Chỉ xem và duyệt</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
           </>

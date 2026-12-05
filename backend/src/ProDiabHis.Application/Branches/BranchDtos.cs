@@ -27,7 +27,13 @@ public record BranchDto(
     DateTime UpdatedAt,
     string? LogoUrl = null,
     int? LegalEntityId = null,
-    string? LegalEntityName = null);
+    string? LegalEntityName = null,
+    string? ShortName = null,
+    string? WarehouseCode = null,
+    string? InvoicePrefix = null,
+    int? DebtDays = null,
+    decimal? PettyCashLimit = null,
+    string? CatalogSource = null);
 
 public record CreateBranchRequest(
     string Code,
@@ -47,7 +53,10 @@ public record CreateBranchRequest(
     DateTime? BhytContractValidTo = null,
     bool BhytEnabled = false,
     bool DtqgEnabled = false,
-    int? LegalEntityId = null);
+    int? LegalEntityId = null,
+    string? ShortName = null,
+    string? InvoicePrefix = null,
+    int? CopyCatalogFromBranchId = null);
 
 public record UpdateBranchRequest(
     string? Code,
@@ -67,7 +76,9 @@ public record UpdateBranchRequest(
     bool? BhytEnabled = null,
     bool? DtqgEnabled = null,
     string? LogoUrl = null,
-    int? LegalEntityId = null);
+    int? LegalEntityId = null,
+    string? ShortName = null,
+    string? InvoicePrefix = null);
 
 public record AssignUsersToBranchRequest(List<Guid> UserIds, bool? IsPrimary);
 

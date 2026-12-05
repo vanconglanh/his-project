@@ -15,6 +15,7 @@ import {
   type LegalEntity, type LegalEntityRequest,
 } from "@/lib/api/legal-entities";
 import { cn } from "@/lib/utils";
+import { LegalEntityConfigPanel } from "./LegalEntityConfigPanel";
 
 const empty: LegalEntityRequest = {
   code: "", name: "", legal_name: null, tax_code: null, cskcb_code: null,
@@ -92,6 +93,7 @@ export function LegalEntitiesClient() {
   });
 
   return (
+    <div className="space-y-6">
     <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
       <div className="rounded-xl border bg-card">
         <div className="flex items-center justify-between px-4 py-3 border-b">
@@ -203,6 +205,8 @@ export function LegalEntitiesClient() {
           </div>
         </form>
       )}
+    </div>
+    {current && <LegalEntityConfigPanel id={current.id} />}
     </div>
   );
 }

@@ -1,0 +1,45 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  copyBranchCatalog, getBranchCatalog, getLegalEntityConfig, saveBranchOverride, saveLegalEntityConfig,
+  type CopyCatalogRequest, type SaveBranchOverrideRequest, type SaveLegalEntityConfigRequest,
+} from "@/lib/api/branch-config";
+
+export function useLegalEntityConfig(id: number | null) {
+  return useQuery({
+    queryKey: ["legal-entity-config", id],
+    queryFn: () => getLegalEntityConfig(id!),
+    enabled: id != null,
+  });
+}
+
+export function useSaveLegalEntityConfig(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: SaveLegalEntityConfigRequest) => saveLegalEntityConfig(id, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["legal-entity-config", id] }),
+  });
+}
+
+export function useSaveBranchOverride(id: number) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { branchId: number; body: SaveBranchOverrideRequest }) => saveBranchOverride(id, v.branchId, v.body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["legal-entity-config", id] }),
+  });
+}
+
+export function useBranchCatalog(branchId: number | null, q: string) {
+  return useQuery({
+    queryKey: ["branch-catalog", branchId, q],
+    queryFn: () => getBranchCatalog(branchId!, q),
+    enabled: branchId != null,
+  });
+}
+
+export function useCopyBranchCatalog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CopyCatalogRequest) => copyBranchCatalog(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["branch-catalog"] }),
+  });
+}

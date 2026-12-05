@@ -47,6 +47,9 @@ file static class BranchSql
                b.status, b.hospital_rank, b.kcb_tuyen, b.bhyt_contract_code,
                b.bhyt_contract_valid_from, b.bhyt_contract_valid_to, b.bhyt_enabled, b.dtqg_enabled,
                b.created_at, b.updated_at, b.logo_url, b.clinic_id,
+               b.short_name, b.invoice_prefix, b.debt_days, b.petty_cash_limit, b.catalog_source,
+               (SELECT w.code FROM pha_warehouses w WHERE w.tenant_id = b.tenant_id AND w.branch_id = b.id
+                   AND w.deleted_at IS NULL AND COALESCE(w.is_central, 0) = 0 ORDER BY w.id LIMIT 1) AS warehouse_code,
                (SELECT c.name FROM diab_his_sys_clinics c WHERE c.id = b.clinic_id AND c.tenant_id = b.tenant_id) AS legal_entity_name,
                (SELECT COUNT(*) FROM diab_his_sec_user_branches ub
                  WHERE ub.branch_id = b.id AND ub.deleted_at IS NULL) AS user_count
@@ -67,6 +70,16 @@ internal static class LegalEntityOfBranch
                                        WHERE b.id = @branchId AND b.tenant_id = @tenantId)))
                      OR (@requested IS NULL AND c.is_primary = 1))
               ORDER BY c.id LIMIT 1", new { tenantId, requested, branchId });
+}
+
+/// <summary>Doc 1 chi nhanh theo id (dung chung cho cac handler ngoai module Branches).</summary>
+public static class BranchReadModel
+{
+    public static async Task<BranchDto?> GetAsync(System.Data.IDbConnection conn, int id)
+    {
+        var r = await conn.QueryFirstOrDefaultAsync<dynamic>($"{BranchSql.Select} WHERE b.id = @id", new { id });
+        return r == null ? null : BranchMapper.Map(r);
+    }
 }
 
 internal static class BranchMapper
@@ -98,7 +111,13 @@ internal static class BranchMapper
         (DateTime)r.updated_at,
         (string?)r.logo_url,
         r.clinic_id == null ? (int?)null : Convert.ToInt32((object)r.clinic_id),
-        (string?)r.legal_entity_name);
+        (string?)r.legal_entity_name,
+        (string?)r.short_name,
+        (string?)r.warehouse_code,
+        (string?)r.invoice_prefix,
+        r.debt_days == null ? (int?)null : Convert.ToInt32((object)r.debt_days),
+        r.petty_cash_limit == null ? (decimal?)null : Convert.ToDecimal((object)r.petty_cash_limit),
+        (string?)r.catalog_source);
 
     public static bool ToBool(dynamic val)
     {
@@ -251,19 +270,54 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
         if (req.LegalEntityId is not null && legalEntityId is null)
             return Result<BranchDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân hoặc pháp nhân đã ngưng hoạt động");
 
-        // BR-110: chi nhanh tao moi luon o trang thai DRAFT, phai qua checklist go-live (BR-112)
+        // Tien to chung tu (mac dinh HD-<ma>), duy nhat trong tenant.
+        var invoicePrefix = string.IsNullOrWhiteSpace(req.InvoicePrefix)
+            ? $"HD-{req.Code.Trim().ToUpperInvariant()}"
+            : req.InvoicePrefix.Trim().ToUpperInvariant();
+        if (!BranchAdmin.LegalEntityConfigRules.IsValidInvoicePrefix(invoicePrefix))
+            return Result<BranchDto>.Failure("VALIDATION_ERROR", "Tiền tố chứng từ gồm 2-30 ký tự chữ in hoa, số, dấu gạch.");
+        var dupPrefix = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM diab_his_sys_branches WHERE tenant_id = @tenantId AND invoice_prefix = @invoicePrefix AND deleted_at IS NULL",
+            new { tenantId, invoicePrefix });
+        if (dupPrefix > 0)
+            return Result<BranchDto>.Failure("INVOICE_PREFIX_DUPLICATED", "Tiền tố chứng từ đã được chi nhánh khác sử dụng");
+
+        var warehouseCode = $"KHO-{req.Code.Trim().ToUpperInvariant()}";
+        var dupWarehouse = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM pha_warehouses WHERE tenant_id = @tenantId AND code = @warehouseCode AND deleted_at IS NULL",
+            new { tenantId, warehouseCode });
+        if (dupWarehouse > 0)
+            return Result<BranchDto>.Failure("WAREHOUSE_CODE_EXISTS", $"Mã kho {warehouseCode} đã tồn tại, hãy chọn mã chi nhánh khác");
+
+        // Sao chep danh muc tu chi nhanh nguon (null = Danh muc phap nhan).
+        string catalogSource = "LEGAL_ENTITY";
+        if (req.CopyCatalogFromBranchId.HasValue)
+        {
+            var srcCode = await conn.ExecuteScalarAsync<string?>(
+                "SELECT code FROM diab_his_sys_branches WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
+                new { id = req.CopyCatalogFromBranchId.Value, tenantId });
+            if (srcCode == null)
+                return Result<BranchDto>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh nguồn để sao chép danh mục");
+            catalogSource = srcCode;
+        }
+
+        // Mot giao dich: chi nhanh + kho KHO-<ma> + cau hinh danh muc; loi thi khong tao gi (Figma 741-406).
+        if (conn.State != System.Data.ConnectionState.Open) conn.Open();
+        using var tx = conn.BeginTransaction();
+
+        // BR-110: chi nhanh tao moi luon o trang thai DRAFT, phai du dieu kien (kho, danh muc, nhan su)
         // moi duoc kich hoat ACTIVE (xem ActivateBranchHandler).
         var id = await conn.ExecuteScalarAsync<int>(
             @"INSERT INTO diab_his_sys_branches
                 (tenant_id, clinic_id, code, name, cskcb_code, address, phone, email, working_hours, timezone,
                  is_active, is_default, sort_order, status,
                  hospital_rank, kcb_tuyen, bhyt_contract_code, bhyt_contract_valid_from, bhyt_contract_valid_to,
-                 bhyt_enabled, dtqg_enabled, created_at, updated_at)
+                 bhyt_enabled, dtqg_enabled, short_name, invoice_prefix, catalog_source, created_at, updated_at)
               VALUES
                 (@tenantId, @legalEntityId, @code, @name, @cskcbCode, @address, @phone, @email, @workingHours, @timezone,
                  @isActive, 0, @sortOrder, 'DRAFT',
                  @hospitalRank, @kcbTuyen, @bhytContractCode, @bhytContractValidFrom, @bhytContractValidTo,
-                 @bhytEnabled, @dtqgEnabled, NOW(), NOW());
+                 @bhytEnabled, @dtqgEnabled, @shortName, @invoicePrefix, @catalogSource, NOW(), NOW());
               SELECT LAST_INSERT_ID();",
             new
             {
@@ -285,8 +339,22 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
                 bhytContractValidFrom = req.BhytContractValidFrom,
                 bhytContractValidTo = req.BhytContractValidTo,
                 bhytEnabled = req.BhytEnabled ? 1 : 0,
-                dtqgEnabled = req.DtqgEnabled ? 1 : 0
-            });
+                dtqgEnabled = req.DtqgEnabled ? 1 : 0,
+                shortName = string.IsNullOrWhiteSpace(req.ShortName) ? null : req.ShortName.Trim(),
+                invoicePrefix,
+                catalogSource
+            }, tx);
+
+        // Kho chi nhanh tu tao cung chi nhanh, thuoc cung phap nhan (9301).
+        await conn.ExecuteAsync(
+            @"INSERT INTO pha_warehouses (tenant_id, branch_id, legal_entity_id, code, name, type, address, is_central, is_active, created_at, updated_at)
+              VALUES (@tenantId, @id, @legalEntityId, @warehouseCode, @warehouseName, 'BRANCH', @address, 0, 1, NOW(), NOW())",
+            new { tenantId, id, legalEntityId, warehouseCode, warehouseName = $"Kho {req.Name.Trim()}", address = req.Address }, tx);
+
+        if (req.CopyCatalogFromBranchId.HasValue)
+            await BranchAdmin.BranchCatalogData.CopyAsync(conn, tx, tenantId, id, req.CopyCatalogFromBranchId, true);
+
+        tx.Commit();
 
         var r = await conn.QueryFirstAsync<dynamic>(
             $"{BranchSql.Select} WHERE b.id = @id", new { id });
@@ -335,6 +403,20 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 return Result<BranchDto>.Failure("BRANCH_CSKCB_DUPLICATED", "Mã CSKCB đã được sử dụng bởi chi nhánh khác");
         }
 
+        // Tien to chung tu: rieng tung chi nhanh, khong trung (Figma 741-406 / dac ta dev SysBranches.InvoicePrefix).
+        string? invoicePrefix = null;
+        if (!string.IsNullOrWhiteSpace(req.InvoicePrefix))
+        {
+            invoicePrefix = req.InvoicePrefix.Trim().ToUpperInvariant();
+            if (!BranchAdmin.LegalEntityConfigRules.IsValidInvoicePrefix(invoicePrefix))
+                return Result<BranchDto>.Failure("VALIDATION_ERROR", "Tiền tố chứng từ gồm 2-30 ký tự chữ in hoa, số, dấu gạch.");
+            var dupPrefix = await conn.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM diab_his_sys_branches WHERE tenant_id = @tenantId AND invoice_prefix = @invoicePrefix AND id != @id AND deleted_at IS NULL",
+                new { tenantId, invoicePrefix, id = cmd.Id });
+            if (dupPrefix > 0)
+                return Result<BranchDto>.Failure("INVOICE_PREFIX_DUPLICATED", "Tiền tố chứng từ đã được chi nhánh khác sử dụng");
+        }
+
         int? legalEntityId = null;
         if (req.LegalEntityId is not null)
         {
@@ -363,6 +445,8 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 bhyt_enabled = COALESCE(@bhytEnabled, bhyt_enabled),
                 dtqg_enabled = COALESCE(@dtqgEnabled, dtqg_enabled),
                 logo_url = CASE WHEN @logoUrl IS NULL THEN logo_url WHEN @logoUrl = '' THEN NULL ELSE @logoUrl END,
+                short_name = COALESCE(@shortName, short_name),
+                invoice_prefix = COALESCE(@invoicePrefix, invoice_prefix),
                 updated_at = NOW()
               WHERE id = @id AND tenant_id = @tenantId",
             new
@@ -375,7 +459,9 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 bhytContractValidFrom = req.BhytContractValidFrom, bhytContractValidTo = req.BhytContractValidTo,
                 bhytEnabled = req.BhytEnabled.HasValue ? (req.BhytEnabled.Value ? 1 : 0) : (int?)null,
                 dtqgEnabled = req.DtqgEnabled.HasValue ? (req.DtqgEnabled.Value ? 1 : 0) : (int?)null,
-                logoUrl = req.LogoUrl?.Trim()
+                logoUrl = req.LogoUrl?.Trim(),
+                shortName = string.IsNullOrWhiteSpace(req.ShortName) ? null : req.ShortName.Trim(),
+                invoicePrefix
             });
 
         // Kho chi nhanh di theo phap nhan cua chi nhanh (9301).
@@ -948,12 +1034,17 @@ public class ActivateBranchHandler : IRequestHandler<ActivateBranchCommand, Resu
         var leErr = await SetBranchStatusHandler.CheckLegalEntityActiveAsync(conn, tenantId, cmd.Id);
         if (leErr != null) return leErr;
 
+        // Giu checklist go-live BR-112 (CSKCB/BHYT/...) VA cong them 3 dieu kien Figma 741-406 (co kho, co cau hinh danh muc, >=1 nhan su).
         BranchReadinessInput input = await GetBranchReadinessHandler.BuildInputAsync(conn, tenantId, cmd.Id, branch);
         BranchReadinessDto readiness = BranchReadinessCalculator.Build(cmd.Id, input);
+        var catalogSource = await conn.ExecuteScalarAsync<string?>(
+            "SELECT catalog_source FROM diab_his_sys_branches WHERE id = @id AND tenant_id = @tenantId", new { id = cmd.Id, tenantId });
+        var conditions = await BranchAdmin.GetActivationConditionsHandler.BuildAsync(conn, tenantId, cmd.Id, catalogSource);
 
-        if (!readiness.AllPassed)
+        if (!readiness.AllPassed || !conditions.AllPassed)
         {
-            var failed = readiness.Items.Where(i => !i.Passed).ToList();
+            var failed = readiness.Items.Where(i => !i.Passed).Cast<object>()
+                .Concat(conditions.Items.Where(i => !i.Passed)).ToList();
             return Result<BranchDto>.Failure(
                 "BRANCH_NOT_READY",
                 "Chi nhánh chưa đạt checklist go-live, không thể kích hoạt",

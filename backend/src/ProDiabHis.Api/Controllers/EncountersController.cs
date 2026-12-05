@@ -72,6 +72,15 @@ public class EncountersController : ControllerBase
         if (!result.IsSuccess && result.ErrorCode == "ENCOUNTER_FORBIDDEN")
             return StatusCode(403, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         if (!result.IsSuccess) return NotFound(new { error = new { code = "ENCOUNTER_NOT_FOUND", message = result.ErrorMessage } });
+        // Nhat ky truy cap ho so lien chi nhanh (Figma 741-689): loi ghi nhat ky khong duoc lam hong luong doc.
+        try
+        {
+            await _mediator.Send(new ProDiabHis.Application.BranchAdmin.LogCrossBranchEncounterViewCommand(id, result.Value?.PatientId), ct);
+        }
+        catch (Exception)
+        {
+            // bo qua: chi la nhat ky phu
+        }
         return Ok(new { data = result.Value });
     }
 

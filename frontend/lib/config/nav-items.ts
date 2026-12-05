@@ -370,6 +370,12 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         permissions: ["tenant.read"],
       },
       {
+        href: "/admin/legal-entity-overview",
+        labelKey: "legalEntityOverview",
+        icon: LayoutDashboard,
+        permissions: ["branch.read"],
+      },
+      {
         href: "/admin/legal-entities",
         labelKey: "legalEntities",
         icon: Building2,
@@ -381,6 +387,13 @@ export const NAV_GROUPS: NavGroupConfig[] = [
         labelKey: "branches",
         icon: Building2,
         permissions: ["tenant.read"],
+      },
+      {
+        href: "/admin/branch-staff",
+        labelKey: "branchStaff",
+        icon: Users,
+        // GET /admin/branch-staff/matrix can branch.assign_user; goc nhin chi xem can branch.read
+        permissions: ["branch.read"],
       },
       {
         href: "/admin/rooms",

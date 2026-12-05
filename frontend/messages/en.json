@@ -128,6 +128,8 @@
     "tenants": "Clinics",
     "branches": "Branches",
     "legalEntities": "Legal entities",
+    "legalEntityOverview": "Legal entity overview",
+    "branchStaff": "Staff and permissions",
     "warehouseConfig": "Warehouse config",
     "rooms": "Exam rooms",
     "vouchers": "Vouchers",

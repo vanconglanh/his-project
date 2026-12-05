@@ -1,0 +1,215 @@
+namespace ProDiabHis.Application.BranchAdmin;
+
+/// <summary>
+/// Quy tac vong doi chi nhanh (Figma 659-26 / 659-170 / 741-97 / 741-163, dac ta dev "Vong doi chi nhanh").
+/// Logic thuan, khong truy cap DB — handler va unit test cung goi.
+/// Chuan bi (DRAFT/CONFIGURING/READY_CHECK) -> Dang hoat dong (ACTIVE) -> Tam ngung (SUSPENDED) / Da dong (CLOSED).
+/// </summary>
+public static class BranchLifecycleRules
+{
+    public const string Close = "close";
+    public const string Suspend = "suspend";
+    public const string Reopen = "reopen";
+
+    public static bool IsValidAction(string? action)
+        => action is Close or Suspend or Reopen;
+
+    public static bool IsPreparing(string? status)
+        => status is "DRAFT" or "CONFIGURING" or "READY_CHECK";
+
+    /// <summary>Kiem tra chuyen trang thai. Tra ve (ma loi, thong bao) hoac null neu hop le.</summary>
+    public static (string Code, string Message)? CheckTransition(string? currentStatus, string action, bool isDefault)
+    {
+        if (!IsValidAction(action))
+            return ("VALIDATION_ERROR", "Thao tác không hợp lệ (close, suspend hoặc reopen).");
+
+        if (currentStatus == "CLOSED")
+            return action == Reopen
+                ? ("BRANCH_CLOSED_CANNOT_REOPEN", "Chi nhánh đã đóng không mở lại được. Chỉ chi nhánh tạm ngưng mới mở lại được.")
+                : ("BRANCH_INVALID_TRANSITION", "Chi nhánh đã đóng.");
+
+        if (action == Reopen)
+            return currentStatus == "SUSPENDED"
+                ? null
+                : ("BRANCH_INVALID_TRANSITION", "Chỉ mở lại được chi nhánh đang tạm ngưng.");
+
+        // Tam ngung / dong
+        if (isDefault)
+            return ("BRANCH_IS_DEFAULT", "Không thể tạm ngưng hoặc đóng chi nhánh mặc định.");
+        if (action == Suspend && currentStatus != "ACTIVE")
+            return ("BRANCH_INVALID_TRANSITION", "Chỉ tạm ngưng được chi nhánh đang hoạt động.");
+        if (action == Close && currentStatus != "ACTIVE" && currentStatus != "SUSPENDED")
+            return ("BRANCH_INVALID_TRANSITION", "Chỉ đóng được chi nhánh đang hoạt động hoặc tạm ngưng.");
+        return null;
+    }
+
+    public static string TargetStatus(string action) => action switch
+    {
+        Close => "CLOSED",
+        Suspend => "SUSPENDED",
+        _ => "ACTIVE"
+    };
+
+    public static string Title(string action, string branchCode, bool canProceed) => action switch
+    {
+        Close => canProceed ? $"Đóng chi nhánh {branchCode}" : $"Chưa đóng được chi nhánh {branchCode}",
+        Suspend => canProceed ? $"Tạm ngưng chi nhánh {branchCode}" : $"Chưa tạm ngưng được chi nhánh {branchCode}",
+        _ => $"Mở lại chi nhánh {branchCode}"
+    };
+
+    /// <summary>Danh sach dieu kien theo hanh dong. Dong/tam ngung: 6 dieu kien; mo lai: 2 dieu kien.</summary>
+    public static List<LifecycleItemDto> BuildItems(string action, BranchLifecycleCounts c)
+    {
+        if (action == Reopen)
+        {
+            var wh = string.IsNullOrWhiteSpace(c.WarehouseCode) ? "Kho chi nhánh" : c.WarehouseCode!;
+            return new List<LifecycleItemDto>
+            {
+                new() { Key = "warehouse_active", Label = $"{wh} còn hoạt động", Passed = c.WarehouseActive, Count = c.WarehouseActive ? 1 : 0,
+                        Detail = c.WarehouseActive ? "Kho còn hoạt động" : "Kho chi nhánh đã ngưng hoặc không tồn tại" },
+                new() { Key = "staff", Label = "Nhân sự được gán", Passed = c.StaffCount > 0, Count = c.StaffCount,
+                        Detail = c.StaffCount > 0 ? $"{c.StaffCount} người, không đổi" : "Chưa có nhân sự nào được gán" },
+            };
+        }
+
+        var whCode = string.IsNullOrWhiteSpace(c.WarehouseCode) ? "Kho chi nhánh" : c.WarehouseCode!;
+        return new List<LifecycleItemDto>
+        {
+            new() { Key = "open_shifts", Label = "Ca đang mở", Passed = c.OpenShifts == 0, Count = c.OpenShifts,
+                    Detail = c.OpenShifts == 0 ? "Không còn ca mở" : $"{c.OpenShifts} ca đang mở" },
+            new() { Key = "stock", Label = "Tồn kho khác 0", Passed = c.StockLines == 0, Count = c.StockLines,
+                    Detail = c.StockLines == 0 ? "Tồn kho bằng 0" : $"{whCode}: {c.StockLines} mặt hàng còn tồn" },
+            new() { Key = "transfers", Label = "Phiếu chuyển kho đang chuyển", Passed = c.TransfersInTransit == 0, Count = c.TransfersInTransit,
+                    Detail = c.TransfersInTransit == 0 ? "Không có phiếu đang chuyển" : $"{c.TransfersInTransit} phiếu" },
+            new() { Key = "draft_invoices", Label = "Hoá đơn Nháp", Passed = c.DraftInvoices == 0, Count = c.DraftInvoices,
+                    Detail = c.DraftInvoices == 0 ? "Không có hoá đơn nháp" : $"{c.DraftInvoices} hoá đơn" },
+            new() { Key = "debts", Label = "Công nợ chưa xử lý", Passed = c.UnsettledDebts == 0, Count = c.UnsettledDebts,
+                    Detail = c.UnsettledDebts == 0 ? "Không có công nợ chưa xử lý" : $"{c.UnsettledDebts} hoá đơn" },
+            new() { Key = "appointments", Label = "Lịch hẹn tương lai", Passed = c.FutureAppointments == 0, Count = c.FutureAppointments,
+                    Detail = c.FutureAppointments == 0 ? "Không có lịch hẹn tương lai" : $"{c.FutureAppointments} lịch hẹn" },
+        };
+    }
+
+    /// <summary>3 dieu kien chuyen Chuan bi -> Dang hoat dong (Figma 741-406).</summary>
+    public static List<LifecycleItemDto> BuildActivationItems(ActivationCounts c) => new()
+    {
+        new() { Key = "warehouse", Label = "Có kho chi nhánh", Passed = c.HasWarehouse, Count = c.HasWarehouse ? 1 : 0,
+                Detail = c.HasWarehouse ? $"{c.WarehouseCode} (tự tạo khi lưu)" : "Chưa có kho chi nhánh" },
+        new() { Key = "catalog", Label = "Có bản cấu hình danh mục", Passed = c.HasCatalogConfig, Count = c.HasCatalogConfig ? 1 : 0,
+                Detail = c.HasCatalogConfig ? $"Sao chép từ {c.CatalogSource}" : "Chưa có bản cấu hình danh mục" },
+        new() { Key = "staff", Label = "Có ít nhất một nhân sự được gán", Passed = c.StaffCount > 0, Count = c.StaffCount,
+                Detail = c.StaffCount > 0 ? $"{c.StaffCount} nhân sự" : "Gán ở màn Nhân sự và phân quyền" },
+    };
+}
+
+/// <summary>Quy tac gan quyen (Figma 659-252 / 741-318): khong tu gan, khong tu nang quyen, vai tro cap phap nhan chi o cot Toan phap nhan.</summary>
+public static class StaffAssignmentRules
+{
+    /// <summary>Vai tro chi gan duoc o cap toan phap nhan (branch_id = NULL).</summary>
+    public static readonly string[] LegalEntityLevelRoleCodes = { "admin", "ke_toan", "quan_ly_he_thong" };
+
+    public static bool IsLegalEntityLevel(string? roleCode)
+        => !string.IsNullOrEmpty(roleCode) && LegalEntityLevelRoleCodes.Contains(roleCode);
+
+    /// <summary>
+    /// Chong leo thang dac quyen: nguoi gan chi duoc cap vai tro co tap quyen la tap con cua tap quyen cua minh;
+    /// vai tro cap phap nhan chi admin moi duoc gan/go. Tra ve (ma loi, thong bao) hoac null neu hop le.
+    /// </summary>
+    public static (string Code, string Message)? CheckGrantAuthority(IEnumerable<string> actorRoleCodes, string? roleCode, bool isSuperAdmin,
+        IEnumerable<string> rolePermissionsActorLacks)
+    {
+        if (isSuperAdmin) return null;
+        var isAdmin = actorRoleCodes.Any(c => string.Equals(c, "admin", StringComparison.OrdinalIgnoreCase)
+                                           || string.Equals(c, "super_admin", StringComparison.OrdinalIgnoreCase));
+        if (IsLegalEntityLevel(roleCode) && !isAdmin)
+            return ("ROLE_GRANT_FORBIDDEN", "Chỉ quản trị viên mới được gán hoặc gỡ vai trò cấp pháp nhân.");
+        if (!isAdmin && rolePermissionsActorLacks.Any())
+            return ("ROLE_GRANT_FORBIDDEN", "Không được cấp vai trò có quyền vượt quá quyền của bạn.");
+        return null;
+    }
+
+    /// <summary>Tra ve (ma loi, thong bao) hoac null neu hop le.</summary>
+    public static (string Code, string Message)? Validate(string actorUserId, string targetUserId, int? branchId, string? roleCode,
+        DateTime startDate, DateTime? endDate)
+    {
+        if (string.Equals(actorUserId, targetUserId, StringComparison.OrdinalIgnoreCase))
+            return ("SELF_ASSIGN_FORBIDDEN", "Không gán hay nâng quyền cho chính mình.");
+        if (string.IsNullOrWhiteSpace(roleCode))
+            return ("VALIDATION_ERROR", "Chọn vai trò cần gán.");
+        if (branchId is null && !IsLegalEntityLevel(roleCode))
+            return ("VALIDATION_ERROR", "Vai trò này phải gán theo chi nhánh cụ thể, không gán toàn pháp nhân.");
+        if (branchId is not null && IsLegalEntityLevel(roleCode))
+            return ("VALIDATION_ERROR", "Vai trò cấp pháp nhân chỉ gán ở cột Toàn pháp nhân.");
+        if (endDate.HasValue && endDate.Value.Date < startDate.Date)
+            return ("VALIDATION_ERROR", "Ngày hết hiệu lực không được trước ngày bắt đầu.");
+        return null;
+    }
+}
+
+/// <summary>Che do "Tat ca chi nhanh" chi xem va duyet — server chan moi thao tac ghi van hanh (Figma 741-596).</summary>
+public static class AllBranchWriteGuard
+{
+    private static readonly string[] OperationalPrefixes =
+    {
+        "/api/v1/encounters", "/api/v1/billings", "/api/v1/payments", "/api/v1/cashier", "/api/v1/prescriptions",
+        "/api/v1/pharmacy", "/api/v1/stock-transfers", "/api/v1/reception", "/api/v1/emr", "/api/v1/einvoices",
+        "/api/v1/internal-referrals", "/api/v1/doctor-schedules", "/api/v1/bil/", "/api/v1/inter-branch-debts",
+    };
+
+    // Duyet phieu van duoc phep o che do Tat ca chi nhanh — chi khop theo TUNG DOAN path (khong Contains chuoi con).
+    private static readonly string[] ApprovalSegments = { "approve", "reject", "approval", "approvals" };
+
+    // Hanh dong chi doc dung POST (tim kiem / in / xem truoc / xuat) khong ghi du lieu van hanh.
+    private static readonly string[] ReadOnlyActionSegments = { "search", "print", "preview", "export", "validate", "check" };
+
+    public static bool IsBlocked(string? method, string? path)
+    {
+        if (string.IsNullOrEmpty(method) || string.IsNullOrEmpty(path)) return false;
+        if (HttpMethods.IsGet(method) || HttpMethods.IsHead(method) || HttpMethods.IsOptions(method)) return false;
+        var p = path.ToLowerInvariant().TrimEnd('/');
+        if (!OperationalPrefixes.Any(prefix => p.StartsWith(prefix, StringComparison.Ordinal))) return false;
+        var segments = p.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        if (segments.Any(sg => ApprovalSegments.Contains(sg))) return false;
+        // Chi mien tru khi doan cuoi la hanh dong chi doc.
+        return !ReadOnlyActionSegments.Contains(segments[^1]);
+    }
+
+    private static class HttpMethods
+    {
+        public static bool IsGet(string m) => string.Equals(m, "GET", StringComparison.OrdinalIgnoreCase);
+        public static bool IsHead(string m) => string.Equals(m, "HEAD", StringComparison.OrdinalIgnoreCase);
+        public static bool IsOptions(string m) => string.Equals(m, "OPTIONS", StringComparison.OrdinalIgnoreCase);
+    }
+}
+
+/// <summary>Quy tac cau hinh phap nhan / ghi de theo chi nhanh (Figma 660-73).</summary>
+public static class LegalEntityConfigRules
+{
+    public const int MaxDebtDays = 365;
+
+    /// <summary>Tra ve thong bao loi hoac null.</summary>
+    public static string? ValidateConfig(string? taxCode, int? debtDays, decimal? pettyCash, string? printName)
+    {
+        if (!ProDiabHis.Application.LegalEntities.LegalEntityRules.IsValidTaxCode(taxCode))
+            return "Mã số thuế phải gồm 10 hoặc 13 chữ số.";
+        if (debtDays is < 0 or > MaxDebtDays)
+            return $"Hạn thanh toán công nợ phải từ 0 đến {MaxDebtDays} ngày.";
+        if (pettyCash is < 0)
+            return "Mức petty cash không được âm.";
+        if (printName is { Length: > 255 })
+            return "Tên in trên phiếu tối đa 255 ký tự.";
+        return null;
+    }
+
+    /// <summary>Tien to chung tu: chu in hoa, so, dau gach; 2-30 ky tu.</summary>
+    public static bool IsValidInvoicePrefix(string? prefix)
+    {
+        if (string.IsNullOrWhiteSpace(prefix)) return false;
+        var v = prefix.Trim();
+        return v.Length is >= 2 and <= 30 && v.All(c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '_');
+    }
+
+    /// <summary>Gia tri hieu luc cua chi nhanh: ghi de rieng, neu null thi lay mac dinh phap nhan.</summary>
+    public static int EffectiveDebtDays(int? branchOverride, int legalEntityDefault) => branchOverride ?? legalEntityDefault;
+    public static decimal EffectivePettyCash(decimal? branchOverride, decimal legalEntityDefault) => branchOverride ?? legalEntityDefault;
+}

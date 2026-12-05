@@ -10,10 +10,16 @@ import { Switch } from "@/components/ui/switch";
 import { useQuery } from "@tanstack/react-query";
 import type { BranchRequest, BranchResponse } from "@/lib/api/branches";
 import { listLegalEntities } from "@/lib/api/legal-entities";
+import { useBranches } from "@/lib/hooks/use-branches";
+import { useActivationConditions } from "@/lib/hooks/use-branch-admin";
+import { cn } from "@/lib/utils";
 
 const schema = z.object({
   code: z.string().min(1, "Bắt buộc"),
   name: z.string().min(1, "Bắt buộc"),
+  short_name: z.string().max(100, "Tối đa 100 ký tự").optional(),
+  invoice_prefix: z.string().max(30, "Tối đa 30 ký tự").optional(),
+  copy_catalog_from: z.string().optional(),
   address: z.string().optional(),
   phone: z.string().optional(),
   email: z.string().email("Email không hợp lệ").optional().or(z.literal("")),
@@ -50,6 +56,7 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
     handleSubmit,
     watch,
     setValue,
+    setError,
     formState: { errors },
   } = useForm<FormData>({
     resolver: zodResolver(schema) as any,
@@ -57,6 +64,9 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
       ? {
           code: branch.code,
           name: branch.name,
+          short_name: branch.short_name ?? "",
+          invoice_prefix: branch.invoice_prefix ?? "",
+          copy_catalog_from: "",
           address: branch.address ?? "",
           phone: branch.phone ?? "",
           email: branch.email ?? "",
@@ -74,6 +84,9 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
       : {
           code: "",
           name: "",
+          short_name: "",
+          invoice_prefix: "",
+          copy_catalog_from: "",
           address: "",
           phone: "",
           email: "",
@@ -91,20 +104,36 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
   });
 
   const { data: legalEntities } = useQuery({ queryKey: ["legal-entities"], queryFn: listLegalEntities });
+  const { data: branchList } = useBranches();
+  const { data: conditions } = useActivationConditions(branch?.id);
+  const codeValue = watch("code");
+  const copyFrom = watch("copy_catalog_from");
+  const copySourceName = copyFrom
+    ? (branchList?.data ?? []).find((b) => String(b.id) === copyFrom)?.code ?? "chi nhánh khác"
+    : "Danh mục pháp nhân";
+  const primaryLegal = (legalEntities ?? []).find((l) => l.is_primary);
   const bhytEnabled = watch("bhyt_enabled");
   const dtqgEnabled = watch("dtqg_enabled");
 
   return (
     <form
       id={formId}
-      onSubmit={handleSubmit((data) =>
+      onSubmit={handleSubmit((data) => {
+        const { copy_catalog_from, ...rest } = data;
+        if (!branch && !data.invoice_prefix?.trim()) {
+          setError("invoice_prefix", { message: "Bắt buộc" });
+          return;
+        }
         onSubmit({
-          ...data,
+          ...rest,
+          invoice_prefix: data.invoice_prefix ? data.invoice_prefix.trim().toUpperCase() : undefined,
+          short_name: data.short_name?.trim() || undefined,
+          copy_catalog_from_branch_id: !branch && copy_catalog_from ? Number(copy_catalog_from) : undefined,
           email: data.email || undefined,
           // Rong = giu nguyen (sua) / phap nhan chinh (tao moi)
           legal_entity_id: data.legal_entity_id ? Number(data.legal_entity_id) : undefined,
-        })
-      )}
+        });
+      })}
       className="space-y-6"
     >
       <div className="grid grid-cols-2 gap-4">
@@ -123,6 +152,11 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
           {errors.name && <p className="text-xs text-destructive">{errors.name.message}</p>}
         </div>
         <div className="space-y-1">
+          <Label htmlFor="short_name">Tên ngắn</Label>
+          <Input id="short_name" placeholder="Tên ngắn dùng trên màn hình" {...register("short_name")} />
+          {errors.short_name && <p className="text-xs text-destructive">{errors.short_name.message}</p>}
+        </div>
+        <div className="space-y-1">
           <Label htmlFor="phone">Điện thoại</Label>
           <Input id="phone" {...register("phone")} />
         </div>
@@ -139,7 +173,53 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
           <Label htmlFor="address">Địa chỉ</Label>
           <Input id="address" {...register("address")} />
         </div>
-        <div className="col-span-2 space-y-1">
+        {!branch && (
+          <>
+            <div className="space-y-1">
+              <Label>Pháp nhân</Label>
+              <Input
+                readOnly
+                disabled
+                value={`${primaryLegal ? primaryLegal.legal_name || primaryLegal.name : "Pháp nhân chính"} (chỉ đọc)`}
+              />
+            </div>
+            <div className="space-y-1">
+              <Label>Kho</Label>
+              <Input readOnly disabled value={`KHO-${(codeValue || "<mã>").toUpperCase()} · tự tạo cùng chi nhánh`} />
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="invoice_prefix">
+                Tiền tố số chứng từ <span className="text-destructive">*</span>
+              </Label>
+              <Input id="invoice_prefix" maxLength={30} className="uppercase" placeholder="HD-D3" {...register("invoice_prefix")} />
+              {errors.invoice_prefix && <p className="text-xs text-destructive">{errors.invoice_prefix.message}</p>}
+              <p className="text-xs text-muted-foreground">Luôn riêng cho từng chi nhánh, không trùng nhau.</p>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="copy_catalog_from">Sao chép danh mục từ</Label>
+              <select
+                id="copy_catalog_from"
+                {...register("copy_catalog_from")}
+                className="h-9 w-full rounded-md border bg-background px-3 text-sm"
+              >
+                <option value="">Danh mục pháp nhân</option>
+                {(branchList?.data ?? []).map((b) => (
+                  <option key={b.id} value={String(b.id)}>
+                    {b.code} · {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </>
+        )}
+        {branch && (
+          <div className="space-y-1">
+            <Label htmlFor="invoice_prefix">Tiền tố số chứng từ</Label>
+            <Input id="invoice_prefix" maxLength={30} className="uppercase" {...register("invoice_prefix")} />
+            {errors.invoice_prefix && <p className="text-xs text-destructive">{errors.invoice_prefix.message}</p>}
+          </div>
+        )}
+        <div className={cn("col-span-2 space-y-1", !branch && "hidden")}>
           <Label htmlFor="legal_entity_id">Pháp nhân</Label>
           <select
             id="legal_entity_id"
@@ -159,6 +239,30 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
             Hoá đơn và XML BHYT của chi nhánh in tên, MST, địa chỉ của pháp nhân; mã CSKCB lấy của chi nhánh.
           </p>
         </div>
+      </div>
+
+      <div className="space-y-2 rounded-lg border p-4">
+        <h3 className="text-sm font-semibold">Điều kiện chuyển sang Đang hoạt động</h3>
+        {branch ? (
+          (conditions?.items ?? []).length === 0 ? (
+            <p className="text-xs text-muted-foreground">Đang kiểm tra điều kiện...</p>
+          ) : (
+            <ul className="space-y-1 text-sm">
+              {conditions!.items.map((it) => (
+                <li key={it.key} className={it.passed ? "text-green-700" : "text-muted-foreground"}>
+                  {it.passed ? "✓" : "○"} {it.label}
+                  {it.detail ? ` — ${it.detail}` : ""}
+                </li>
+              ))}
+            </ul>
+          )
+        ) : (
+          <ul className="space-y-1 text-sm">
+            <li className="text-green-700">✓ Có kho chi nhánh (tự tạo khi lưu)</li>
+            <li className="text-green-700">✓ Có bản cấu hình danh mục (sao chép từ {copySourceName})</li>
+            <li className="text-muted-foreground">○ Có ít nhất một nhân sự được gán (gán ở màn Nhân sự và phân quyền)</li>
+          </ul>
+        )}
       </div>
 
       <div className="space-y-4 rounded-lg border bg-muted/30 p-4">

@@ -63,7 +63,21 @@ public class DrugPriceOverridesController : ControllerBase
                 _ => Problem(result.ErrorMessage, statusCode: 400)
             };
         }
+        await LogPriceChange(result.Value, "Chưa có", ct);
         return StatusCode(201, new { data = result.Value });
+    }
+
+    // Nhat ky thay doi gia/an-hien theo chi nhanh (Figma 741-626, loai "Giá bán chi nhánh"). Loi ghi nhat ky khong lam hong thao tac chinh.
+    private async Task LogPriceChange(DrugPriceOverrideResponse? v, string oldValue, CancellationToken ct)
+    {
+        if (v is null) return;
+        try
+        {
+            await _mediator.Send(new ProDiabHis.Application.BranchAdmin.WriteAdminChangeLogCommand(
+                "BRANCH_PRICE", $"{v.DrugName ?? v.DrugId} · chi nhánh {v.BranchId}", v.BranchId, oldValue,
+                $"{v.Price:N0} ₫" + (v.IsActive ? "" : " (ẩn khỏi chi nhánh)")), ct);
+        }
+        catch (Exception) { /* chi la nhat ky phu */ }
     }
 
     // PUT /api/v1/drug-price-overrides/{id}
@@ -82,6 +96,7 @@ public class DrugPriceOverridesController : ControllerBase
                 _ => Problem(result.ErrorMessage, statusCode: 400)
             };
         }
+        await LogPriceChange(result.Value, "Giá override trước đó", ct);
         return Ok(new { data = result.Value });
     }
 

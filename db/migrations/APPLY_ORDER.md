@@ -480,3 +480,7 @@ Các cột đã ADD vào bảng cũ (tenant_id, updated_by, deleted_at, v.v.) c�
 - `9300_legal_entities.sql`: dung lai `diab_his_sys_clinics` lam PHAP NHAN: them `legal_name`, `tax_code`, `is_primary`, `invoice_email`; moi tenant chua co phap nhan -> tao phap nhan chinh `PN01` tu thong tin tenant; gan `clinic_id` = phap nhan chinh cho chi nhanh dang trong. Idempotent.
 - `9301_warehouse_legal_entity.sql`: `pha_warehouses.legal_entity_id`; backfill kho chi nhanh theo phap nhan cua chi nhanh, kho tong -> phap nhan chinh. Chay sau 9300, truoc khi deploy backend (rang buoc 1 kho tong/phap nhan).
 - `9302_seed_roles_quan_ly_kho_nhan_su_chi_nhanh.sql`: vai tro he thong `quan_ly_kho` (Quản lý kho) va `nhan_su_chi_nhanh` (Nhân sự chi nhánh) + gan quyen. Idempotent.
+
+## Quan tri phan cap phap nhan / chi nhanh theo Figma (9303) - 2026-12-05
+
+- `9303_branch_hierarchy_admin.sql`: phap nhan them `print_name`, `license_no`, `dtqg_link_code`, `default_debt_days`, `default_petty_cash`; chi nhanh them `short_name`, `invoice_prefix`, `debt_days`, `petty_cash_limit`; bang moi `diab_his_sec_user_branch_roles` (ma tran nguoi dung x chi nhanh x vai tro, backfill tu user_branches x user_roles), `diab_his_sys_admin_change_logs` (nhat ky thay doi, chi ghi them), `diab_his_sec_patient_access_logs`. Chay sau 9302, truoc khi deploy backend. Idempotent.
