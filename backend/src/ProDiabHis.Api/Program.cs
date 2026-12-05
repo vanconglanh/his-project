@@ -308,6 +308,11 @@ try
         "qr-expire",
         j => j.ExecuteAsync(),
         "*/5 * * * *");
+    // #35 review r1 B1: cap/thu hoi vai tro theo ngay hieu luc cua bang gan chi nhanh
+    RecurringJob.AddOrUpdate<ProDiabHis.Infrastructure.Jobs.StaffRoleEffectiveSyncJob>(
+        "staff-role-effective-sync",
+        j => j.ExecuteAsync(),
+        "7 * * * *");
     RecurringJob.AddOrUpdate<ProDiabHis.Infrastructure.Jobs.EInvoiceRetryJob>(
         "einvoice-retry",
         j => j.ExecuteAsync(),

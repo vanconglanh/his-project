@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Plus, Star } from "lucide-react";
@@ -58,11 +58,16 @@ export function LegalEntitiesClient() {
 
   const current: LegalEntity | undefined = typeof selected === "number" ? list?.find((l) => l.id === selected) : undefined;
 
+  // UAT r3 S1-E20: bấm Lưu 2 lần nhanh gửi 2 POST vì isPending chưa kịp cập nhật → chặn bằng ref đồng bộ.
+  const savingRef = useRef(false);
   const save = useMutation({
     mutationFn: () => saveLegalEntity(typeof selected === "number" ? selected : null, draft),
+    onSettled: () => { savingRef.current = false; },
     onSuccess: (x) => {
       toast.success("Đã lưu pháp nhân");
       qc.invalidateQueries({ queryKey: ["legal-entities"] });
+      // Panel Cấu hình pháp nhân hiển thị MST từ cache riêng → làm mới để không hiện/ghi giá trị cũ.
+      qc.invalidateQueries({ queryKey: ["legal-entity-config"] });
       setSelected(x.id);
     },
     onError: (e) => toast.error(errMsg(e)),
@@ -147,7 +152,12 @@ export function LegalEntitiesClient() {
       </div>
 
       {selected !== null && (
-        <form className="rounded-xl border bg-card p-4 space-y-4 h-fit" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <form className="rounded-xl border bg-card p-4 space-y-4 h-fit" onSubmit={(e) => {
+          e.preventDefault();
+          if (savingRef.current) return;
+          savingRef.current = true;
+          save.mutate();
+        }}>
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-semibold">{selected === "new" ? "Pháp nhân mới" : `${draft.code} · ${draft.name}`}</h3>
             {current && !current.is_primary && (
@@ -156,12 +166,13 @@ export function LegalEntitiesClient() {
               </Button>
             )}
           </div>
-          {current && detail && (
+          {current && (
+            // UAT r3 S1-L11: luôn hiện khối Chi nhánh / Kho tổng (số đếm lấy từ danh sách khi chi tiết chưa tải xong)
             <div className="rounded-lg bg-muted/40 p-3 text-xs space-y-1">
-              <div><span className="font-medium">Chi nhánh ({detail.branches.length}):</span>{" "}
-                {detail.branches.length === 0 ? "chưa có" : detail.branches.map((b) => b.name).join(", ")}</div>
-              <div><span className="font-medium">Kho tổng ({detail.central_warehouses.length}):</span>{" "}
-                {detail.central_warehouses.length === 0 ? "chưa có" : detail.central_warehouses.map((w) => w.name).join(", ")}</div>
+              <div><span className="font-medium">Chi nhánh ({detail ? detail.branches.length : current.branch_count}):</span>{" "}
+                {!detail ? "đang tải…" : detail.branches.length === 0 ? "chưa có" : detail.branches.map((b) => `${b.code} · ${b.name}`).join(", ")}</div>
+              <div><span className="font-medium">Kho tổng ({detail ? detail.central_warehouses.length : current.central_warehouse_count}):</span>{" "}
+                {!detail ? "đang tải…" : detail.central_warehouses.length === 0 ? "chưa có" : detail.central_warehouses.map((w) => `${w.code} · ${w.name}`).join(", ")}</div>
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">

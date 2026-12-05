@@ -16,7 +16,11 @@ export function useSaveLegalEntityConfig(id: number) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: SaveLegalEntityConfigRequest) => saveLegalEntityConfig(id, body),
-    onSuccess: () => qc.invalidateQueries({ queryKey: ["legal-entity-config", id] }),
+    // MST / tên hiển thị dùng chung với form Thông tin pháp nhân → làm mới cả 2 cache.
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ["legal-entity-config", id] });
+      qc.invalidateQueries({ queryKey: ["legal-entities"] });
+    },
   });
 }
 

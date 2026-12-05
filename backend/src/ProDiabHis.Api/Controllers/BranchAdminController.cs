@@ -85,7 +85,12 @@ public class BranchAdminController : ControllerBase
     {
         var r = await _mediator.Send(new RevokeStaffAssignmentCommand(id), ct);
         if (!r.IsSuccess)
-            return StatusCode(r.ErrorCode == "ASSIGNMENT_NOT_FOUND" ? 404 : 422,
+            return StatusCode(r.ErrorCode switch
+                {
+                    "ASSIGNMENT_NOT_FOUND" => 404,
+                    "BRANCH_FORBIDDEN" or "ROLE_GRANT_FORBIDDEN" => 403,
+                    _ => 422
+                },
                 new { error = new { code = r.ErrorCode, message = r.ErrorMessage } });
         return NoContent();
     }

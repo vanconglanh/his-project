@@ -120,7 +120,6 @@ function CopyCatalogDialog({ open, onOpenChange, targetId, branches }: {
   const copy = useCopyBranchCatalog();
   const [mode, setMode] = useState<"legal" | "branch">("legal");
   const [sourceId, setSourceId] = useState<number | null>(null);
-  const [include, setInclude] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const sources = branches.filter((b) => b.id !== targetId);
   const target = branches.find((b) => b.id === targetId);
@@ -130,7 +129,7 @@ function CopyCatalogDialog({ open, onOpenChange, targetId, branches }: {
     const src = mode === "branch" ? (sourceId ?? sources[0]?.id ?? null) : null;
     if (mode === "branch" && src == null) { setErr("Chọn chi nhánh nguồn."); return; }
     copy.mutate(
-      { target_branch_id: targetId, source_branch_id: src, include_overrides: mode === "branch" && include },
+      { target_branch_id: targetId, source_branch_id: src, include_overrides: mode === "branch" },
       { onSuccess: () => { toast.success("Đã sao chép cấu hình danh mục"); onOpenChange(false); },
         onError: (e) => setErr(apiErrorOf(e).message) },
     );
@@ -153,7 +152,7 @@ function CopyCatalogDialog({ open, onOpenChange, targetId, branches }: {
           </label>
           <label className="flex items-start gap-2 text-sm">
             <input type="radio" name="src" checked={mode === "branch"} onChange={() => setMode("branch")} />
-            <span><b>Chi nhánh khác</b></span>
+            <span><b>Chi nhánh khác</b><br /><span className="text-xs text-muted-foreground">Gồm giá riêng và hàng không bán</span></span>
           </label>
           {mode === "branch" && (
             <div className="space-y-2 pl-6">
@@ -161,10 +160,6 @@ function CopyCatalogDialog({ open, onOpenChange, targetId, branches }: {
                 value={sourceId ?? sources[0]?.id ?? ""} onChange={(e) => setSourceId(Number(e.target.value))}>
                 {sources.map((b) => <option key={b.id} value={b.id}>{b.label}</option>)}
               </select>
-              <label className="flex items-center gap-2 text-sm">
-                <input type="checkbox" checked={include} onChange={(e) => setInclude(e.target.checked)} />
-                Gồm giá riêng và hàng không bán
-              </label>
             </div>
           )}
           {err && <p role="alert" className="text-sm text-destructive">{err}</p>}

@@ -17,6 +17,33 @@ public static class BranchLifecycleRules
     public static bool IsPreparing(string? status)
         => status is "DRAFT" or "CONFIGURING" or "READY_CHECK";
 
+    /// <summary>
+    /// Kich hoat go-live (POST /branches/{id}/activate) chi cho chi nhanh dang Chuan bi (review r1 M1).
+    /// status null (du lieu cu) / ACTIVE (goi lai, idempotent) -> giu hanh vi cu (cho phep).
+    /// </summary>
+    public static (string Code, string Message)? CheckActivate(string? status)
+    {
+        if (status is null or "ACTIVE" || IsPreparing(status)) return null;
+        return status switch
+        {
+            "CLOSED" => ("BRANCH_CLOSED_CANNOT_REOPEN", "Chi nhánh đã đóng không mở lại được."),
+            "SUSPENDED" => ("BRANCH_INVALID_TRANSITION", "Chi nhánh đang tạm ngưng — dùng thao tác Mở lại."),
+            _ => ("BRANCH_INVALID_TRANSITION", "Trạng thái chi nhánh không cho phép kích hoạt.")
+        };
+    }
+
+    /// <summary>
+    /// PATCH /branches/{id}/status (bat/tat is_active) khong duoc dung cho chi nhanh Da dong / Tam ngung —
+    /// phai qua close/suspend/reopen de tranh lech status va is_active (review r1 M1).
+    /// </summary>
+    public static (string Code, string Message)? CheckSetActiveFlag(string? status, bool isActive)
+        => !isActive ? null : status switch
+        {
+            "CLOSED" => ("BRANCH_CLOSED_CANNOT_REOPEN", "Chi nhánh đã đóng không mở lại được."),
+            "SUSPENDED" => ("BRANCH_INVALID_TRANSITION", "Chi nhánh đang tạm ngưng — dùng thao tác Mở lại hoặc Đóng."),
+            _ => null
+        };
+
     /// <summary>Kiem tra chuyen trang thai. Tra ve (ma loi, thong bao) hoac null neu hop le.</summary>
     public static (string Code, string Message)? CheckTransition(string? currentStatus, string action, bool isDefault)
     {
@@ -128,6 +155,22 @@ public static class StaffAssignmentRules
         return null;
     }
 
+    /// <summary>
+    /// Dong gan co hieu luc vao ngay <paramref name="today"/>: start &lt;= today &lt;= end (end null = khong thoi han).
+    /// Chi dong co hieu luc moi duoc dong bo vao user_roles (review r1 B1).
+    /// </summary>
+    public static bool IsEffective(DateTime startDate, DateTime? endDate, DateTime today)
+        => startDate.Date <= today.Date && (endDate is null || endDate.Value.Date >= today.Date);
+
+    /// <summary>
+    /// Chan go vai tro admin cuoi cung cua tenant (review r1 M5). <paramref name="otherAdminCount"/> = so user KHAC
+    /// van con vai tro admin; <paramref name="willRemoveRealRole"/> = thao tac nay se xoa user_roles.
+    /// </summary>
+    public static (string Code, string Message)? CheckLastAdmin(string? roleCode, bool willRemoveRealRole, int otherAdminCount)
+        => willRemoveRealRole && string.Equals(roleCode, "admin", StringComparison.OrdinalIgnoreCase) && otherAdminCount <= 0
+            ? ("LAST_ADMIN_FORBIDDEN", "Không gỡ được quản trị viên cuối cùng của phòng khám.")
+            : null;
+
     /// <summary>Tra ve (ma loi, thong bao) hoac null neu hop le.</summary>
     public static (string Code, string Message)? Validate(string actorUserId, string targetUserId, int? branchId, string? roleCode,
         DateTime startDate, DateTime? endDate)
@@ -201,6 +244,13 @@ public static class LegalEntityConfigRules
         return null;
     }
 
+    /// <summary>Payload co truong khong nhan dien duoc (vd defaultDebtDays thay vi default_debt_days) → thong bao loi, null neu sach.</summary>
+    public static string? CheckUnknownFields(IReadOnlyDictionary<string, System.Text.Json.JsonElement>? unknown)
+    {
+        if (unknown is null || unknown.Count == 0) return null;
+        return "Trường không hợp lệ: " + string.Join(", ", unknown.Keys.OrderBy(k => k, StringComparer.Ordinal)) + ".";
+    }
+
     /// <summary>Tien to chung tu: chu in hoa, so, dau gach; 2-30 ky tu.</summary>
     public static bool IsValidInvoicePrefix(string? prefix)
     {
@@ -208,6 +258,10 @@ public static class LegalEntityConfigRules
         var v = prefix.Trim();
         return v.Length is >= 2 and <= 30 && v.All(c => c is (>= 'A' and <= 'Z') or (>= '0' and <= '9') or '-' or '_');
     }
+
+    /// <summary>Ngu nghia PATCH cho truong chuoi: null = giu gia tri hien tai, rong/khoang trang = xoa (null), con lai = Trim.</summary>
+    public static string? Patch(string? incoming, string? current)
+        => incoming is null ? current : (string.IsNullOrWhiteSpace(incoming) ? null : incoming.Trim());
 
     /// <summary>Gia tri hieu luc cua chi nhanh: ghi de rieng, neu null thi lay mac dinh phap nhan.</summary>
     public static int EffectiveDebtDays(int? branchOverride, int legalEntityDefault) => branchOverride ?? legalEntityDefault;

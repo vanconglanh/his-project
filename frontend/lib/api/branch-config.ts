@@ -23,11 +23,13 @@ export interface LegalEntityConfig {
   branches: BranchOverride[];
 }
 
+/** PATCH: không gửi / null = giữ nguyên, chuỗi rỗng = xoá. */
 export interface SaveLegalEntityConfigRequest {
-  print_name: string | null;
-  tax_code: string | null;
-  license_no: string | null;
-  dtqg_link_code: string | null;
+  print_name?: string | null;
+  /** MST chỉ sửa ở form Thông tin pháp nhân — màn cấu hình không gửi trường này. */
+  tax_code?: string | null;
+  license_no?: string | null;
+  dtqg_link_code?: string | null;
   default_debt_days: number | null;
   default_petty_cash: number | null;
 }

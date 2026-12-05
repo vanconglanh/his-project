@@ -69,7 +69,10 @@ export function AssignRoleDialog({ open, onOpenChange, matrix, defaultUserId }: 
       <DialogContent>
         <DialogHeader>
           <DialogTitle>Thêm gán quyền</DialogTitle>
-          <DialogDescription>Chỉ Quản trị cấp pháp nhân gán. Mọi thay đổi được ghi nhật ký.</DialogDescription>
+          <DialogDescription>
+            Chỉ Quản trị cấp pháp nhân gán. Mọi thay đổi được ghi nhật ký. Vai trò áp dụng cho mọi chi nhánh người dùng
+            được vào; ngày bắt đầu ở tương lai sẽ được cấp khi tới ngày, hết hiệu lực thì tự thu hồi.
+          </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1">

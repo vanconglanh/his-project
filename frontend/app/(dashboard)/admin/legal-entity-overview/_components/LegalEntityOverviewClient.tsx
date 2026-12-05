@@ -7,6 +7,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
+import { AdminForbidden, apiErrorOf } from "@/components/domain/AdminStates";
 
 const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
 
@@ -42,8 +43,9 @@ function StatCard({ title, value, note, warn }: { title: string; value: string; 
 export function LegalEntityOverviewClient() {
   const [branchId, setBranchId] = useState<number | null>(null);
   const { data: branchList } = useBranches();
-  const { data, isLoading, isError, refetch } = useLegalEntityOverview(branchId);
-  const branches = branchList?.data ?? [];
+  const { data, isLoading, isError, error, refetch } = useLegalEntityOverview(branchId);
+  // Bộ chọn chỉ liệt kê chi nhánh đang vận hành (Đang hoạt động / Tạm ngưng), khớp với thẻ chi nhánh (Figma 657-4)
+  const branches = (branchList?.data ?? []).filter((b) => b.status === "ACTIVE" || b.status === "SUSPENDED");
 
   const picker = (
     <select
@@ -70,6 +72,15 @@ export function LegalEntityOverviewClient() {
           ))}
         </div>
         <Skeleton className="h-40 w-full" />
+      </div>
+    );
+  }
+
+  if (isError && apiErrorOf(error).status === 403) {
+    return (
+      <div className="space-y-6">
+        <div className="flex items-center gap-2">{picker}</div>
+        <AdminForbidden description="Tài khoản của bạn không có vai trò ở chi nhánh này. Liên hệ Quản lý hệ thống cấp pháp nhân để được gán." />
       </div>
     );
   }

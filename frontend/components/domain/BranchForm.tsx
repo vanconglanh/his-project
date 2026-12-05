@@ -130,6 +130,9 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
           short_name: data.short_name?.trim() || undefined,
           copy_catalog_from_branch_id: !branch && copy_catalog_from ? Number(copy_catalog_from) : undefined,
           email: data.email || undefined,
+          // UAT r3 FIG-117-E: chuỗi rỗng không parse được thành ngày ở backend (400) → gửi null
+          bhyt_contract_valid_from: data.bhyt_contract_valid_from || null,
+          bhyt_contract_valid_to: data.bhyt_contract_valid_to || null,
           // Rong = giu nguyen (sua) / phap nhan chinh (tao moi)
           legal_entity_id: data.legal_entity_id ? Number(data.legal_entity_id) : undefined,
         });
@@ -193,7 +196,9 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
               </Label>
               <Input id="invoice_prefix" maxLength={30} className="uppercase" placeholder="HD-D3" {...register("invoice_prefix")} />
               {errors.invoice_prefix && <p className="text-xs text-destructive">{errors.invoice_prefix.message}</p>}
-              <p className="text-xs text-muted-foreground">Luôn riêng cho từng chi nhánh, không trùng nhau.</p>
+              <p className="text-xs text-muted-foreground">
+                Luôn riêng cho từng chi nhánh, không trùng nhau. Hiện chỉ lưu, chưa áp dụng vào đánh số chứng từ.
+              </p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="copy_catalog_from">Sao chép danh mục từ</Label>
