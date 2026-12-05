@@ -22,6 +22,7 @@ public record SaveLegalEntityConfigCommand(int LegalEntityId, SaveLegalEntityCon
 public record SaveBranchOverrideCommand(int LegalEntityId, int BranchId, SaveBranchOverrideRequest Request) : IRequest<Result<LegalEntityConfigDto>>;
 public record GetBranchCatalogQuery(int BranchId, string? Q) : IRequest<Result<BranchCatalogDto>>;
 public record CopyBranchCatalogCommand(CopyCatalogRequest Request) : IRequest<Result<BranchCatalogDto>>;
+public record SaveBranchCatalogCommand(SaveBranchCatalogRequest Request) : IRequest<Result<BranchCatalogDto>>;
 public record ListAdminChangeLogsQuery(string? Type, int? BranchId, int Page, int PageSize) : IRequest<Result<List<AdminChangeLogDto>>>;
 public record ListPatientAccessLogsQuery(int Page, int PageSize) : IRequest<Result<List<PatientAccessLogDto>>>;
 
@@ -278,7 +279,7 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
         var transfers = (await conn.QueryAsync<dynamic>(
             @"SELECT 'Chuyển kho' AS kind, t.transfer_no AS doc_no, CONCAT(COALESCE(bf.code, '?'), ' → ', COALESCE(bt.code, '?')) AS branch_label,
                      NULL AS maker_name, COALESCE(t.requested_at, t.created_at) AS at_time,
-                     t.from_branch_id AS from_id, t.to_branch_id AS to_id
+                     t.from_branch_id AS from_id, t.to_branch_id AS to_id, CAST(t.id AS CHAR) AS doc_id
                 FROM diab_his_pha_stock_transfers t
                 LEFT JOIN diab_his_sys_branches bf ON bf.id = t.from_branch_id
                 LEFT JOIN diab_his_sys_branches bt ON bt.id = t.to_branch_id
@@ -286,6 +287,11 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
                  AND (@branchId IS NULL OR t.from_branch_id = @branchId OR t.to_branch_id = @branchId)
                ORDER BY at_time", new { tenantId, branchId = q.BranchId }))
             .Where(r => !scoped || allowed.Contains((int)(r.from_id ?? 0)) || allowed.Contains((int)(r.to_id ?? 0))).ToList();
+
+        // Dem phieu cho duyet theo tung the chi nhanh (phieu chuyen kho di/den chi nhanh do).
+        var transferEnds = transfers.Select(r => ((int?)r.from_id, (int?)r.to_id)).ToList();
+        foreach (var card in dto.Branches)
+            card.PendingCount = OverviewRules.CountPendingForBranch(card.BranchId, transferEnds);
 
         var now = DateTime.Now;
         var pending = new List<OverviewPendingDto>();
@@ -295,6 +301,7 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
             var hours = at.HasValue ? (now - at.Value).TotalHours : 0;
             pending.Add(new OverviewPendingDto
             {
+                DocType = "TRANSFER", DocId = (string?)r.doc_id,
                 Kind = (string)r.kind, DocNo = (string?)r.doc_no ?? "", BranchLabel = (string)r.branch_label,
                 MakerName = null, SubmittedAt = at, WaitingHours = Math.Max(0, Math.Round(hours, 1)), OverOneDay = hours > 24
             });
@@ -304,7 +311,7 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
         if (!q.BranchId.HasValue && !scoped)
         {
             var approvals = await conn.QueryAsync<dynamic>(
-                @"SELECT doc_type, doc_no, warehouse_label, maker_name, submitted_at,
+                @"SELECT doc_type, doc_id, doc_no, warehouse_label, maker_name, submitted_at,
                          TIMESTAMPDIFF(MINUTE, submitted_at, UTC_TIMESTAMP()) AS waiting_min
                     FROM diab_his_pha_approval_requests
                    WHERE tenant_id = @tenantId AND status = 'PENDING' AND doc_type <> 'TRANSFER'
@@ -319,6 +326,7 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
                 };
                 pending.Add(new OverviewPendingDto
                 {
+                    DocType = (string?)r.doc_type ?? "", DocId = r.doc_id == null ? null : Convert.ToString(r.doc_id),
                     Kind = kind, DocNo = (string?)r.doc_no ?? "", BranchLabel = (string?)r.warehouse_label ?? "",
                     MakerName = (string?)r.maker_name, SubmittedAt = (DateTime?)r.submitted_at,
                     WaitingHours = Math.Round(mins / 60.0, 1), OverOneDay = mins > 24 * 60
@@ -998,6 +1006,67 @@ public class CopyBranchCatalogHandler : IRequestHandler<CopyBranchCatalogCommand
         tx.Commit();
 
         return Result<BranchCatalogDto>.Success(await BranchCatalogData.LoadAsync(conn, tenantId, r.TargetBranchId, null, sourceLabel));
+    }
+}
+
+/// <summary>
+/// Nut "Luu" man Danh muc va gia chi nhanh (UAT R4 BUG-4): moi dong sua -> xoa mem gia rieng hien hanh cua (thuoc, chi nhanh)
+/// roi ghi dong moi neu khong phai gia chuan. Mot transaction, ghi nhat ky BRANCH_CATALOG.
+/// </summary>
+public class SaveBranchCatalogHandler : IRequestHandler<SaveBranchCatalogCommand, Result<BranchCatalogDto>>
+{
+    private readonly IDapperConnectionFactory _db;
+    private readonly ICurrentUser _user;
+    private readonly IBranchProvider _branch;
+    private readonly IPermissionChecker _perm;
+    public SaveBranchCatalogHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
+    { _db = db; _user = user; _branch = branch; _perm = perm; }
+
+    public async Task<Result<BranchCatalogDto>> Handle(SaveBranchCatalogCommand cmd, CancellationToken ct)
+    {
+        var r = cmd.Request;
+        if (!BranchAdminScope.CanAccess(_perm, _branch, r.BranchId))
+            return Result<BranchCatalogDto>.Failure("BRANCH_FORBIDDEN", BranchAdminScope.ForbiddenMessage);
+        var items = r.Items ?? new List<SaveCatalogItem>();
+        var err = BranchCatalogRules.Validate(items);
+        if (err != null) return Result<BranchCatalogDto>.Failure("VALIDATION_ERROR", err);
+
+        var tenantId = _user.TenantId!.Value;
+        using var conn = BranchAdminSql.Open(_db);
+        var b = await BranchAdminSql.GetBranchAsync(conn, tenantId, r.BranchId);
+        if (b == null) return Result<BranchCatalogDto>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh");
+        if ((string?)b.status == "CLOSED")
+            return Result<BranchCatalogDto>.Failure("BRANCH_CLOSED", "Không sửa danh mục và giá của chi nhánh đã đóng.");
+
+        if (conn.State != ConnectionState.Open) conn.Open();
+        using var tx = conn.BeginTransaction();
+        foreach (var it in items)
+        {
+            var std = await conn.ExecuteScalarAsync<decimal?>(
+                "SELECT COALESCE(price, 0) FROM diab_his_pha_drugs WHERE tenant_id = @tenantId AND ID = @drugId AND deleted_at IS NULL",
+                new { tenantId, drugId = it.DrugId }, tx);
+            if (std == null)
+                return Result<BranchCatalogDto>.Failure("DRUG_NOT_FOUND", $"Không tìm thấy hàng hoá {it.DrugId}");
+
+            await conn.ExecuteAsync(
+                @"UPDATE diab_his_pha_drug_branch_prices SET deleted_at = NOW()
+                   WHERE tenant_id = @tenantId AND scope = 'BRANCH' AND branch_id = @branchId AND drug_id = @drugId AND deleted_at IS NULL",
+                new { tenantId, branchId = r.BranchId, drugId = it.DrugId }, tx);
+
+            var ov = BranchCatalogRules.ToOverride(it.BranchPrice, it.Sold, std.Value);
+            if (ov == null) continue;
+            await conn.ExecuteAsync(
+                @"INSERT INTO diab_his_pha_drug_branch_prices
+                    (id, tenant_id, drug_id, scope, branch_id, group_id, price, is_active, effective_from, effective_to, note, created_at, updated_at)
+                  VALUES (UUID(), @tenantId, @drugId, 'BRANCH', @branchId, NULL, @price, @active, CURDATE(), NULL, NULL, NOW(), NOW())",
+                new { tenantId, drugId = it.DrugId, branchId = r.BranchId, price = ov.Value.Price, active = ov.Value.IsActive }, tx);
+        }
+        if (items.Count > 0)
+            await AdminChangeLog.WriteAsync(conn, tenantId, _user, "BRANCH_CATALOG", $"Danh mục · {b.code}", r.BranchId,
+                "—", $"Sửa giá / bán tại chi nhánh: {items.Count} hàng", tx);
+        tx.Commit();
+
+        return Result<BranchCatalogDto>.Success(await BranchCatalogData.LoadAsync(conn, tenantId, r.BranchId, null, (string?)b.catalog_source));
     }
 }
 

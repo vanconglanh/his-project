@@ -1,6 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { useBranchStore } from "@/lib/stores/branch-store";
 import { useBranches } from "@/lib/hooks/use-branches";
 import { useLegalEntityOverview } from "@/lib/hooks/use-branch-admin";
 import { Card, CardContent } from "@/components/ui/card";
@@ -19,6 +25,17 @@ const STATUS_LABEL: Record<string, string> = {
   SUSPENDED: "Tạm ngưng",
   CLOSED: "Đã đóng",
 };
+
+/** Link "Mở phiếu" (Figma 657-4 ④) — cùng quy tắc docHref của hàng đợi duyệt kho. */
+export function pendingHref(p: { doc_type: string; doc_id: string | null }): string {
+  if (!p.doc_id) return "/pharmacy/approvals";
+  switch (p.doc_type) {
+    case "TRANSFER": return `/pharmacy/stock-transfers/${p.doc_id}`;
+    case "PO": return `/pharmacy/purchase-orders/${p.doc_id}`;
+    case "GRN": return `/pharmacy/grn/${p.doc_id}`;
+    default: return `/pharmacy/stocktakes/${p.doc_id}`;
+  }
+}
 
 function waitingText(h: number): string {
   if (h < 1) return "dưới 1 giờ";
@@ -44,6 +61,17 @@ export function LegalEntityOverviewClient() {
   const [branchId, setBranchId] = useState<number | null>(null);
   const { data: branchList } = useBranches();
   const { data, isLoading, isError, error, refetch } = useLegalEntityOverview(branchId);
+  const setActiveBranch = useBranchStore((s) => s.setActiveBranch);
+  const qc = useQueryClient();
+  const router = useRouter();
+
+  // "Vào chi nhánh" (Figma 657-4 ③): đổi ngữ cảnh làm việc sang chi nhánh đó rồi về trang chính
+  const enterBranch = (id: number, name: string) => {
+    setActiveBranch(id, name);
+    qc.clear();
+    toast.success(`Đã chuyển sang chi nhánh ${name}`);
+    router.push("/");
+  };
   // Bộ chọn chỉ liệt kê chi nhánh đang vận hành (Đang hoạt động / Tạm ngưng), khớp với thẻ chi nhánh (Figma 657-4)
   const branches = (branchList?.data ?? []).filter((b) => b.status === "ACTIVE" || b.status === "SUSPENDED");
 
@@ -139,7 +167,20 @@ export function LegalEntityOverviewClient() {
                 </dd>
                 <dt className="text-muted-foreground">Công nợ quá hạn</dt>
                 <dd className="text-right">{vnd(b.overdue_debt)}</dd>
+                <dt className="text-muted-foreground">Phiếu chờ duyệt</dt>
+                <dd className={cn("text-right", (b.pending_count ?? 0) > 0 && "font-medium text-amber-700")}>
+                  {b.pending_count ?? 0}
+                </dd>
               </dl>
+              <Button
+                variant="outline"
+                size="sm"
+                className="w-full"
+                disabled={b.status !== "ACTIVE"}
+                onClick={() => enterBranch(b.branch_id, b.name)}
+              >
+                Vào chi nhánh
+              </Button>
             </CardContent>
           </Card>
         ))}
@@ -157,12 +198,13 @@ export function LegalEntityOverviewClient() {
                 <th className="p-2">Người lập</th>
                 <th className="p-2">Chờ</th>
                 <th className="p-2">Trạng thái</th>
+                <th className="p-2 text-right">Thao tác</th>
               </tr>
             </thead>
             <tbody>
               {data.pending.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="p-6 text-center text-muted-foreground">
+                  <td colSpan={7} className="p-6 text-center text-muted-foreground">
                     Không có phiếu nào đang chờ duyệt.
                   </td>
                 </tr>
@@ -181,6 +223,11 @@ export function LegalEntityOverviewClient() {
                       >
                         {p.over_one_day ? "Quá 1 ngày" : "Chờ duyệt"}
                       </Badge>
+                    </td>
+                    <td className="p-2 text-right">
+                      <Link className="text-primary hover:underline" href={pendingHref(p)}>
+                        Mở phiếu
+                      </Link>
                     </td>
                   </tr>
                 ))

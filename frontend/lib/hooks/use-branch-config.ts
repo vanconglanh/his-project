@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  copyBranchCatalog, getBranchCatalog, getLegalEntityConfig, saveBranchOverride, saveLegalEntityConfig,
-  type CopyCatalogRequest, type SaveBranchOverrideRequest, type SaveLegalEntityConfigRequest,
+  copyBranchCatalog, getBranchCatalog, getLegalEntityConfig, saveBranchCatalog, saveBranchOverride, saveLegalEntityConfig,
+  type CopyCatalogRequest, type SaveCatalogItem, type SaveBranchOverrideRequest, type SaveLegalEntityConfigRequest,
 } from "@/lib/api/branch-config";
 
 export function useLegalEntityConfig(id: number | null) {
@@ -37,6 +37,14 @@ export function useBranchCatalog(branchId: number | null, q: string) {
     queryKey: ["branch-catalog", branchId, q],
     queryFn: () => getBranchCatalog(branchId!, q),
     enabled: branchId != null,
+  });
+}
+
+export function useSaveBranchCatalog() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: { branch_id: number; items: SaveCatalogItem[] }) => saveBranchCatalog(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["branch-catalog"] }),
   });
 }
 

@@ -1,5 +1,40 @@
 namespace ProDiabHis.Application.BranchAdmin;
 
+/// <summary>Quy tac luu bang Danh muc va gia chi nhanh (Figma 660-216, UAT R4 BUG-4).</summary>
+public static class BranchCatalogRules
+{
+    public const int MaxItems = 1000;
+
+    /// <summary>Tra ve thong bao loi (tieng Viet) hoac null neu hop le.</summary>
+    public static string? Validate(IReadOnlyCollection<SaveCatalogItem> items)
+    {
+        if (items.Count > MaxItems) return $"Mỗi lần lưu tối đa {MaxItems} hàng.";
+        if (items.Any(i => string.IsNullOrWhiteSpace(i.DrugId))) return "Thiếu mã hàng hoá.";
+        if (items.Any(i => i.BranchPrice < 0m)) return "Giá chi nhánh không được âm.";
+        if (items.GroupBy(i => i.DrugId).Any(g => g.Count() > 1)) return "Một hàng hoá chỉ được sửa một lần mỗi lần lưu.";
+        return null;
+    }
+
+    /// <summary>
+    /// Dong gia rieng can ghi. null = ve gia chuan (khong ghi). Ban + gia trong/bang gia chuan => gia chuan.
+    /// Khong ban => ghi is_active = 0 (gia = gia nhap hoac gia chuan).
+    /// </summary>
+    public static (decimal Price, bool IsActive)? ToOverride(decimal? branchPrice, bool sold, decimal standardPrice)
+    {
+        if (!sold) return (branchPrice ?? standardPrice, false);
+        if (branchPrice == null || branchPrice.Value == standardPrice) return null;
+        return (branchPrice.Value, true);
+    }
+}
+
+/// <summary>Quy tac thuan cho man 01.1 Tong quan phap nhan (Figma 657-4).</summary>
+public static class OverviewRules
+{
+    /// <summary>So phieu chuyen kho cho duyet co chi nhanh di HOAC den la <paramref name="branchId"/> (moi phieu dem 1 lan).</summary>
+    public static int CountPendingForBranch(int branchId, IEnumerable<(int? From, int? To)> transfers)
+        => transfers.Count(t => t.From == branchId || t.To == branchId);
+}
+
 /// <summary>
 /// Quy tac vong doi chi nhanh (Figma 659-26 / 659-170 / 741-97 / 741-163, dac ta dev "Vong doi chi nhanh").
 /// Logic thuan, khong truy cap DB — handler va unit test cung goi.
