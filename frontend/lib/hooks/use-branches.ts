@@ -1,5 +1,6 @@
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { getErrorMessage } from "@/lib/utils/errors";
 import {
   listBranches,
   getBranch,
@@ -59,7 +60,7 @@ export function useCreateBranch() {
       qc.invalidateQueries({ queryKey: branchKeys.all });
       toast.success("Đã tạo chi nhánh");
     },
-    onError: () => toast.error("Tạo chi nhánh thất bại"),
+    onError: (e) => toast.error(getErrorMessage(e, "Tạo chi nhánh thất bại")),
   });
 }
 
@@ -72,7 +73,7 @@ export function useUpdateBranch(id: number | string) {
       qc.invalidateQueries({ queryKey: branchKeys.list() });
       toast.success("Đã cập nhật chi nhánh");
     },
-    onError: () => toast.error("Cập nhật chi nhánh thất bại"),
+    onError: (e) => toast.error(getErrorMessage(e, "Cập nhật chi nhánh thất bại")),
   });
 }
 

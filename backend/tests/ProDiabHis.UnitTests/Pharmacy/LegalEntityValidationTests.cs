@@ -35,4 +35,12 @@ public class LegalEntityValidationTests
 
     [Fact]
     public void Phap_nhan_trong_duoc_ngung() => LegalEntityRules.CheckDeactivate(false, 0).Should().BeNull();
+
+    [Fact]
+    public void Dem_chi_nhanh_active_chi_theo_co_is_active_khong_theo_status()
+    {
+        // UAT R5 BUG-1: chi nhanh DRAFT da tat is_active khong duoc chan ngung phap nhan.
+        LegalEntityRules.ActiveBranchPredicate.Should().Be("is_active = 1");
+        LegalEntityRules.ActiveBranchPredicate.Should().NotContain("status");
+    }
 }
