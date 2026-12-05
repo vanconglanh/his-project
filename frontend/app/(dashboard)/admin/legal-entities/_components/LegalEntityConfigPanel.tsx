@@ -14,13 +14,13 @@ import { LegalEntityRules } from "./legal-entity-rules";
 export function LegalEntityConfigPanel({ id }: { id: number }) {
   const { data, isLoading } = useLegalEntityConfig(id);
   const save = useSaveLegalEntityConfig(id);
-  const [f, setF] = useState({ print_name: "", tax_code: "", license_no: "", dtqg_link_code: "", debt: "14", petty: "0" });
+  const [f, setF] = useState({ print_name: "", license_no: "", dtqg_link_code: "", debt: "14", petty: "0" });
   const [err, setErr] = useState<string | null>(null);
 
   useEffect(() => {
     if (!data) return;
     setF({
-      print_name: data.print_name ?? "", tax_code: data.tax_code ?? "", license_no: data.license_no ?? "",
+      print_name: data.print_name ?? "", license_no: data.license_no ?? "",
       dtqg_link_code: data.dtqg_link_code ?? "", debt: String(data.default_debt_days), petty: String(data.default_petty_cash),
     });
     setErr(null);
@@ -30,13 +30,14 @@ export function LegalEntityConfigPanel({ id }: { id: number }) {
   if (!data) return null;
 
   function submit() {
-    const e = LegalEntityRules.validate(f.tax_code, f.debt, f.petty);
+    // MST không sửa ở đây (chỉ sửa ở form Thông tin pháp nhân) → không validate / không gửi.
+    const e = LegalEntityRules.validate("", f.debt, f.petty);
     setErr(e);
     if (e) return;
     save.mutate(
       {
-        print_name: f.print_name.trim() || null, tax_code: f.tax_code.trim() || null,
-        license_no: f.license_no.trim() || null, dtqg_link_code: f.dtqg_link_code.trim() || null,
+        // PATCH: chuỗi rỗng = xoá; không gửi tax_code để không ghi đè MST vừa sửa ở form trên.
+        print_name: f.print_name.trim(), license_no: f.license_no.trim(), dtqg_link_code: f.dtqg_link_code.trim(),
         default_debt_days: Number(f.debt), default_petty_cash: Number(f.petty),
       },
       { onSuccess: () => toast.success("Đã lưu cấu hình pháp nhân"), onError: (x) => setErr(apiErrorOf(x).message) },
@@ -58,9 +59,11 @@ export function LegalEntityConfigPanel({ id }: { id: number }) {
         <h4 className="text-sm font-semibold">Thông tin pháp nhân</h4>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1"><Label>Tên pháp nhân</Label><Input value={data.name} readOnly disabled /></div>
-          <div className="space-y-1"><Label>Tên in trên phiếu</Label><Input value={f.print_name} onChange={set("print_name")} /></div>
+          <div className="space-y-1"><Label>Tên in trên phiếu</Label><Input value={f.print_name} onChange={set("print_name")} />
+            <p className="text-xs text-amber-600">Chưa áp dụng vào nghiệp vụ — chỉ lưu cấu hình.</p></div>
           <div className="space-y-1"><Label>Mã số thuế (MST người bán)</Label>
-            <Input value={f.tax_code} onChange={set("tax_code")} placeholder="Nhập MST (10 hoặc 13 số)" /></div>
+            <Input value={data.tax_code ?? "Chưa có MST"} readOnly disabled />
+            <p className="text-xs text-muted-foreground">Sửa MST ở form thông tin pháp nhân phía trên.</p></div>
           <div className="space-y-1"><Label>Giấy phép hoạt động</Label>
             <Input value={f.license_no} onChange={set("license_no")} placeholder="Nhập số giấy phép" /></div>
           <div className="space-y-1"><Label>Mã liên thông đơn thuốc quốc gia</Label>
@@ -76,6 +79,9 @@ export function LegalEntityConfigPanel({ id }: { id: number }) {
 
       <div className="space-y-3">
         <h4 className="text-sm font-semibold">Mặc định cho chi nhánh</h4>
+        <p className="text-xs text-amber-600">
+          Hạn công nợ, mức petty cash và tiền tố chứng từ hiện chỉ được lưu, chưa áp dụng vào hoá đơn / công nợ / cảnh báo.
+        </p>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="space-y-1"><Label>Hạn thanh toán công nợ mặc định (ngày)</Label>
             <Input type="number" min={0} value={f.debt} onChange={set("debt")} /></div>

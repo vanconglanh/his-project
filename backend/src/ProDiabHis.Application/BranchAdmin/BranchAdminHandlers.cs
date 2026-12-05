@@ -53,6 +53,99 @@ internal static class AdminChangeLog
     private static string? Trunc(string? v, int max) => v is { Length: var n } && n > max ? v[..max] : v;
 }
 
+/// <summary>Pham vi chi nhanh cho man doc xuyen chi nhanh (Tong quan phap nhan).</summary>
+public static class BranchAdminScope
+{
+    /// <summary>true = bi gioi han trong AllowedBranchIds. Co quyen branch.cross_view (hoac dang o che do Tat ca) thi thay moi chi nhanh.</summary>
+    public static bool IsScoped(bool hasCrossView, bool ignoreBranchFilter) => !hasCrossView && !ignoreBranchFilter;
+
+    /// <summary>
+    /// Review r1 M2: thao tac tren 1 chi nhanh cu the (id lay tu body/route, khong qua X-Branch-Id) phai nam trong pham vi.
+    /// Co branch.cross_view hoac che do Tat ca chi nhanh -> moi chi nhanh; nguoc lai chi AllowedBranchIds.
+    /// </summary>
+    public static bool CanAccess(bool hasCrossView, bool ignoreBranchFilter, IEnumerable<int> allowedBranchIds, int branchId)
+        => !IsScoped(hasCrossView, ignoreBranchFilter) || allowedBranchIds.Contains(branchId);
+
+    internal static bool CanAccess(IPermissionChecker perm, IBranchProvider branch, int branchId)
+        => CanAccess(perm.HasPermission("branch.cross_view"), branch.IgnoreBranchFilter, branch.AllowedBranchIds, branchId);
+
+    internal const string ForbiddenMessage = "Không có quyền thao tác trên chi nhánh này";
+}
+
+/// <summary>
+/// Dong bo hieu luc vai tro (review r1 B1): diab_his_sec_user_branch_roles (start_date/end_date) -> diab_his_sec_user_roles
+/// (nguon quyen thuc thi, dua vao JWT o lan dang nhap / refresh token ke tiep). Job StaffRoleEffectiveSyncJob goi dinh ky.
+/// LUU Y: user_roles khong co branch_id nen vai tro co hieu luc o moi chi nhanh user duoc vao (user_branches).
+/// </summary>
+public static class StaffRoleSync
+{
+    /// <summary>Dieu kien SQL "dong gan dang co hieu luc hom nay" (khong co alias bang).</summary>
+    public const string EffectivePredicate = "start_date <= CURDATE() AND (end_date IS NULL OR end_date >= CURDATE())";
+
+    public static Task<int> CountOtherAdminsAsync(IDbConnection conn, int tenantId, string userId, IDbTransaction? tx = null)
+        => conn.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(DISTINCT ur.user_id) FROM diab_his_sec_user_roles ur
+                JOIN diab_his_sec_roles r ON r.id = ur.role_id
+                JOIN diab_his_sec_users u ON u.id = ur.user_id AND u.deleted_at IS NULL
+               WHERE ur.tenant_id = @tenantId AND r.code = 'admin' AND ur.user_id <> @userId",
+            new { tenantId, userId }, tx);
+
+    private class Row
+    {
+        public string Id { get; set; } = "";
+        public int TenantId { get; set; }
+        public string UserId { get; set; } = "";
+        public string RoleId { get; set; } = "";
+        public string? RoleCode { get; set; }
+        public bool Granted { get; set; }
+    }
+
+    /// <summary>Cap vai tro cho dong toi ngay bat dau; ngung dong het han va thu hoi user_roles neu khong con dong hieu luc.</summary>
+    public static async Task<(int Granted, int Revoked, int SkippedLastAdmin)> SyncAsync(IDbConnection conn)
+    {
+        int granted = 0, revoked = 0, skipped = 0;
+
+        var due = await conn.QueryAsync<Row>(
+            @"SELECT id AS Id, tenant_id AS TenantId, user_id AS UserId, role_id AS RoleId
+                FROM diab_his_sec_user_branch_roles
+               WHERE is_active = 1 AND granted_at IS NULL AND " + EffectivePredicate);
+        foreach (var d in due)
+        {
+            await conn.ExecuteAsync(
+                "INSERT IGNORE INTO diab_his_sec_user_roles (user_id, role_id, tenant_id) VALUES (@UserId, @RoleId, @TenantId)", d);
+            await conn.ExecuteAsync(
+                "UPDATE diab_his_sec_user_branch_roles SET granted_at = NOW() WHERE id = @Id AND tenant_id = @TenantId", d);
+            granted++;
+        }
+
+        var expired = (await conn.QueryAsync<Row>(
+            @"SELECT a.id AS Id, a.tenant_id AS TenantId, a.user_id AS UserId, a.role_id AS RoleId, r.code AS RoleCode,
+                     a.granted_at IS NOT NULL AS Granted
+                FROM diab_his_sec_user_branch_roles a
+                JOIN diab_his_sec_roles r ON r.id = a.role_id
+               WHERE a.is_active = 1 AND a.end_date IS NOT NULL AND a.end_date < CURDATE()")).ToList();
+        foreach (var e in expired)
+            await conn.ExecuteAsync(
+                "UPDATE diab_his_sec_user_branch_roles SET is_active = 0, updated_at = NOW() WHERE id = @Id AND tenant_id = @TenantId", e);
+
+        // Chi thu hoi user_roles do chinh bang gan da cap (granted_at co gia tri) va khi khong con dong nao hieu luc.
+        foreach (var g in expired.Where(x => x.Granted).GroupBy(x => (x.TenantId, x.UserId, x.RoleId)))
+        {
+            var first = g.First();
+            var still = await conn.ExecuteScalarAsync<int>(
+                @"SELECT COUNT(*) FROM diab_his_sec_user_branch_roles
+                   WHERE tenant_id = @TenantId AND user_id = @UserId AND role_id = @RoleId AND is_active = 1 AND " + EffectivePredicate, first);
+            if (still > 0) continue;
+            var others = await CountOtherAdminsAsync(conn, first.TenantId, first.UserId);
+            if (StaffAssignmentRules.CheckLastAdmin(first.RoleCode, true, others) != null) { skipped++; continue; }
+            await conn.ExecuteAsync(
+                "DELETE FROM diab_his_sec_user_roles WHERE user_id = @UserId AND role_id = @RoleId AND tenant_id = @TenantId", first);
+            revoked++;
+        }
+        return (granted, revoked, skipped);
+    }
+}
+
 internal static class BranchAdminSql
 {
     public static IDbConnection Open(IDapperConnectionFactory db) => (IDbConnection)db.CreateConnection();
@@ -115,8 +208,9 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _user;
     private readonly IBranchProvider _branch;
-    public GetLegalEntityOverviewHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch)
-    { _db = db; _user = user; _branch = branch; }
+    private readonly IPermissionChecker _perm;
+    public GetLegalEntityOverviewHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
+    { _db = db; _user = user; _branch = branch; _perm = perm; }
 
     public async Task<Result<LegalEntityOverviewDto>> Handle(GetLegalEntityOverviewQuery q, CancellationToken ct)
     {
@@ -130,7 +224,9 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
         };
 
         // Chi nhanh trong pham vi: server tu tinh, khong tin client; chon 1 chi nhanh phai nam trong pham vi.
-        var scoped = !_branch.IgnoreBranchFilter; // fail-closed: danh sach rong => khong thay chi nhanh nao
+        // UAT r3 FIG-111: pham vi theo ENTITLEMENT (quyen branch.cross_view) nhu man danh sach chi nhanh, KHONG phu thuoc
+        // chi nhanh dang chon o header (X-Branch-Id) — truoc day chon MAIN o header thi tong quan chi con the MAIN.
+        var scoped = BranchAdminScope.IsScoped(_perm.HasPermission("branch.cross_view"), _branch.IgnoreBranchFilter); // fail-closed
         var allowed = _branch.AllowedBranchIds.ToList();
         if (q.BranchId.HasValue && scoped && !allowed.Contains(q.BranchId.Value))
             return Result<LegalEntityOverviewDto>.Failure("BRANCH_FORBIDDEN", "Không có quyền xem dữ liệu chi nhánh này");
@@ -140,7 +236,8 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
                      (SELECT w.code FROM pha_warehouses w WHERE w.tenant_id = b.tenant_id AND w.branch_id = b.id
                          AND w.deleted_at IS NULL AND COALESCE(w.is_central, 0) = 0 ORDER BY w.id LIMIT 1) AS warehouse_code
                 FROM diab_his_sys_branches b
-               WHERE b.tenant_id = @tenantId AND b.deleted_at IS NULL AND b.status <> 'CLOSED'
+               WHERE b.tenant_id = @tenantId AND b.deleted_at IS NULL
+                 AND (b.status IN ('ACTIVE','SUSPENDED') OR (@branchId IS NOT NULL AND b.status <> 'CLOSED'))
                  AND (@branchId IS NULL OR b.id = @branchId)
                ORDER BY b.sort_order, b.code", new { tenantId, branchId = q.BranchId }))
             .Where(b => !scoped || allowed.Contains((int)b.id)).ToList();
@@ -269,10 +366,15 @@ public class ChangeBranchLifecycleHandler : IRequestHandler<ChangeBranchLifecycl
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _user;
-    public ChangeBranchLifecycleHandler(IDapperConnectionFactory db, ICurrentUser user) { _db = db; _user = user; }
+    private readonly IBranchProvider _branch;
+    private readonly IPermissionChecker _perm;
+    public ChangeBranchLifecycleHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
+    { _db = db; _user = user; _branch = branch; _perm = perm; }
 
     public async Task<Result<ProDiabHis.Application.Branches.BranchDto>> Handle(ChangeBranchLifecycleCommand cmd, CancellationToken ct)
     {
+        if (!BranchAdminScope.CanAccess(_perm, _branch, cmd.BranchId))
+            return Result<ProDiabHis.Application.Branches.BranchDto>.Failure("BRANCH_FORBIDDEN", BranchAdminScope.ForbiddenMessage);
         var tenantId = _user.TenantId!.Value;
         using var conn = BranchAdminSql.Open(_db);
         var b = await BranchAdminSql.GetBranchAsync(conn, tenantId, cmd.BranchId);
@@ -442,13 +544,18 @@ public class CreateStaffAssignmentHandler : IRequestHandler<CreateStaffAssignmen
             new { tenantId, userId = r.UserId, branchId = r.BranchId, roleId = r.RoleId });
         if (dup > 0) return Result<StaffAssignmentDto>.Failure("ASSIGNMENT_EXISTS", "Người dùng đã có vai trò này tại chi nhánh đã chọn.");
 
+        // B1 review r1: chi cap quyen that (user_roles) khi dong gan co hieu luc hom nay. Ngay bat dau o tuong lai
+        // -> granted_at NULL, job StaffRoleEffectiveSyncJob cap khi toi ngay; het han -> job thu hoi.
+        var effectiveNow = StaffAssignmentRules.IsEffective(start, r.EndDate, DateTime.Today);
+
         if (conn.State != ConnectionState.Open) conn.Open();
         using var tx = conn.BeginTransaction();
         var id = Guid.NewGuid().ToString();
         await conn.ExecuteAsync(
-            @"INSERT INTO diab_his_sec_user_branch_roles (id, tenant_id, user_id, branch_id, role_id, start_date, end_date, is_active, created_by)
-              VALUES (@id, @tenantId, @userId, @branchId, @roleId, @start, @end, 1, @actor)",
-            new { id, tenantId, userId = r.UserId, branchId = r.BranchId, roleId = r.RoleId, start, end = r.EndDate?.Date, actor }, tx);
+            @"INSERT INTO diab_his_sec_user_branch_roles (id, tenant_id, user_id, branch_id, role_id, start_date, end_date, is_active, granted_at, created_by)
+              VALUES (@id, @tenantId, @userId, @branchId, @roleId, @start, @end, 1, IF(@effectiveNow = 1, NOW(), NULL), @actor)",
+            new { id, tenantId, userId = r.UserId, branchId = r.BranchId, roleId = r.RoleId, start, end = r.EndDate?.Date,
+                  effectiveNow = effectiveNow ? 1 : 0, actor }, tx);
 
         // Dong bo nguon quyen truy cap chi nhanh dang duoc middleware/handler dung (user_branches + user_roles).
         if (r.BranchId.HasValue)
@@ -464,9 +571,10 @@ public class CreateStaffAssignmentHandler : IRequestHandler<CreateStaffAssignmen
             else
                 await conn.ExecuteAsync("UPDATE diab_his_sec_user_branches SET deleted_at = NULL, updated_at = NOW() WHERE id = @id", new { id = ubId }, tx);
         }
-        await conn.ExecuteAsync(
-            "INSERT IGNORE INTO diab_his_sec_user_roles (user_id, role_id, tenant_id) VALUES (@userId, @roleId, @tenantId)",
-            new { userId = r.UserId, roleId = r.RoleId, tenantId }, tx);
+        if (effectiveNow)
+            await conn.ExecuteAsync(
+                "INSERT IGNORE INTO diab_his_sec_user_roles (user_id, role_id, tenant_id) VALUES (@userId, @roleId, @tenantId)",
+                new { userId = r.UserId, roleId = r.RoleId, tenantId }, tx);
 
         await AdminChangeLog.WriteAsync(conn, tenantId, _user, "ASSIGN_ROLE",
             $"{target.full_name} · {branchCode ?? "Toàn pháp nhân"}", r.BranchId, "Chưa có",
@@ -523,14 +631,24 @@ public class RevokeStaffAssignmentHandler : IRequestHandler<RevokeStaffAssignmen
         var roleStillUsed = await conn.ExecuteScalarAsync<int>(
             @"SELECT COUNT(*) FROM diab_his_sec_user_branch_roles
                WHERE tenant_id = @tenantId AND user_id = @userId AND role_id = @roleId AND is_active = 1
-                 AND (end_date IS NULL OR end_date >= CURDATE())",
+                 AND " + StaffRoleSync.EffectivePredicate,
             new { tenantId, userId = a.UserId, roleId = a.RoleId }, tx);
         if (roleStillUsed == 0)
+        {
+            // M5 review r1: khong de tenant mat quan tri vien cuoi cung (vd go dong suy dien cua backfill cu).
+            var otherAdmins = await StaffRoleSync.CountOtherAdminsAsync(conn, tenantId, a.UserId, tx);
+            var lastAdmin = StaffAssignmentRules.CheckLastAdmin(a.RoleCode, true, otherAdmins);
+            if (lastAdmin != null)
+            {
+                tx.Rollback();
+                return Result<bool>.Failure(lastAdmin.Value.Code, lastAdmin.Value.Message);
+            }
             await conn.ExecuteAsync(
                 "DELETE FROM diab_his_sec_user_roles WHERE user_id = @userId AND role_id = @roleId AND tenant_id = @tenantId",
                 new { userId = a.UserId, roleId = a.RoleId, tenantId }, tx);
+        }
         var userName = await conn.ExecuteScalarAsync<string?>(
-            "SELECT full_name FROM diab_his_sec_users WHERE id = @id", new { id = a.UserId }, tx);
+            "SELECT full_name FROM diab_his_sec_users WHERE id = @id AND tenant_id = @tenantId", new { id = a.UserId, tenantId }, tx);
         await AdminChangeLog.WriteAsync(conn, tenantId, _user, "REVOKE_ROLE",
             $"{userName} · {branchCode ?? "Toàn pháp nhân"}", a.BranchId, a.RoleName, "—", tx);
         tx.Commit();
@@ -625,7 +743,8 @@ public class SaveLegalEntityConfigHandler : IRequestHandler<SaveLegalEntityConfi
     public async Task<Result<LegalEntityConfigDto>> Handle(SaveLegalEntityConfigCommand cmd, CancellationToken ct)
     {
         var r = cmd.Request;
-        var err = LegalEntityConfigRules.ValidateConfig(r.TaxCode, r.DefaultDebtDays, r.DefaultPettyCash, r.PrintName);
+        var err = LegalEntityConfigRules.CheckUnknownFields(r.UnknownFields)
+                  ?? LegalEntityConfigRules.ValidateConfig(r.TaxCode, r.DefaultDebtDays, r.DefaultPettyCash, r.PrintName);
         if (err != null) return Result<LegalEntityConfigDto>.Failure("VALIDATION_ERROR", err);
 
         var tenantId = _user.TenantId!.Value;
@@ -633,10 +752,12 @@ public class SaveLegalEntityConfigHandler : IRequestHandler<SaveLegalEntityConfi
         var cur = await LegalEntityConfigData.LoadAsync(conn, tenantId, cmd.LegalEntityId);
         if (cur == null) return Result<LegalEntityConfigDto>.Failure("LEGAL_ENTITY_NOT_FOUND", "Không tìm thấy pháp nhân.");
 
-        var printName = Clean(r.PrintName);
-        var taxCode = Clean(r.TaxCode);
-        var license = Clean(r.LicenseNo);
-        var link = Clean(r.DtqgLinkCode);
+        // Review r1 M3: ngu nghia PATCH — truong khong gui (null) = giu nguyen, chuoi rong = xoa. Tranh form nay
+        // ghi de MST/ten in vua sua o form Thong tin phap nhan, va client chi gui default_debt_days khong xoa trang MST.
+        var printName = LegalEntityConfigRules.Patch(r.PrintName, cur.PrintName);
+        var taxCode = LegalEntityConfigRules.Patch(r.TaxCode, cur.TaxCode);
+        var license = LegalEntityConfigRules.Patch(r.LicenseNo, cur.LicenseNo);
+        var link = LegalEntityConfigRules.Patch(r.DtqgLinkCode, cur.DtqgLinkCode);
         var debt = r.DefaultDebtDays ?? cur.DefaultDebtDays;
         var petty = r.DefaultPettyCash ?? cur.DefaultPettyCash;
 
@@ -664,19 +785,24 @@ public class SaveLegalEntityConfigHandler : IRequestHandler<SaveLegalEntityConfi
         await AdminChangeLog.WriteAsync(conn, tenantId, _user, "LEGAL_CONFIG", $"{field} · {label}", null, oldV ?? "—", newV ?? "—");
     }
 
-    private static string? Clean(string? v) => string.IsNullOrWhiteSpace(v) ? null : v.Trim();
 }
 
 public class SaveBranchOverrideHandler : IRequestHandler<SaveBranchOverrideCommand, Result<LegalEntityConfigDto>>
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _user;
-    public SaveBranchOverrideHandler(IDapperConnectionFactory db, ICurrentUser user) { _db = db; _user = user; }
+    private readonly IBranchProvider _branch;
+    private readonly IPermissionChecker _perm;
+    public SaveBranchOverrideHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
+    { _db = db; _user = user; _branch = branch; _perm = perm; }
 
     public async Task<Result<LegalEntityConfigDto>> Handle(SaveBranchOverrideCommand cmd, CancellationToken ct)
     {
+        if (!BranchAdminScope.CanAccess(_perm, _branch, cmd.BranchId))
+            return Result<LegalEntityConfigDto>.Failure("BRANCH_FORBIDDEN", BranchAdminScope.ForbiddenMessage);
         var r = cmd.Request;
-        var err = LegalEntityConfigRules.ValidateConfig(null, r.DebtDays, r.PettyCashLimit, null);
+        var err = LegalEntityConfigRules.CheckUnknownFields(r.UnknownFields)
+                  ?? LegalEntityConfigRules.ValidateConfig(null, r.DebtDays, r.PettyCashLimit, null);
         if (err != null) return Result<LegalEntityConfigDto>.Failure("VALIDATION_ERROR", err);
         var prefix = string.IsNullOrWhiteSpace(r.InvoicePrefix) ? null : r.InvoicePrefix.Trim().ToUpperInvariant();
         if (prefix != null && !LegalEntityConfigRules.IsValidInvoicePrefix(prefix))
@@ -808,10 +934,15 @@ public class GetBranchCatalogHandler : IRequestHandler<GetBranchCatalogQuery, Re
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _user;
-    public GetBranchCatalogHandler(IDapperConnectionFactory db, ICurrentUser user) { _db = db; _user = user; }
+    private readonly IBranchProvider _branch;
+    private readonly IPermissionChecker _perm;
+    public GetBranchCatalogHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
+    { _db = db; _user = user; _branch = branch; _perm = perm; }
 
     public async Task<Result<BranchCatalogDto>> Handle(GetBranchCatalogQuery q, CancellationToken ct)
     {
+        if (!BranchAdminScope.CanAccess(_perm, _branch, q.BranchId))
+            return Result<BranchCatalogDto>.Failure("BRANCH_FORBIDDEN", "Không có quyền xem dữ liệu chi nhánh này");
         var tenantId = _user.TenantId!.Value;
         using var conn = BranchAdminSql.Open(_db);
         var b = await BranchAdminSql.GetBranchAsync(conn, tenantId, q.BranchId);
@@ -824,11 +955,18 @@ public class CopyBranchCatalogHandler : IRequestHandler<CopyBranchCatalogCommand
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _user;
-    public CopyBranchCatalogHandler(IDapperConnectionFactory db, ICurrentUser user) { _db = db; _user = user; }
+    private readonly IBranchProvider _branch;
+    private readonly IPermissionChecker _perm;
+    public CopyBranchCatalogHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
+    { _db = db; _user = user; _branch = branch; _perm = perm; }
 
     public async Task<Result<BranchCatalogDto>> Handle(CopyBranchCatalogCommand cmd, CancellationToken ct)
     {
         var r = cmd.Request;
+        // Review r1 M2: dich (bi xoa mem gia rieng) va nguon (bi doc gia) deu phai trong pham vi chi nhanh cua nguoi goi.
+        if (!BranchAdminScope.CanAccess(_perm, _branch, r.TargetBranchId)
+            || (r.SourceBranchId.HasValue && !BranchAdminScope.CanAccess(_perm, _branch, r.SourceBranchId.Value)))
+            return Result<BranchCatalogDto>.Failure("BRANCH_FORBIDDEN", BranchAdminScope.ForbiddenMessage);
         var tenantId = _user.TenantId!.Value;
         using var conn = BranchAdminSql.Open(_db);
         var target = await BranchAdminSql.GetBranchAsync(conn, tenantId, r.TargetBranchId);
@@ -837,18 +975,17 @@ public class CopyBranchCatalogHandler : IRequestHandler<CopyBranchCatalogCommand
         if ((string?)target.status == "CLOSED")
             return Result<BranchCatalogDto>.Failure("BRANCH_CLOSED", "Không sao chép cấu hình danh mục cho chi nhánh đã đóng.");
 
-        dynamic source = null!;
-        var hasSource = false;
+        dynamic? source = null;
         if (r.SourceBranchId.HasValue)
         {
             if (r.SourceBranchId.Value == r.TargetBranchId)
                 return Result<BranchCatalogDto>.Failure("VALIDATION_ERROR", "Chi nhánh nguồn phải khác chi nhánh đích.");
             source = await BranchAdminSql.GetBranchAsync(conn, tenantId, r.SourceBranchId.Value);
-            hasSource = source != null;
             if (source == null) return Result<BranchCatalogDto>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh nguồn");
         }
 
-        var sourceLabel = !hasSource ? "LEGAL_ENTITY" : (string)source.code;
+        bool hasSource = source != null;
+        var sourceLabel = !hasSource ? "LEGAL_ENTITY" : (string)source!.code;
         if (conn.State != ConnectionState.Open) conn.Open();
         using var tx = conn.BeginTransaction();
         await BranchCatalogData.CopyAsync(conn, tx, tenantId, r.TargetBranchId, r.SourceBranchId, r.IncludeOverrides);
@@ -857,7 +994,7 @@ public class CopyBranchCatalogHandler : IRequestHandler<CopyBranchCatalogCommand
             new { src = sourceLabel, id = r.TargetBranchId, tenantId }, tx);
         await AdminChangeLog.WriteAsync(conn, tenantId, _user, "BRANCH_CATALOG", $"Danh mục · {target.code}", r.TargetBranchId,
             (string?)target.catalog_source ?? "Chưa có",
-            !hasSource ? "Danh mục pháp nhân" : $"Sao chép từ {source.code}" + (r.IncludeOverrides ? " (gồm giá riêng)" : ""), tx);
+            !hasSource ? "Danh mục pháp nhân" : $"Sao chép từ {source!.code}" + (r.IncludeOverrides ? " (gồm giá riêng)" : ""), tx);
         tx.Commit();
 
         return Result<BranchCatalogDto>.Success(await BranchCatalogData.LoadAsync(conn, tenantId, r.TargetBranchId, null, sourceLabel));

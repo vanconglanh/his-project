@@ -25,10 +25,13 @@ public class BranchesController : ControllerBase
         [FromQuery] bool? isActive,
         [FromQuery] int? legalEntityId,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20,
+        [FromQuery] int? pageSize = null,
+        [FromQuery(Name = "page_size")] int? pageSizeSnake = null,
         CancellationToken ct = default)
     {
-        var result = await _mediator.Send(new ListBranchesQuery(isActive, q, page, pageSize, legalEntityId), ct);
+        // Nhan ca pageSize va page_size (dong bo voi meta.page_size); chuan hoa de khong ra OFFSET am (loi 500).
+        var (p, size) = ProDiabHis.Application.Branches.BranchListPaging.Normalize(page, pageSize ?? pageSizeSnake);
+        var result = await _mediator.Send(new ListBranchesQuery(isActive, q, p, size, legalEntityId), ct);
         return Ok(new
         {
             data = result.Items,

@@ -66,13 +66,26 @@ CREATE TABLE IF NOT EXISTS `diab_his_sec_user_branch_roles` (
 -- Backfill tu du lieu cu: moi (user_branches x user_roles) thanh 1 dong gan quyen.
 -- LUU Y: day la SUY DIEN (du lieu cu khong co vai tro theo chi nhanh) — user co n vai tro x m chi nhanh -> n*m dong.
 -- Chi lay user_roles cung tenant; go dong suy dien chi thu hoi vai tro that khi khong con dong nao khac cung vai tro.
+-- Review r1 M5: vai tro cap phap nhan (admin, ke_toan, quan_ly_he_thong) KHONG gan theo chi nhanh -> 1 dong branch_id NULL;
+-- user co vai tro nhung chua co user_branches cung duoc backfill. 9304 sua du lieu cho moi truong da ap ban cu.
 INSERT INTO `diab_his_sec_user_branch_roles` (id, tenant_id, user_id, branch_id, role_id, start_date, is_active)
 SELECT UUID(), ub.tenant_id, ub.user_id, ub.branch_id, ur.role_id, DATE(ub.created_at), 1
   FROM diab_his_sec_user_branches ub
   JOIN diab_his_sec_user_roles ur ON ur.user_id = ub.user_id COLLATE utf8mb4_0900_ai_ci AND ur.tenant_id = ub.tenant_id
+  JOIN diab_his_sec_roles r ON r.id = ur.role_id
  WHERE ub.deleted_at IS NULL
+   AND r.code NOT IN ('admin', 'ke_toan', 'quan_ly_he_thong')
    AND NOT EXISTS (SELECT 1 FROM diab_his_sec_user_branch_roles x
                     WHERE x.tenant_id = ub.tenant_id AND x.user_id = ub.user_id AND x.branch_id = ub.branch_id AND x.role_id = ur.role_id);
+
+INSERT INTO `diab_his_sec_user_branch_roles` (id, tenant_id, user_id, branch_id, role_id, start_date, is_active)
+SELECT UUID(), ur.tenant_id, ur.user_id, NULL, ur.role_id, CURDATE(), 1
+  FROM diab_his_sec_user_roles ur
+  JOIN diab_his_sec_roles r ON r.id = ur.role_id
+ WHERE r.code IN ('admin', 'ke_toan', 'quan_ly_he_thong')
+   AND NOT EXISTS (SELECT 1 FROM diab_his_sec_user_branch_roles x
+                    WHERE x.tenant_id = ur.tenant_id AND x.user_id = ur.user_id COLLATE utf8mb4_0900_ai_ci
+                      AND x.branch_id IS NULL AND x.role_id = ur.role_id AND x.is_active = 1);
 
 -- 4) Nhat ky thay doi (chi ghi them)
 CREATE TABLE IF NOT EXISTS `diab_his_sys_admin_change_logs` (

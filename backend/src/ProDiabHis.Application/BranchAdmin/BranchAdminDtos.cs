@@ -201,9 +201,18 @@ public class BranchOverrideDto
 
 public record SaveLegalEntityConfigRequest(
     string? PrintName, string? TaxCode, string? LicenseNo, string? DtqgLinkCode,
-    int? DefaultDebtDays, decimal? DefaultPettyCash);
+    int? DefaultDebtDays, decimal? DefaultPettyCash)
+{
+    /// <summary>Truong la (sai ten, vd camelCase) — co thi tu choi 422 thay vi bo qua va xoa trang cau hinh.</summary>
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string, System.Text.Json.JsonElement>? UnknownFields { get; init; }
+}
 
-public record SaveBranchOverrideRequest(int? DebtDays, decimal? PettyCashLimit, string? InvoicePrefix);
+public record SaveBranchOverrideRequest(int? DebtDays, decimal? PettyCashLimit, string? InvoicePrefix)
+{
+    [System.Text.Json.Serialization.JsonExtensionData]
+    public Dictionary<string, System.Text.Json.JsonElement>? UnknownFields { get; init; }
+}
 
 // ─── 01.5 Danh muc va gia chi nhanh ───────────────────────────────────────────
 

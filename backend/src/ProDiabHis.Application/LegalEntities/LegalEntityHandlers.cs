@@ -26,8 +26,9 @@ public class LegalEntityDto
     public int CentralWarehouseCount { get; set; }
 }
 
+// Code/Name de nullable: gui null phai ra 422 VALIDATION_ERROR voi thong bao nghiep vu (khong de model binding tra 400).
 public record SaveLegalEntityRequest(
-    string Code, string Name, string? LegalName, string? TaxCode, string? CskcbCode,
+    string? Code, string? Name, string? LegalName, string? TaxCode, string? CskcbCode,
     string? Address, string? Phone, string? Email, string? InvoiceEmail, bool IsActive = true);
 
 public class LegalEntityBranchDto
@@ -72,6 +73,26 @@ public static class LegalEntityRules
         try { return new System.Net.Mail.MailAddress(v).Address == v; }
         catch (FormatException) { return false; }
     }
+
+    // Do dai toi da theo cot DB (9006/9300) — vuot qua thi bao loi ro rang thay vi de MySQL nem loi 500.
+    public const int MaxCode = 20, MaxName = 255, MaxLegalName = 255, MaxCskcb = 20, MaxPhone = 30, MaxEmail = 100, MaxInvoiceEmail = 255;
+
+    /// <summary>Kiem tra du lieu tao/sua phap nhan. Tra ve thong bao loi tieng Viet hoac null neu hop le.</summary>
+    public static string? ValidateSave(SaveLegalEntityRequest r)
+    {
+        if (string.IsNullOrWhiteSpace(r.Code) || r.Code.Trim().Length > MaxCode) return "Mã pháp nhân bắt buộc, tối đa 20 ký tự.";
+        if (string.IsNullOrWhiteSpace(r.Name)) return "Tên pháp nhân không được để trống.";
+        if (r.Name.Trim().Length > MaxName) return $"Tên pháp nhân tối đa {MaxName} ký tự.";
+        if (TooLong(r.LegalName, MaxLegalName)) return $"Tên pháp lý tối đa {MaxLegalName} ký tự.";
+        if (!IsValidTaxCode(r.TaxCode)) return "Mã số thuế phải gồm 10 hoặc 13 chữ số.";
+        if (TooLong(r.CskcbCode, MaxCskcb)) return $"Mã CSKCB tối đa {MaxCskcb} ký tự.";
+        if (TooLong(r.Phone, MaxPhone)) return $"Số điện thoại tối đa {MaxPhone} ký tự.";
+        if (TooLong(r.Email, MaxEmail) || TooLong(r.InvoiceEmail, MaxInvoiceEmail)) return "Email quá dài.";
+        if (!IsValidEmail(r.Email) || !IsValidEmail(r.InvoiceEmail)) return "Email không đúng định dạng.";
+        return null;
+    }
+
+    static bool TooLong(string? v, int max) => !string.IsNullOrWhiteSpace(v) && v.Trim().Length > max;
 
     /// <summary>Dieu kien ngung hoat dong: khong phai phap nhan chinh va khong con chi nhanh active. Tra ve thong bao loi hoac null.</summary>
     public static string? CheckDeactivate(bool isPrimary, int activeBranchCount)
@@ -187,20 +208,14 @@ public class SaveLegalEntityHandler : IRequestHandler<SaveLegalEntityCommand, Re
     public async Task<Result<LegalEntityDto>> Handle(SaveLegalEntityCommand cmd, CancellationToken ct)
     {
         var r = cmd.Request;
-        if (string.IsNullOrWhiteSpace(r.Code) || r.Code.Trim().Length > 20)
-            return Result<LegalEntityDto>.Failure("VALIDATION_ERROR", "Mã pháp nhân bắt buộc, tối đa 20 ký tự.");
-        if (string.IsNullOrWhiteSpace(r.Name))
-            return Result<LegalEntityDto>.Failure("VALIDATION_ERROR", "Tên pháp nhân không được để trống.");
-        if (!LegalEntityRules.IsValidTaxCode(r.TaxCode))
-            return Result<LegalEntityDto>.Failure("VALIDATION_ERROR", "Mã số thuế phải gồm 10 hoặc 13 chữ số.");
-        if (!LegalEntityRules.IsValidEmail(r.Email) || !LegalEntityRules.IsValidEmail(r.InvoiceEmail))
-            return Result<LegalEntityDto>.Failure("VALIDATION_ERROR", "Email không đúng định dạng.");
+        var invalid = LegalEntityRules.ValidateSave(r);
+        if (invalid != null) return Result<LegalEntityDto>.Failure("VALIDATION_ERROR", invalid);
 
         var tenantId = _user.TenantId!.Value;
         using var conn = (IDbConnection)_db.CreateConnection();
         var dup = await conn.ExecuteScalarAsync<int>(
             "SELECT COUNT(*) FROM diab_his_sys_clinics WHERE tenant_id = @tenantId AND code = @code AND deleted_at IS NULL AND (@id IS NULL OR id <> @id)",
-            new { tenantId, code = r.Code.Trim(), id = cmd.Id });
+            new { tenantId, code = r.Code!.Trim(), id = cmd.Id });
         if (dup > 0) return Result<LegalEntityDto>.Failure("LEGAL_ENTITY_CODE_EXISTS", "Mã pháp nhân đã tồn tại.");
 
         // Tat hoat dong qua form sua cung phai theo quy tac ngung hoat dong.
@@ -217,7 +232,7 @@ public class SaveLegalEntityHandler : IRequestHandler<SaveLegalEntityCommand, Re
 
         var prm = new
         {
-            tenantId, id = cmd.Id, code = r.Code.Trim(), name = r.Name.Trim(), legalName = Clean(r.LegalName),
+            tenantId, id = cmd.Id, code = r.Code!.Trim(), name = r.Name!.Trim(), legalName = Clean(r.LegalName),
             taxCode = Clean(r.TaxCode), cskcb = Clean(r.CskcbCode), address = Clean(r.Address), phone = Clean(r.Phone),
             email = Clean(r.Email), invoiceEmail = Clean(r.InvoiceEmail), active = r.IsActive ? 1 : 0,
             by = _user.UserId?.ToString()

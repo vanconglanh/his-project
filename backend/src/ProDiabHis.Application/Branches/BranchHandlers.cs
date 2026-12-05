@@ -129,6 +129,18 @@ internal static class BranchMapper
     }
 }
 
+/// <summary>Chuan hoa tham so phan trang danh sach chi nhanh: page &gt;= 1, 1 &lt;= pageSize &lt;= 200 (mac dinh 20).</summary>
+public static class BranchListPaging
+{
+    public const int DefaultPageSize = 20, MaxPageSize = 200;
+
+    public static (int Page, int PageSize) Normalize(int page, int? pageSize)
+    {
+        var size = pageSize is null or < 1 ? DefaultPageSize : Math.Min(pageSize.Value, MaxPageSize);
+        return (Math.Max(page, 1), size);
+    }
+}
+
 public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResult<BranchDto>>
 {
     private readonly IDapperConnectionFactory _db;
@@ -503,10 +515,15 @@ public class SetBranchStatusHandler : IRequestHandler<SetBranchStatusCommand, Re
         var tenantId = _currentUser.TenantId!.Value;
 
         var existing = await conn.QueryFirstOrDefaultAsync<dynamic>(
-            "SELECT id, is_default FROM diab_his_sys_branches WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
+            "SELECT id, is_default, status FROM diab_his_sys_branches WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
             new { id = cmd.Id, tenantId });
         if (existing == null)
             return Result<BranchDto>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh");
+
+        // Review r1 M1: chi nhanh Da dong / Tam ngung khong bat lai qua PATCH status (phai dung reopen) -> tranh lech status/is_active.
+        var lifecycleErr = BranchAdmin.BranchLifecycleRules.CheckSetActiveFlag((string?)existing.status, cmd.IsActive);
+        if (lifecycleErr != null)
+            return Result<BranchDto>.Failure(lifecycleErr.Value.Code, lifecycleErr.Value.Message);
 
         // INV-2: khong duoc vo hieu hoa branch mac dinh
         if (!cmd.IsActive && BranchMapper.ToBool(existing.is_default))
@@ -1030,6 +1047,11 @@ public class ActivateBranchHandler : IRequestHandler<ActivateBranchCommand, Resu
             new { id = cmd.Id, tenantId });
         if (branch == null)
             return Result<BranchDto>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh");
+
+        // Review r1 M1: activate (go-live) chi cho chi nhanh dang Chuan bi — khong mo lai chi nhanh Da dong / Tam ngung.
+        var lifecycleErr = BranchAdmin.BranchLifecycleRules.CheckActivate((string?)branch.status);
+        if (lifecycleErr != null)
+            return Result<BranchDto>.Failure(lifecycleErr.Value.Code, lifecycleErr.Value.Message);
 
         var leErr = await SetBranchStatusHandler.CheckLegalEntityActiveAsync(conn, tenantId, cmd.Id);
         if (leErr != null) return leErr;

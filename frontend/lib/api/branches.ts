@@ -54,8 +54,8 @@ export interface BranchRequest {
   hospital_rank?: string;
   kcb_tuyen?: string;
   bhyt_contract_code?: string;
-  bhyt_contract_valid_from?: string;
-  bhyt_contract_valid_to?: string;
+  bhyt_contract_valid_from?: string | null;
+  bhyt_contract_valid_to?: string | null;
   bhyt_enabled?: boolean;
   dtqg_enabled?: boolean;
   legal_entity_id?: number | null;

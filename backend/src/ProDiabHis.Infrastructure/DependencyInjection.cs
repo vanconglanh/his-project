@@ -489,6 +489,7 @@ public static class DependencyInjection
         services.AddScoped<IEInvoiceProvider, EfyEInvoiceProvider>();
         // Background jobs Sprint 8
         services.AddScoped<QrExpireJob>();
+        services.AddScoped<StaffRoleEffectiveSyncJob>(); // #35 B1: hieu luc vai tro theo ngay
         services.AddScoped<EInvoiceRetryJob>();
 
         // Sprint 10: Public API + Push Notifications + Patient Portal

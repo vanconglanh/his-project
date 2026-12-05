@@ -114,10 +114,7 @@ function SystemAuditTab() {
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="Nhật ký thao tác"
-        description="Theo dõi mọi thao tác trên hệ thống"
-      />
+      <p className="text-sm text-muted-foreground">Theo dõi mọi thao tác trên hệ thống</p>
 
       <div className="flex gap-3 flex-wrap">
         <div className="relative flex-1 min-w-[200px]">
@@ -237,9 +234,12 @@ function ChangeLogTab() {
   const { data, isLoading } = useAdminChangeLogs({ page, page_size: 20 });
   return (
     <div className="space-y-3">
+      <h2 className="text-lg font-semibold">Nhật ký thay đổi</h2>
       <p className="text-sm text-muted-foreground">
         Mọi thay đổi gán quyền, cấu hình, giá và trạng thái chi nhánh: ai, lúc nào, giá trị cũ và mới.
-        Nhật ký chỉ đọc, không sửa và không xoá.
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Nhật ký chỉ đọc, không sửa và không xoá. Quản lý hệ thống cấp pháp nhân thấy mọi chi nhánh; Quản trị viên chi nhánh chỉ thấy dòng của chi nhánh mình.
       </p>
       <DataTable columns={changeColumns} data={data?.data ?? []} isLoading={isLoading} meta={data?.meta} onPageChange={setPage} />
     </div>
@@ -251,8 +251,12 @@ function PatientAccessTab() {
   const { data, isLoading } = usePatientAccessLogs({ page, page_size: 20 });
   return (
     <div className="space-y-3">
+      <h2 className="text-lg font-semibold">Nhật ký truy cập hồ sơ</h2>
       <p className="text-sm text-muted-foreground">
-        Mỗi lần nhân sự xem lượt khám của chi nhánh khác đều được ghi lại. Chỉ ghi ai xem hồ sơ nào, lúc nào; không ghi dữ liệu y khoa chi tiết.
+        Mỗi lần nhân sự xem lượt khám của chi nhánh khác đều được ghi lại (đặc tả chi nhánh mục 3 quy tắc 11).
+      </p>
+      <p className="text-xs text-muted-foreground">
+        Không ghi mật khẩu hay dữ liệu y khoa chi tiết vào nhật ký; chỉ ghi ai xem hồ sơ nào, lúc nào.
       </p>
       <DataTable columns={accessColumns} data={data?.data ?? []} isLoading={isLoading} meta={data?.meta} onPageChange={setPage} />
     </div>
@@ -260,16 +264,20 @@ function PatientAccessTab() {
 }
 
 export default function AuditPage() {
+  // Figma 01.9 (741-626 / 741-689): trang "Nhật ký" mặc định mở nhật ký thay đổi cấu hình và gán quyền.
   return (
-    <Tabs defaultValue="system" className="space-y-4">
-      <TabsList>
-        <TabsTrigger value="system">Nhật ký thao tác</TabsTrigger>
-        <TabsTrigger value="changes">Thay đổi cấu hình và gán quyền</TabsTrigger>
-        <TabsTrigger value="access">Truy cập hồ sơ bệnh nhân</TabsTrigger>
-      </TabsList>
-      <TabsContent value="system"><SystemAuditTab /></TabsContent>
-      <TabsContent value="changes"><ChangeLogTab /></TabsContent>
-      <TabsContent value="access"><PatientAccessTab /></TabsContent>
-    </Tabs>
+    <div className="space-y-4">
+      <PageHeader title="Nhật ký" description="Nhật ký thay đổi, truy cập hồ sơ bệnh nhân và thao tác hệ thống" />
+      <Tabs defaultValue="changes" className="space-y-4">
+        <TabsList>
+          <TabsTrigger value="changes">Thay đổi cấu hình và gán quyền</TabsTrigger>
+          <TabsTrigger value="access">Truy cập hồ sơ bệnh nhân</TabsTrigger>
+          <TabsTrigger value="system">Nhật ký thao tác hệ thống</TabsTrigger>
+        </TabsList>
+        <TabsContent value="changes"><ChangeLogTab /></TabsContent>
+        <TabsContent value="access"><PatientAccessTab /></TabsContent>
+        <TabsContent value="system"><SystemAuditTab /></TabsContent>
+      </Tabs>
+    </div>
   );
 }
