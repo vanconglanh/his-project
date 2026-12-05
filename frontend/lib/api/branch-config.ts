@@ -95,6 +95,18 @@ export interface CopyCatalogRequest {
   include_overrides: boolean;
 }
 
+export interface SaveCatalogItem {
+  drug_id: string;
+  /** null + sold = true → về giá chuẩn */
+  branch_price: number | null;
+  sold: boolean;
+}
+
+export async function saveBranchCatalog(body: { branch_id: number; items: SaveCatalogItem[] }): Promise<BranchCatalog> {
+  const { data } = await apiClient.put<{ data: BranchCatalog }>("/admin/branch-catalog", body);
+  return data.data;
+}
+
 export async function copyBranchCatalog(body: CopyCatalogRequest): Promise<unknown> {
   const { data } = await apiClient.post("/admin/branch-catalog/copy", body);
   return data;

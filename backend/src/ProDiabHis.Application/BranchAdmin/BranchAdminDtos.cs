@@ -19,10 +19,15 @@ public class OverviewBranchCardDto
     public int LowStock { get; set; }
     public int ExpiringSoon { get; set; }
     public decimal OverdueDebt { get; set; }
+    /// <summary>So phieu chuyen kho cho duyet lien quan chi nhanh (Figma 657-4: dong "Phieu cho duyet" trong the).</summary>
+    public int PendingCount { get; set; }
 }
 
 public class OverviewPendingDto
 {
+    /// <summary>Loai chung tu (TRANSFER/PO/GRN/ADJUSTMENT/...) — FE dung dung link "Mo phieu".</summary>
+    public string DocType { get; set; } = "";
+    public string? DocId { get; set; }
     public string Kind { get; set; } = "";
     public string DocNo { get; set; } = "";
     public string BranchLabel { get; set; } = "";
@@ -242,6 +247,12 @@ public class BranchCatalogDto
 }
 
 public record CopyCatalogRequest(int TargetBranchId, int? SourceBranchId, bool IncludeOverrides);
+
+/// <summary>Mot dong sua trong bang danh muc chi nhanh (Figma 660-216). BranchPrice null + Sold = true => ve gia chuan.</summary>
+public record SaveCatalogItem(string DrugId, decimal? BranchPrice, bool Sold);
+
+/// <summary>Luu cac dong da sua trong bang "Danh muc va gia chi nhanh" (nut Luu).</summary>
+public record SaveBranchCatalogRequest(int BranchId, List<SaveCatalogItem> Items);
 
 // ─── 01.9 Nhat ky ─────────────────────────────────────────────────────────────
 

@@ -12,6 +12,49 @@ public class BranchAdminRulesTests
         WarehouseActive = true, WarehouseCode = "KHO-D7", StaffCount = 8
     };
 
+    // ─── 01.1 Tong quan: phieu cho duyet theo the chi nhanh (UAT R4 BUG-3) ───
+
+    [Fact]
+    public void Tong_quan_dem_phieu_cho_duyet_theo_chi_nhanh_di_hoac_den()
+    {
+        var transfers = new List<(int? From, int? To)> { (1, 7), (7, 2), (2, 1), (null, 3) };
+        OverviewRules.CountPendingForBranch(7, transfers).Should().Be(2);
+        OverviewRules.CountPendingForBranch(1, transfers).Should().Be(2);
+        OverviewRules.CountPendingForBranch(3, transfers).Should().Be(1);
+        OverviewRules.CountPendingForBranch(9, transfers).Should().Be(0);
+    }
+
+    // ─── 01.5 Luu bang danh muc chi nhanh (UAT R4 BUG-4) ─────────────────────
+
+    [Fact]
+    public void Danh_muc_ban_va_gia_trong_hoac_bang_gia_chuan_la_gia_chuan()
+    {
+        BranchCatalogRules.ToOverride(null, true, 5000m).Should().BeNull();
+        BranchCatalogRules.ToOverride(5000m, true, 5000m).Should().BeNull();
+    }
+
+    [Fact]
+    public void Danh_muc_gia_khac_gia_chuan_la_gia_rieng()
+        => BranchCatalogRules.ToOverride(4500m, true, 5000m).Should().Be((4500m, true));
+
+    [Fact]
+    public void Danh_muc_khong_ban_ghi_is_active_false()
+    {
+        BranchCatalogRules.ToOverride(null, false, 5000m).Should().Be((5000m, false));
+        BranchCatalogRules.ToOverride(4000m, false, 5000m).Should().Be((4000m, false));
+    }
+
+    [Fact]
+    public void Danh_muc_validate_gia_am_va_trung_hang()
+    {
+        BranchCatalogRules.Validate(new[] { new SaveCatalogItem("D1", -1m, true) }).Should().Contain("âm");
+        BranchCatalogRules.Validate(new[] { new SaveCatalogItem("D1", 1m, true), new SaveCatalogItem("D1", 2m, true) })
+            .Should().NotBeNull();
+        BranchCatalogRules.Validate(new[] { new SaveCatalogItem("", 1m, true) }).Should().NotBeNull();
+        BranchCatalogRules.Validate(new[] { new SaveCatalogItem("D1", 1m, true), new SaveCatalogItem("D2", null, false) })
+            .Should().BeNull();
+    }
+
     // ─── Vong doi chi nhanh ───────────────────────────────────────────────────
 
     [Theory]

@@ -141,6 +141,12 @@ public class BranchAdminController : ControllerBase
     public async Task<IActionResult> CopyCatalog([FromBody] CopyCatalogRequest request, CancellationToken ct = default)
         => ToResult(await _mediator.Send(new CopyBranchCatalogCommand(request), ct));
 
+    /// <summary>Lưu các dòng đã sửa trong bảng danh mục chi nhánh (giá chi nhánh, bán / không bán)</summary>
+    [HttpPut("api/v1/admin/branch-catalog")]
+    [RequirePermission("drug.price_override")]
+    public async Task<IActionResult> SaveCatalog([FromBody] SaveBranchCatalogRequest request, CancellationToken ct = default)
+        => ToResult(await _mediator.Send(new SaveBranchCatalogCommand(request), ct));
+
     // ─── 01.9 Nhat ky ────────────────────────────────────────────────────────
 
     /// <summary>Nhật ký thay đổi cấu hình, gán quyền, trạng thái chi nhánh, giá (chỉ đọc)</summary>

@@ -1,4 +1,5 @@
 import axios, { AxiosError, InternalAxiosRequestConfig } from "axios";
+import { branchHeaderFromState } from "@/lib/stores/branch-store";
 
 // Base URL cho API.
 // - Neu NEXT_PUBLIC_API_BASE_URL duoc set tuong minh (khi non-empty) -> dung gia tri do.
@@ -49,9 +50,10 @@ apiClient.interceptors.request.use(
       if (branchRaw) {
         try {
           const parsedBranch = JSON.parse(branchRaw);
-          const branchId = parsedBranch?.state?.activeBranchId;
-          if (branchId !== null && branchId !== undefined) {
-            config.headers["X-Branch-Id"] = String(branchId);
+          // "Tất cả chi nhánh" → gửi `X-Branch-Id: all` để backend chặn ghi (409 BRANCH_REQUIRED)
+          const branchHeader = branchHeaderFromState(parsedBranch?.state);
+          if (branchHeader) {
+            config.headers["X-Branch-Id"] = branchHeader;
           }
         } catch {
           // ignore parse error

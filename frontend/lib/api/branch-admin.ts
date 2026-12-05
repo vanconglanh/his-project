@@ -14,9 +14,12 @@ export interface OverviewBranchCard {
   low_stock: number;
   expiring_soon: number;
   overdue_debt: number;
+  pending_count: number;
 }
 
 export interface OverviewPending {
+  doc_type: string;
+  doc_id: string | null;
   kind: string;
   doc_no: string;
   branch_label: string;

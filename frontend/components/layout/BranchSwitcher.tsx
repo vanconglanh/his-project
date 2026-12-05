@@ -31,25 +31,28 @@ export function BranchSwitcher() {
   const { isSuperAdmin, has } = usePermissions();
   const canViewAllBranches = isSuperAdmin || has("branch.cross_view");
 
-  const { activeBranchId, activeBranchName, setActiveBranch } = useBranchStore();
+  const { activeBranchId, activeBranchName, viewAll, setActiveBranch } = useBranchStore();
   const { data, isLoading } = useBranches({ is_active: true });
 
   const branches = data?.data ?? [];
+  // "Tất cả chi nhánh" chỉ hợp lệ khi có quyền xem toàn tenant
+  const isAll = viewAll && canViewAllBranches;
 
-  // Auto-chọn chi nhánh mặc định lần đầu (chưa có lựa chọn nào được lưu)
+  // Auto-chọn chi nhánh mặc định lần đầu (chưa có lựa chọn nào được lưu).
+  // KHÔNG ghi đè khi user đã chủ động chọn "Tất cả chi nhánh" (UAT R4 BUG-1).
   useEffect(() => {
     if (isLoading) return;
-    if (activeBranchId !== null) return;
+    if (activeBranchId !== null || isAll) return;
     if (branches.length === 0) return;
     const defaultBranch = branches.find((b) => b.is_default) ?? branches[0];
     if (defaultBranch) {
       setActiveBranch(defaultBranch.id, defaultBranch.name);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoading, branches.length]);
+  }, [isLoading, branches.length, isAll]);
 
   function handleSelect(id: number | null, name: string | null) {
-    if (id === activeBranchId) return;
+    if (id === null ? isAll : id === activeBranchId) return;
     setActiveBranch(id, name);
     // Đổi chi nhánh -> toàn bộ dữ liệu cache theo chi nhánh cũ không còn hợp lệ.
     qc.clear();
@@ -74,7 +77,7 @@ export function BranchSwitcher() {
   }
 
   const currentLabel =
-    activeBranchId === null ? "Tất cả chi nhánh" : activeBranchName ?? "Chọn chi nhánh";
+    isAll ? "Tất cả chi nhánh" : activeBranchName ?? "Chọn chi nhánh";
 
   return (
     <DropdownMenu>
@@ -95,8 +98,8 @@ export function BranchSwitcher() {
         {canViewAllBranches && (
           <>
             <DropdownMenuItem onClick={() => handleSelect(null, null)}>
-              {activeBranchId === null && <Check className="h-4 w-4" />}
-              <span className={activeBranchId === null ? "font-medium" : ""}>
+              {isAll && <Check className="h-4 w-4" />}
+              <span className={isAll ? "font-medium" : ""}>
                 Tất cả chi nhánh
               </span>
               <span className="ml-auto text-[10px] text-muted-foreground">Chỉ xem và duyệt</span>
