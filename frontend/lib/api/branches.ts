@@ -33,6 +33,13 @@ export interface BranchResponse {
   /** Pháp nhân của chi nhánh (diab_his_sys_clinics) */
   legal_entity_id?: number | null;
   legal_entity_name?: string | null;
+  /** Figma 01.2 / 01.7 */
+  short_name?: string | null;
+  warehouse_code?: string | null;
+  invoice_prefix?: string | null;
+  debt_days?: number | null;
+  petty_cash_limit?: number | null;
+  catalog_source?: string | null;
 }
 
 export interface BranchRequest {
@@ -52,6 +59,10 @@ export interface BranchRequest {
   bhyt_enabled?: boolean;
   dtqg_enabled?: boolean;
   legal_entity_id?: number | null;
+  short_name?: string;
+  invoice_prefix?: string;
+  /** null = sao chép từ "Danh mục pháp nhân" */
+  copy_catalog_from_branch_id?: number | null;
 }
 
 export interface ListBranchesParams {

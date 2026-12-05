@@ -20,6 +20,10 @@ import { HisStatusBadge, type HisStatusVariant } from "@/components/ui/status-ba
 import { DataTable, type Column } from "@/components/ui/DataTable";
 import { PageHeader } from "@/components/ui/page-header";
 import { useAuditLogs } from "@/lib/hooks/use-roles";
+import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { CHANGE_TYPE_LABELS } from "@/lib/api/branch-staff";
+import { useAdminChangeLogs, usePatientAccessLogs } from "@/lib/hooks/use-branch-staff";
+import type { AdminChangeLog, PatientAccessLog } from "@/lib/api/branch-staff";
 import type { AuditLogResponse, AuditAction } from "@/lib/api/types";
 import { formatDateTime } from "@/lib/utils/format";
 
@@ -47,7 +51,7 @@ const ACTION_LABELS: Record<AuditAction, string> = {
   CONFIRM: "Xác nhận",
 };
 
-export default function AuditPage() {
+function SystemAuditTab() {
   const [page, setPage] = useState(1);
   const [actionFilter, setActionFilter] = useState("ALL");
   const [resourceFilter, setResourceFilter] = useState("");
@@ -205,5 +209,67 @@ export default function AuditPage() {
         </SheetContent>
       </Sheet>
     </div>
+  );
+}
+
+const changeColumns: Column<AdminChangeLog>[] = [
+  { key: "changed_at", header: "Thời gian", cell: (r) => <span className="text-sm whitespace-nowrap">{formatDateTime(r.changed_at)}</span> },
+  { key: "actor", header: "Người thực hiện", cell: (r) => <span className="text-sm">{r.actor_name ?? "—"}</span> },
+  { key: "type", header: "Loại", cell: (r) => <span className="text-sm">{CHANGE_TYPE_LABELS[r.change_type] ?? r.change_type}</span> },
+  { key: "object", header: "Đối tượng", cell: (r) => <span className="text-sm">{r.object_label ?? "—"}</span> },
+  {
+    key: "values",
+    header: "Giá trị cũ → mới",
+    cell: (r) => <span className="text-sm">{r.old_value ?? "Chưa có"} → {r.new_value ?? "—"}</span>,
+  },
+];
+
+const accessColumns: Column<PatientAccessLog>[] = [
+  { key: "accessed_at", header: "Thời gian", cell: (r) => <span className="text-sm whitespace-nowrap">{formatDateTime(r.accessed_at)}</span> },
+  { key: "viewer", header: "Người xem", cell: (r) => <span className="text-sm">{r.viewer_name ?? "—"}</span> },
+  { key: "action", header: "Thao tác", cell: (r) => <span className="text-sm">{r.action}</span> },
+  { key: "patient", header: "Hồ sơ bệnh nhân", cell: (r) => <span className="text-sm">{r.patient_label ?? "—"}</span> },
+  { key: "scope", header: "Phạm vi", cell: (r) => <span className="text-sm">{r.scope_note ?? "—"}</span> },
+];
+
+function ChangeLogTab() {
+  const [page, setPage] = useState(1);
+  const { data, isLoading } = useAdminChangeLogs({ page, page_size: 20 });
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Mọi thay đổi gán quyền, cấu hình, giá và trạng thái chi nhánh: ai, lúc nào, giá trị cũ và mới.
+        Nhật ký chỉ đọc, không sửa và không xoá.
+      </p>
+      <DataTable columns={changeColumns} data={data?.data ?? []} isLoading={isLoading} meta={data?.meta} onPageChange={setPage} />
+    </div>
+  );
+}
+
+function PatientAccessTab() {
+  const [page, setPage] = useState(1);
+  const { data, isLoading } = usePatientAccessLogs({ page, page_size: 20 });
+  return (
+    <div className="space-y-3">
+      <p className="text-sm text-muted-foreground">
+        Mỗi lần nhân sự xem lượt khám của chi nhánh khác đều được ghi lại. Chỉ ghi ai xem hồ sơ nào, lúc nào; không ghi dữ liệu y khoa chi tiết.
+      </p>
+      <DataTable columns={accessColumns} data={data?.data ?? []} isLoading={isLoading} meta={data?.meta} onPageChange={setPage} />
+    </div>
+  );
+}
+
+export default function AuditPage() {
+  return (
+    <Tabs defaultValue="system" className="space-y-4">
+      <TabsList>
+        <TabsTrigger value="system">Nhật ký thao tác</TabsTrigger>
+        <TabsTrigger value="changes">Thay đổi cấu hình và gán quyền</TabsTrigger>
+        <TabsTrigger value="access">Truy cập hồ sơ bệnh nhân</TabsTrigger>
+      </TabsList>
+      <TabsContent value="system"><SystemAuditTab /></TabsContent>
+      <TabsContent value="changes"><ChangeLogTab /></TabsContent>
+      <TabsContent value="access"><PatientAccessTab /></TabsContent>
+    </Tabs>
   );
 }

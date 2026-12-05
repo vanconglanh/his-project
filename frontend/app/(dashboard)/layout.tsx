@@ -6,6 +6,7 @@ import { GlobalKeyHandler } from "@/components/layout/GlobalKeyHandler";
 import { OnboardingTour } from "@/components/domain/OnboardingTour";
 import { TokenRefreshGuard } from "@/components/layout/TokenRefreshGuard";
 import { SessionExpiryWarning } from "@/components/layout/SessionExpiryWarning";
+import { BranchRequiredDialog } from "@/components/layout/BranchRequiredDialog";
 import { RouteGuard } from "@/components/layout/RouteGuard";
 
 export default function DashboardLayout({
@@ -30,6 +31,7 @@ export default function DashboardLayout({
       <TokenRefreshGuard />
       {/* BM-86: cảnh báo trước khi hết phiên do không hoạt động */}
       <SessionExpiryWarning />
+      <BranchRequiredDialog />
     </div>
   );
 }

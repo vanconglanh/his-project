@@ -130,6 +130,8 @@
     "tenants": "Phòng khám",
     "branches": "Chi nhánh",
     "legalEntities": "Pháp nhân",
+    "legalEntityOverview": "Tổng quan pháp nhân",
+    "branchStaff": "Nhân sự và phân quyền",
     "warehouseConfig": "Cấu hình kho",
     "rooms": "Danh mục phòng khám",
     "vouchers": "Voucher",

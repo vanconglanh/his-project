@@ -71,6 +71,17 @@ apiClient.interceptors.response.use(
       _retry?: boolean;
     };
 
+    // 409 BRANCH_REQUIRED: ghi khi đang ở "Tất cả chi nhánh" → mở hộp thoại chọn chi nhánh (Figma 741-596)
+    if (
+      error.response?.status === 409 &&
+      (error.response.data as { error?: { code?: string } } | undefined)?.error?.code === "BRANCH_REQUIRED" &&
+      typeof window !== "undefined"
+    ) {
+      const { useBranchRequiredStore } = await import("@/lib/stores/branch-required-store");
+      useBranchRequiredStore.getState().show();
+      return Promise.reject(error);
+    }
+
     if (error.response?.status !== 401 || originalRequest._retry) {
       return Promise.reject(error);
     }

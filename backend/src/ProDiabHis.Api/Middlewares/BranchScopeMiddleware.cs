@@ -88,6 +88,23 @@ public class BranchScopeMiddleware
                 await WriteForbidden(ctx, defaultBranchId);
                 return;
             }
+            // "Tat ca chi nhanh" chi xem va duyet: server chan moi thao tac ghi van hanh khi chua chon chi nhanh cu the
+            // (Figma 741-596 "Chon chi nhanh de tiep tuc"). Khong tin client — kiem tra o day, truoc controller.
+            if (ProDiabHis.Application.BranchAdmin.AllBranchWriteGuard.IsBlocked(ctx.Request.Method, ctx.Request.Path.Value))
+            {
+                ctx.Response.StatusCode = StatusCodes.Status409Conflict;
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsJsonAsync(new
+                {
+                    error = new
+                    {
+                        code = "BRANCH_REQUIRED",
+                        message = "Chọn chi nhánh để tiếp tục. Chế độ Tất cả chi nhánh chỉ xem và duyệt."
+                    }
+                });
+                return;
+            }
+
             branchProvider.SetContext(0, true, allowedBranchIds);
             await _next(ctx);
             return;
