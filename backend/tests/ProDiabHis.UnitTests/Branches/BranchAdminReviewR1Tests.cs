@@ -20,6 +20,36 @@ public class BranchAdminReviewR1Tests
         => StaffAssignmentRules.IsEffective(Today.AddDays(startOffset), endOffset.HasValue ? Today.AddDays(endOffset.Value) : null, Today)
             .Should().Be(expected);
 
+    // ─── Review r1 (ban 2) M1: hieu luc gan quyen ap vao user_branches ──────────────────────
+    [Theory]
+    [InlineData(0, true)]
+    [InlineData(-3, true)]
+    [InlineData(1, false)]     // ngay bat dau tuong lai → chua tung mo chi nhanh
+    public void Dong_gan_da_tung_co_hieu_luc(int startOffset, bool expected)
+        => StaffAssignmentRules.HasTakenEffect(Today.AddDays(startOffset), Today).Should().Be(expected);
+
+    [Theory]
+    [InlineData(true, 0, true)]    // het han / go, khong con dong nao tai chi nhanh → go user_branches
+    [InlineData(true, 1, false)]   // con dong hieu luc khac tai chi nhanh → giu
+    [InlineData(false, 0, false)]  // go dong tuong lai → chua tung mo chi nhanh, khong dung user_branches co san
+    public void Go_quyen_vao_chi_nhanh(bool tookEffect, int remaining, bool expected)
+        => StaffAssignmentRules.ShouldReleaseUserBranch(tookEffect, remaining).Should().Be(expected);
+
+    // ─── Review r1 (ban 2) M2: khong xoa vai tro co tu nguon khac ───────────────────────────
+    [Theory]
+    [InlineData(1, false, true)]   // INSERT IGNORE chen that → bang gan cap
+    [InlineData(0, true, true)]    // vai tro da do dong gan khac cap → cung so huu
+    [InlineData(0, false, false)]  // vai tro co san tu man Quan ly nguoi dung → khong danh dau
+    public void Danh_dau_granted(int inserted, bool owned, bool expected)
+        => StaffAssignmentRules.ShouldMarkGranted(inserted, owned).Should().Be(expected);
+
+    [Theory]
+    [InlineData(true, 0, true)]    // chinh bang gan cap, khong con dong hieu luc → thu hoi
+    [InlineData(true, 1, false)]   // con dong hieu luc cung vai tro → giu (chuyen so huu)
+    [InlineData(false, 0, false)]  // dong chua cap (tuong lai / vai tro tu nguon khac) → khong dung user_roles
+    public void Thu_hoi_user_roles(bool granted, int otherEffective, bool expected)
+        => StaffAssignmentRules.ShouldRemoveUserRole(granted, otherEffective).Should().Be(expected);
+
     // ─── M5: khong go admin cuoi cung ───────────────────────────────────────────────
     [Fact]
     public void Go_admin_cuoi_cung_bi_chan()

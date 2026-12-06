@@ -197,6 +197,28 @@ public static class StaffAssignmentRules
     public static bool IsEffective(DateTime startDate, DateTime? endDate, DateTime today)
         => startDate.Date <= today.Date && (endDate is null || endDate.Value.Date >= today.Date);
 
+    /// <summary>Dong gan da tung co hieu luc (da toi ngay bat dau) — chi dong nay moi tung mo quyen vao chi nhanh (review r1 M1).</summary>
+    public static bool HasTakenEffect(DateTime startDate, DateTime today) => startDate.Date <= today.Date;
+
+    /// <summary>
+    /// Review r1 M2: danh dau granted_at (bang gan "so huu" vai tro trong user_roles) chi khi INSERT IGNORE thuc su chen
+    /// hoac vai tro do da thuoc bang gan (con dong khac cung vai tro da granted). Vai tro co san tu man Quan ly nguoi dung
+    /// thi khong danh dau → go/het han dong gan khong xoa vai tro do.
+    /// </summary>
+    public static bool ShouldMarkGranted(int insertedUserRoleRows, bool alreadyOwnedByAssignments)
+        => insertedUserRoleRows > 0 || alreadyOwnedByAssignments;
+
+    /// <summary>Review r1 M2: chi xoa user_roles khi dong bi go/het han da cap quyen that va khong con dong hieu luc nao cung vai tro.</summary>
+    public static bool ShouldRemoveUserRole(bool rowGranted, int otherEffectiveRowsSameRole)
+        => rowGranted && otherEffectiveRowsSameRole <= 0;
+
+    /// <summary>
+    /// Review r1 M1: go quyen vao chi nhanh (user_branches, tru chi nhanh chinh) khi dong bi go/het han da tung co hieu luc
+    /// va khong con dong hieu luc nao cua user tai chi nhanh do.
+    /// </summary>
+    public static bool ShouldReleaseUserBranch(bool rowHadTakenEffect, int otherEffectiveRowsAtBranch)
+        => rowHadTakenEffect && otherEffectiveRowsAtBranch <= 0;
+
     /// <summary>
     /// Chan go vai tro admin cuoi cung cua tenant (review r1 M5). <paramref name="otherAdminCount"/> = so user KHAC
     /// van con vai tro admin; <paramref name="willRemoveRealRole"/> = thao tac nay se xoa user_roles.

@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useRef } from "react";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -104,6 +105,16 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
   });
 
   const { data: legalEntities } = useQuery({ queryKey: ["legal-entities"], queryFn: listLegalEntities });
+  // UAT R5 BUG-2: <select> dang ky truoc khi danh sach phap nhan ve nen khong nhan duoc gia tri mac dinh
+  // (hien "— Pháp nhân chính —"). Khi option da render thi gan lai phap nhan hien tai cua chi nhanh.
+  const currentLegalEntityId = branch?.legal_entity_id ? String(branch.legal_entity_id) : "";
+  // Chi gan 1 lan de refetch (vd khi focus lai tab) khong ghi de lua chon nguoi dung vua doi.
+  const legalEntityInitialized = useRef(false);
+  useEffect(() => {
+    if (legalEntityInitialized.current || !currentLegalEntityId || !legalEntities) return;
+    legalEntityInitialized.current = true;
+    setValue("legal_entity_id", currentLegalEntityId);
+  }, [legalEntities, currentLegalEntityId, setValue]);
   const { data: branchList } = useBranches();
   const { data: conditions } = useActivationConditions(branch?.id);
   const codeValue = watch("code");
@@ -233,7 +244,7 @@ export function BranchForm({ formId, branch, onSubmit, isPending }: Props) {
           >
             <option value="">— Pháp nhân chính —</option>
             {(legalEntities ?? [])
-              .filter((l) => l.is_active || String(l.id) === (branch?.legal_entity_id ? String(branch.legal_entity_id) : ""))
+              .filter((l) => l.is_active || String(l.id) === currentLegalEntityId)
               .map((l) => (
               <option key={l.id} value={String(l.id)}>
                 {l.code} · {l.legal_name || l.name}{l.is_primary ? " (chính)" : ""}

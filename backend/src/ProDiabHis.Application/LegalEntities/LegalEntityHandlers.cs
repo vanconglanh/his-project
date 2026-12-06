@@ -94,6 +94,10 @@ public static class LegalEntityRules
 
     static bool TooLong(string? v, int max) => !string.IsNullOrWhiteSpace(v) && v.Trim().Length > max;
 
+    /// <summary>Chi nhanh tinh la "dang hoat dong" khi chan ngung phap nhan: chi theo co is_active = 1
+    /// (khong tinh theo status vong doi; chi nhanh DRAFT/SUSPENDED da tat is_active khong chan).</summary>
+    public const string ActiveBranchPredicate = "is_active = 1";
+
     /// <summary>Dieu kien ngung hoat dong: khong phai phap nhan chinh va khong con chi nhanh active. Tra ve thong bao loi hoac null.</summary>
     public static string? CheckDeactivate(bool isPrimary, int activeBranchCount)
     {
@@ -180,7 +184,7 @@ public class DeactivateLegalEntityHandler : IRequestHandler<DeactivateLegalEntit
 
     internal static async Task<int> ActiveBranchCountAsync(IDbConnection conn, int tenantId, int id)
         => await conn.ExecuteScalarAsync<int>(
-            "SELECT COUNT(*) FROM diab_his_sys_branches WHERE tenant_id = @tenantId AND clinic_id = @id AND deleted_at IS NULL AND (is_active = 1 OR status IN ('DRAFT','ACTIVE','SUSPENDED'))",
+            "SELECT COUNT(*) FROM diab_his_sys_branches WHERE tenant_id = @tenantId AND clinic_id = @id AND deleted_at IS NULL AND " + LegalEntityRules.ActiveBranchPredicate,
             new { tenantId, id });
 }
 

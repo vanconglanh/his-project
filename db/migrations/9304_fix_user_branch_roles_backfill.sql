@@ -24,12 +24,19 @@ BEGIN
 END$$
 DELIMITER ;
 
+-- Ghi nhan cot granted_at da ton tai truoc lan chay nay chua (de buoc danh dau ben duoi chi chay 1 lan).
+SET @had_granted_at = (SELECT COUNT(*) FROM information_schema.COLUMNS
+                        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'diab_his_sec_user_branch_roles'
+                          AND COLUMN_NAME = 'granted_at');
+
 CALL add_col_if_missing('diab_his_sec_user_branch_roles', 'granted_at',
-  'DATETIME NULL COMMENT ''Thoi diem da cap vao user_roles; NULL = chua toi ngay bat dau'' AFTER `is_active`');
+  'DATETIME NULL COMMENT ''Thoi diem bang gan da cap vao user_roles; NULL = chua toi ngay bat dau hoac vai tro co tu nguon khac'' AFTER `is_active`');
 DROP PROCEDURE IF EXISTS add_col_if_missing;
 
 -- Ban cu luon cap user_roles ngay khi gan -> coi moi dong hien co la da cap.
-UPDATE diab_his_sec_user_branch_roles SET granted_at = created_at WHERE granted_at IS NULL;
+-- Review r1 (minor 1 / M2): CHI chay khi vua them cot. Chay lai sau khi app da tao dong granted_at NULL co chu dich
+-- (ngay bat dau tuong lai / vai tro tu man Quan ly nguoi dung) se khong danh dau sai.
+UPDATE diab_his_sec_user_branch_roles SET granted_at = created_at WHERE granted_at IS NULL AND @had_granted_at = 0;
 
 INSERT INTO `diab_his_sec_user_branch_roles` (id, tenant_id, user_id, branch_id, role_id, start_date, is_active, granted_at)
 SELECT UUID(), ur.tenant_id, ur.user_id, NULL, ur.role_id, CURDATE(), 1, NOW()
