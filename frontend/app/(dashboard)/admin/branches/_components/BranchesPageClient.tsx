@@ -18,6 +18,7 @@ import { BranchReadinessDialog } from "@/components/domain/BranchReadinessDialog
 import { BranchLifecycleDialog } from "@/components/domain/BranchLifecycleDialog";
 import { Search, Plus, Star, Copy, ListChecks, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { matchesSearch } from "@/lib/utils/search-text";
 
 /** Vòng đời Figma 01.2: Chuẩn bị → Đang hoạt động → Tạm ngưng → Đã đóng */
 const STATUS_CONFIG: Record<string, { label: string; className: string }> = {
@@ -212,7 +213,7 @@ export function BranchesPageClient() {
     new Map(all.filter((b) => b.legal_entity_id != null).map((b) => [b.legal_entity_id as number, b.legal_entity_name ?? `#${b.legal_entity_id}`])).entries(),
   );
   const branches = all
-    .filter((b) => (q ? `${b.name} ${b.code}`.toLowerCase().includes(q.toLowerCase()) : true))
+    .filter((b) => matchesSearch(`${b.name} ${b.short_name ?? ""} ${b.code}`, q))
     .filter((b) => (legalFilter ? String(b.legal_entity_id ?? "") === legalFilter : true));
   const selected = all.find((b) => b.id === selectedId) ?? null;
 
@@ -273,7 +274,9 @@ export function BranchesPageClient() {
                   {branches.length === 0 ? (
                     <tr>
                       <td colSpan={6} className="p-8 text-center text-muted-foreground">
-                        Chưa có chi nhánh nào. Bấm "Tạo chi nhánh" để thêm mới.
+                        {all.length > 0
+                          ? "Không tìm thấy chi nhánh phù hợp với từ khoá hoặc bộ lọc."
+                          : 'Chưa có chi nhánh nào. Bấm "Tạo chi nhánh" để thêm mới.'}
                       </td>
                     </tr>
                   ) : (
