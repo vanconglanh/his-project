@@ -82,13 +82,25 @@ public static class BranchReadModel
     }
 }
 
+/// <summary>
+/// Chuan hoa Unicode NFC cho ten chi nhanh/phap nhan (UAT R7 BUG-R7-1): du lieu cu luu dang to hop NFD
+/// nen o tim kiem (ban phim go NFC) khong khop. Chuan hoa khi doc ra va khi luu.
+/// </summary>
+public static class BranchText
+{
+    public static string? Nfc(string? value)
+        => string.IsNullOrEmpty(value) || value.IsNormalized(System.Text.NormalizationForm.FormC)
+            ? value
+            : value.Normalize(System.Text.NormalizationForm.FormC);
+}
+
 internal static class BranchMapper
 {
     public static BranchDto Map(dynamic r) => new(
         (int)r.id,
         (int)r.tenant_id,
         (string)r.code,
-        (string)r.name,
+        BranchText.Nfc((string)r.name)!,
         (string?)r.cskcb_code,
         (string?)r.address,
         (string?)r.phone,
@@ -111,8 +123,8 @@ internal static class BranchMapper
         (DateTime)r.updated_at,
         (string?)r.logo_url,
         r.clinic_id == null ? (int?)null : Convert.ToInt32((object)r.clinic_id),
-        (string?)r.legal_entity_name,
-        (string?)r.short_name,
+        BranchText.Nfc((string?)r.legal_entity_name),
+        BranchText.Nfc((string?)r.short_name),
         (string?)r.warehouse_code,
         (string?)r.invoice_prefix,
         r.debt_days == null ? (int?)null : Convert.ToInt32((object)r.debt_days),
@@ -192,7 +204,7 @@ public class ListBranchesHandler : IRequestHandler<ListBranchesQuery, PagedResul
         {
             tenantId,
             isActive = q.IsActive.HasValue ? (q.IsActive.Value ? 1 : 0) : (int?)null,
-            kw = $"%{q.Q}%",
+            kw = $"%{BranchText.Nfc(q.Q)}%",
             allowedIds = _branchProvider.AllowedBranchIds,
             legalEntityId = q.LegalEntityId
         };
@@ -336,7 +348,7 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
                 tenantId,
                 legalEntityId,
                 code = req.Code,
-                name = req.Name,
+                name = BranchText.Nfc(req.Name),
                 cskcbCode = req.CskcbCode,
                 address = req.Address,
                 phone = req.Phone,
@@ -352,7 +364,7 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
                 bhytContractValidTo = req.BhytContractValidTo,
                 bhytEnabled = req.BhytEnabled ? 1 : 0,
                 dtqgEnabled = req.DtqgEnabled ? 1 : 0,
-                shortName = string.IsNullOrWhiteSpace(req.ShortName) ? null : req.ShortName.Trim(),
+                shortName = string.IsNullOrWhiteSpace(req.ShortName) ? null : BranchText.Nfc(req.ShortName.Trim()),
                 invoicePrefix,
                 catalogSource
             }, tx);
@@ -361,7 +373,7 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
         await conn.ExecuteAsync(
             @"INSERT INTO pha_warehouses (tenant_id, branch_id, legal_entity_id, code, name, type, address, is_central, is_active, created_at, updated_at)
               VALUES (@tenantId, @id, @legalEntityId, @warehouseCode, @warehouseName, 'BRANCH', @address, 0, 1, NOW(), NOW())",
-            new { tenantId, id, legalEntityId, warehouseCode, warehouseName = $"Kho {req.Name.Trim()}", address = req.Address }, tx);
+            new { tenantId, id, legalEntityId, warehouseCode, warehouseName = $"Kho {BranchText.Nfc(req.Name.Trim())}", address = req.Address }, tx);
 
         if (req.CopyCatalogFromBranchId.HasValue)
             await BranchAdmin.BranchCatalogData.CopyAsync(conn, tx, tenantId, id, req.CopyCatalogFromBranchId, true);
@@ -464,7 +476,7 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
             new
             {
                 id = cmd.Id, tenantId, legalEntityId,
-                code = req.Code, name = req.Name, cskcbCode = req.CskcbCode, address = req.Address,
+                code = req.Code, name = BranchText.Nfc(req.Name), cskcbCode = req.CskcbCode, address = req.Address,
                 phone = req.Phone, email = req.Email, workingHours = req.WorkingHours,
                 timezone = req.Timezone, sortOrder = req.SortOrder,
                 hospitalRank = req.HospitalRank, kcbTuyen = req.KcbTuyen, bhytContractCode = req.BhytContractCode,
@@ -472,7 +484,7 @@ public class UpdateBranchHandler : IRequestHandler<UpdateBranchCommand, Result<B
                 bhytEnabled = req.BhytEnabled.HasValue ? (req.BhytEnabled.Value ? 1 : 0) : (int?)null,
                 dtqgEnabled = req.DtqgEnabled.HasValue ? (req.DtqgEnabled.Value ? 1 : 0) : (int?)null,
                 logoUrl = req.LogoUrl?.Trim(),
-                shortName = string.IsNullOrWhiteSpace(req.ShortName) ? null : req.ShortName.Trim(),
+                shortName = string.IsNullOrWhiteSpace(req.ShortName) ? null : BranchText.Nfc(req.ShortName.Trim()),
                 invoicePrefix
             });
 
