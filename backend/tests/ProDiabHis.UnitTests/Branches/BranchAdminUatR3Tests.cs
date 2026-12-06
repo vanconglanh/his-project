@@ -92,6 +92,8 @@ public class BranchAdminUatR3Tests
     [InlineData(0, null, 1, 20)]
     [InlineData(-3, 0, 1, 20)]
     [InlineData(1, 1000, 1, 200)]
+    // UAT R6 BUG-R6-1: FE tải hết danh sách bằng page_size=200 qua nhiều trang → server phải giữ nguyên page/size
+    [InlineData(2, 200, 2, 200)]
     public void Chuan_hoa_phan_trang(int page, int? size, int expPage, int expSize)
         => BranchListPaging.Normalize(page, size).Should().Be((expPage, expSize));
 

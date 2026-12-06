@@ -23,8 +23,8 @@ public record SaveBranchOverrideCommand(int LegalEntityId, int BranchId, SaveBra
 public record GetBranchCatalogQuery(int BranchId, string? Q) : IRequest<Result<BranchCatalogDto>>;
 public record CopyBranchCatalogCommand(CopyCatalogRequest Request) : IRequest<Result<BranchCatalogDto>>;
 public record SaveBranchCatalogCommand(SaveBranchCatalogRequest Request) : IRequest<Result<BranchCatalogDto>>;
-public record ListAdminChangeLogsQuery(string? Type, int? BranchId, int Page, int PageSize) : IRequest<Result<List<AdminChangeLogDto>>>;
-public record ListPatientAccessLogsQuery(int Page, int PageSize) : IRequest<Result<List<PatientAccessLogDto>>>;
+public record ListAdminChangeLogsQuery(string? Type, int? BranchId, int Page, int PageSize) : IRequest<Result<PagedResult<AdminChangeLogDto>>>;
+public record ListPatientAccessLogsQuery(int Page, int PageSize) : IRequest<Result<PagedResult<PatientAccessLogDto>>>;
 
 // ─── Helper dung chung ────────────────────────────────────────────────────────
 
@@ -1148,7 +1148,7 @@ public class SaveBranchCatalogHandler : IRequestHandler<SaveBranchCatalogCommand
 
 // ─── 01.9 Nhat ky ─────────────────────────────────────────────────────────────
 
-public class ListAdminChangeLogsHandler : IRequestHandler<ListAdminChangeLogsQuery, Result<List<AdminChangeLogDto>>>
+public class ListAdminChangeLogsHandler : IRequestHandler<ListAdminChangeLogsQuery, Result<PagedResult<AdminChangeLogDto>>>
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _user;
@@ -1157,11 +1157,10 @@ public class ListAdminChangeLogsHandler : IRequestHandler<ListAdminChangeLogsQue
     public ListAdminChangeLogsHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
     { _db = db; _user = user; _branch = branch; _perm = perm; }
 
-    public async Task<Result<List<AdminChangeLogDto>>> Handle(ListAdminChangeLogsQuery q, CancellationToken ct)
+    public async Task<Result<PagedResult<AdminChangeLogDto>>> Handle(ListAdminChangeLogsQuery q, CancellationToken ct)
     {
         var tenantId = _user.TenantId!.Value;
-        var page = Math.Max(1, q.Page);
-        var size = Math.Clamp(q.PageSize, 1, 200);
+        var (page, size) = AdminLogPaging.Normalize(q.Page, q.PageSize);
 
         // Quan ly cap phap nhan thay moi chi nhanh; quan tri chi nhanh chi thay dong cua chi nhanh minh.
         var entityLevel = _perm.HasPermission("branch.assign_user") || _perm.HasPermission("branch.cross_view") || _branch.IgnoreBranchFilter;
@@ -1169,44 +1168,49 @@ public class ListAdminChangeLogsHandler : IRequestHandler<ListAdminChangeLogsQue
         if (_branch.BranchId > 0 && !scopeIds.Contains(_branch.BranchId)) scopeIds.Add(_branch.BranchId);
         if (!entityLevel && scopeIds.Count == 0) scopeIds.Add(-1);
 
-        using var conn = BranchAdminSql.Open(_db);
-        var rows = await conn.QueryAsync<AdminChangeLogDto>(
-            GetStaffMatrixHandler.ChangeLogSql + @"
+        // Review r1 M1: dem tong cung dieu kien WHERE de FE phan trang (meta.total_pages).
+        const string whereSql = @"
               WHERE tenant_id = @tenantId
                 AND (@type IS NULL OR change_type = @type)
                 AND (@branchId IS NULL OR branch_id = @branchId)
-                AND (@entityLevel = 1 OR branch_id IN @scopeIds)
-              ORDER BY changed_at DESC LIMIT @size OFFSET @offset",
-            new { tenantId, type = string.IsNullOrWhiteSpace(q.Type) ? null : q.Type, branchId = q.BranchId,
-                  entityLevel = entityLevel ? 1 : 0, scopeIds, size, offset = (page - 1) * size });
-        return Result<List<AdminChangeLogDto>>.Success(rows.ToList());
+                AND (@entityLevel = 1 OR branch_id IN @scopeIds)";
+        var args = new { tenantId, type = string.IsNullOrWhiteSpace(q.Type) ? null : q.Type, branchId = q.BranchId,
+                         entityLevel = entityLevel ? 1 : 0, scopeIds, size, offset = AdminLogPaging.Offset(page, size) };
+        using var conn = BranchAdminSql.Open(_db);
+        var total = await conn.ExecuteScalarAsync<int>("SELECT COUNT(*) FROM diab_his_sys_admin_change_logs" + whereSql, args);
+        var rows = await conn.QueryAsync<AdminChangeLogDto>(
+            GetStaffMatrixHandler.ChangeLogSql + whereSql + " ORDER BY changed_at DESC LIMIT @size OFFSET @offset", args);
+        return Result<PagedResult<AdminChangeLogDto>>.Success(PagedResult<AdminChangeLogDto>.Create(rows.ToList(), page, size, total));
     }
 }
 
-public class ListPatientAccessLogsHandler : IRequestHandler<ListPatientAccessLogsQuery, Result<List<PatientAccessLogDto>>>
+public class ListPatientAccessLogsHandler : IRequestHandler<ListPatientAccessLogsQuery, Result<PagedResult<PatientAccessLogDto>>>
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _user;
     public ListPatientAccessLogsHandler(IDapperConnectionFactory db, ICurrentUser user) { _db = db; _user = user; }
 
-    public async Task<Result<List<PatientAccessLogDto>>> Handle(ListPatientAccessLogsQuery q, CancellationToken ct)
+    public async Task<Result<PagedResult<PatientAccessLogDto>>> Handle(ListPatientAccessLogsQuery q, CancellationToken ct)
     {
-        var page = Math.Max(1, q.Page);
-        var size = Math.Clamp(q.PageSize, 1, 200);
+        var (page, size) = AdminLogPaging.Normalize(q.Page, q.PageSize);
+        var tenantId = _user.TenantId!.Value;
         using var conn = BranchAdminSql.Open(_db);
+        var total = await conn.ExecuteScalarAsync<int>(
+            "SELECT COUNT(*) FROM diab_his_sec_patient_access_logs WHERE tenant_id = @tenantId", new { tenantId });
         var rows = await conn.QueryAsync<PatientAccessLogDto>(
             @"SELECT id AS Id, accessed_at AS AccessedAt, viewer_name AS ViewerName, viewer_branch_id AS ViewerBranchId, action AS Action,
                      patient_label AS PatientLabel, target_branch_id AS TargetBranchId, scope_note AS ScopeNote
                 FROM diab_his_sec_patient_access_logs WHERE tenant_id = @tenantId
                ORDER BY accessed_at DESC LIMIT @size OFFSET @offset",
-            new { tenantId = _user.TenantId!.Value, size, offset = (page - 1) * size });
-        return Result<List<PatientAccessLogDto>>.Success(rows.ToList());
+            new { tenantId, size, offset = AdminLogPaging.Offset(page, size) });
+        return Result<PagedResult<PatientAccessLogDto>>.Success(PagedResult<PatientAccessLogDto>.Create(rows.ToList(), page, size, total));
     }
 }
 
 // ─── Nhat ky truy cap ho so lien chi nhanh ────────────────────────────────────
 
-/// <summary>Ghi 1 dong nhat ky khi nhan su xem luot kham cua chi nhanh KHAC chi nhanh dang chon (chi ghi ai xem gi, luc nao).</summary>
+/// <summary>Ghi 1 dong nhat ky khi nhan su xem luot kham cua chi nhanh KHAC chi nhanh dang chon, hoac (che do Tat ca chi nhanh)
+/// ngoai cac chi nhanh duoc gan (chi ghi ai xem gi, luc nao).</summary>
 public record LogCrossBranchEncounterViewCommand(Guid EncounterId, string? PatientId) : IRequest<Result<bool>>;
 
 public class LogCrossBranchEncounterViewHandler : IRequestHandler<LogCrossBranchEncounterViewCommand, Result<bool>>
@@ -1220,7 +1224,6 @@ public class LogCrossBranchEncounterViewHandler : IRequestHandler<LogCrossBranch
     public async Task<Result<bool>> Handle(LogCrossBranchEncounterViewCommand cmd, CancellationToken ct)
     {
         var tenantId = _user.TenantId!.Value;
-        if (_branch.BranchId <= 0) return Result<bool>.Success(false); // che do Tat ca chi nhanh: khong co chi nhanh "nha"
         using var conn = BranchAdminSql.Open(_db);
         var enc = await conn.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT e.branch_id, DATE(e.started_at) AS started_on, b.code AS branch_code
@@ -1230,7 +1233,9 @@ public class LogCrossBranchEncounterViewHandler : IRequestHandler<LogCrossBranch
             new { id = cmd.EncounterId.ToString(), tenantId });
         if (enc == null || enc.branch_id == null) return Result<bool>.Success(false);
         var targetBranch = Convert.ToInt32((object)enc.branch_id);
-        if (targetBranch == _branch.BranchId) return Result<bool>.Success(false);
+        // Review r1 M2: che do "Tat ca chi nhanh" (BranchId = 0) van phai ghi khi luot kham nam ngoai chi nhanh duoc gan.
+        var decision = CrossBranchAccessRules.Decide(_branch.BranchId, _branch.AllowedBranchIds, targetBranch);
+        if (!decision.ShouldLog) return Result<bool>.Success(false);
 
         var startedOn = enc.started_on == null ? "" : ((DateTime)enc.started_on).ToString("dd/MM/yyyy");
         await conn.ExecuteAsync(
@@ -1238,10 +1243,10 @@ public class LogCrossBranchEncounterViewHandler : IRequestHandler<LogCrossBranch
                 (id, tenant_id, accessed_at, viewer_user_id, viewer_name, viewer_branch_id, action, patient_id, patient_label, target_branch_id, scope_note)
               VALUES (UUID(), @tenantId, NOW(), @viewer,
                       COALESCE((SELECT u.full_name FROM diab_his_sec_users u WHERE u.id = @viewer LIMIT 1), @email),
-                      @viewerBranch, 'Xem lượt khám cũ', @patientId, @label, @targetBranch, 'Chỉ đọc, theo quyền vai trò')",
+                      @viewerBranch, 'Xem lượt khám cũ', @patientId, @label, @targetBranch, @scopeNote)",
             new
             {
-                tenantId, viewer = _user.UserId?.ToString(), email = _user.Email, viewerBranch = _branch.BranchId,
+                tenantId, viewer = _user.UserId?.ToString(), email = _user.Email, viewerBranch = decision.ViewerBranchId, scopeNote = decision.ScopeNote,
                 patientId = cmd.PatientId, label = $"Lượt khám {startedOn} tại {(string?)enc.branch_code}", targetBranch
             });
         return Result<bool>.Success(true);

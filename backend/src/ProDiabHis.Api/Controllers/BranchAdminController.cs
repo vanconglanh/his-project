@@ -153,14 +153,25 @@ public class BranchAdminController : ControllerBase
     [HttpGet("api/v1/admin/change-logs")]
     [RequirePermission("branch.read")]
     public async Task<IActionResult> ChangeLogs([FromQuery] string? type, [FromQuery] int? branchId,
-        [FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken ct = default)
-        => ToResult(await _mediator.Send(new ListAdminChangeLogsQuery(type, branchId, page, pageSize), ct));
+        [FromQuery(Name = "branch_id")] int? branchIdSnake,
+        [FromQuery] int page = 1, [FromQuery] int? pageSize = null,
+        [FromQuery(Name = "page_size")] int? pageSizeSnake = null, CancellationToken ct = default)
+        => ToPagedResult(await _mediator.Send(new ListAdminChangeLogsQuery(type, branchId ?? branchIdSnake, page, pageSize ?? pageSizeSnake ?? 50), ct));
 
     /// <summary>Nhật ký truy cập hồ sơ bệnh nhân liên chi nhánh (chỉ đọc)</summary>
     [HttpGet("api/v1/admin/patient-access-logs")]
     [RequirePermission("audit.review")]
-    public async Task<IActionResult> PatientAccessLogs([FromQuery] int page = 1, [FromQuery] int pageSize = 50, CancellationToken ct = default)
-        => ToResult(await _mediator.Send(new ListPatientAccessLogsQuery(page, pageSize), ct));
+    public async Task<IActionResult> PatientAccessLogs([FromQuery] int page = 1, [FromQuery] int? pageSize = null,
+        [FromQuery(Name = "page_size")] int? pageSizeSnake = null, CancellationToken ct = default)
+        => ToPagedResult(await _mediator.Send(new ListPatientAccessLogsQuery(page, pageSize ?? pageSizeSnake ?? 50), ct));
+
+    // Review r1 M1: tra { data, meta } giong BranchesController.ListBranches de FE phan trang.
+    private IActionResult ToPagedResult<T>(ProDiabHis.Application.Common.Result<ProDiabHis.Application.Common.PagedResult<T>> r)
+    {
+        if (!r.IsSuccess) return ToResult(r);
+        var p = r.Value!;
+        return Ok(new { data = p.Items, meta = new { page = p.Page, page_size = p.PageSize, total = p.Total, total_pages = p.TotalPages } });
+    }
 
     private IActionResult ToResult<T>(ProDiabHis.Application.Common.Result<T> r)
     {

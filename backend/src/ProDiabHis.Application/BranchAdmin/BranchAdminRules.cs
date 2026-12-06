@@ -324,3 +324,33 @@ public static class LegalEntityConfigRules
     public static int EffectiveDebtDays(int? branchOverride, int legalEntityDefault) => branchOverride ?? legalEntityDefault;
     public static decimal EffectivePettyCash(decimal? branchOverride, decimal legalEntityDefault) => branchOverride ?? legalEntityDefault;
 }
+
+/// <summary>Phan trang nhat ky quan tri (review r1 M1).</summary>
+public static class AdminLogPaging
+{
+    public const int MaxPageSize = 200;
+
+    public static (int Page, int Size) Normalize(int page, int pageSize) => (Math.Max(1, page), Math.Clamp(pageSize, 1, MaxPageSize));
+
+    public static int Offset(int page, int size) => (page - 1) * size;
+}
+
+/// <summary>Quyet dinh ghi nhat ky truy cap ho so lien chi nhanh (review r1 M2, dac ta muc 3 quy tac 11).</summary>
+public static class CrossBranchAccessRules
+{
+    public const string DefaultScopeNote = "Chỉ đọc, theo quyền vai trò";
+    public const string AllBranchesScopeNote = "Chế độ Tất cả chi nhánh";
+
+    /// <param name="currentBranchId">Chi nhanh dang chon; 0 = che do Tat ca chi nhanh.</param>
+    /// <param name="allowedBranchIds">Chi nhanh duoc gan cho nguoi xem (claim branch_ids).</param>
+    public static (bool ShouldLog, int? ViewerBranchId, string ScopeNote) Decide(int currentBranchId, IReadOnlyCollection<int> allowedBranchIds, int targetBranchId)
+    {
+        if (currentBranchId > 0)
+            return (targetBranchId != currentBranchId, currentBranchId, DefaultScopeNote);
+
+        // Che do Tat ca chi nhanh: khong co chi nhanh dang chon -> so voi chi nhanh "nha" (duoc gan).
+        // Khong duoc gan chi nhanh nao -> moi luot xem deu ghi.
+        var isHome = allowedBranchIds.Contains(targetBranchId);
+        return (!isHome, null, AllBranchesScopeNote);
+    }
+}

@@ -72,14 +72,56 @@ export interface ListBranchesParams {
   page_size?: number;
 }
 
-export async function listBranches(
-  params?: ListBranchesParams
+/** Khớp BranchListPaging.MaxPageSize ở backend. */
+export const BRANCH_LIST_MAX_PAGE_SIZE = 200;
+/** Chặn vòng lặp vô hạn nếu backend trả meta sai. */
+const BRANCH_LIST_MAX_PAGES = 50;
+
+async function fetchBranchPage(
+  params: ListBranchesParams
 ): Promise<{ data: BranchResponse[]; meta?: ApiMeta }> {
   const { data } = await apiClient.get<{ data: BranchResponse[]; meta?: ApiMeta }>(
     "/branches",
     { params }
   );
   return data;
+}
+
+/**
+ * Danh sách chi nhánh.
+ * - Truyền `page` → trả đúng 1 trang (phân trang phía server).
+ * - Không truyền `page` → tải HẾT mọi trang rồi gộp lại (UAT R6 BUG-R6-1: trước đây
+ *   chỉ nhận trang 1 / 20 dòng nên danh sách, ô tìm kiếm và các bộ chọn chi nhánh
+ *   bị thiếu chi nhánh khi tenant có hơn 20 chi nhánh).
+ */
+export async function listBranches(
+  params?: ListBranchesParams
+): Promise<{ data: BranchResponse[]; meta?: ApiMeta }> {
+  if (params?.page != null) return fetchBranchPage(params);
+
+  const pageSize = params?.page_size ?? BRANCH_LIST_MAX_PAGE_SIZE;
+  const first = await fetchBranchPage({ ...params, page: 1, page_size: pageSize });
+  const totalPages = Math.min(first.meta?.total_pages ?? 1, BRANCH_LIST_MAX_PAGES);
+  if (totalPages <= 1) return first;
+
+  const rest = await Promise.all(
+    Array.from({ length: totalPages - 1 }, (_, i) =>
+      fetchBranchPage({ ...params, page: i + 2, page_size: pageSize })
+    )
+  );
+  const seen = new Set<number>();
+  const all = [first, ...rest]
+    .flatMap((r) => r.data ?? [])
+    .filter((b) => (seen.has(b.id) ? false : (seen.add(b.id), true)));
+  return {
+    data: all,
+    meta: {
+      page: 1,
+      page_size: all.length,
+      total: first.meta?.total ?? all.length,
+      total_pages: 1,
+    },
+  };
 }
 
 export async function getBranch(id: number | string): Promise<BranchResponse> {
