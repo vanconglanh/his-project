@@ -77,9 +77,9 @@ public static class BranchAdminScope
 /// <summary>
 /// Dong bo hieu luc vai tro (review r1 B1): diab_his_sec_user_branch_roles (start_date/end_date) -> diab_his_sec_user_roles
 /// (nguon quyen thuc thi, dua vao JWT o lan dang nhap / refresh token ke tiep). Job StaffRoleEffectiveSyncJob goi dinh ky.
-/// LUU Y: user_roles khong co branch_id nen vai tro co hieu luc o moi chi nhanh user duoc vao (user_branches).
-/// 35_review_r1 M2 chon phuong an (b): UI canh bao ro + CheckGrantAsync chan nguoi gan khong phai admin gan cho user co chi
-/// nhanh ngoai pham vi. Thuc thi quyen theo X-Branch-Id (phuong an a) can PO xac nhan, de ticket sau.
+/// LUU Y: user_roles khong co branch_id. 35_review_r1 (doc lap) M1 - phuong an (a): BranchScopeMiddleware loai khoi quyen
+/// cua request cac vai tro khong hieu luc tai chi nhanh dang lam viec (BranchRoleScopeRules). CheckGrantAsync van chan
+/// nguoi gan khong phai admin gan cho user co chi nhanh ngoai pham vi (phong thu nhieu lop cho che do Tat ca chi nhanh).
 /// </summary>
 public static class StaffRoleSync
 {
@@ -261,11 +261,33 @@ internal static class BranchAdminSql
     public static async Task<(string Code, string Message)?> CheckGrantAsync(IDbConnection conn, ICurrentUser user, IBranchProvider branch,
         IPermissionChecker perm, string roleId, string roleCode, int? branchId, string targetUserId, IDbTransaction? tx = null)
     {
-        if (branchId.HasValue && !branch.IgnoreBranchFilter && !branch.AllowedBranchIds.Contains(branchId.Value))
-            return ("BRANCH_FORBIDDEN", "Không có quyền gán quyền tại chi nhánh này.");
-        // 35_review_r1 M2 (phuong an b): user_roles khong co branch_id → vai tro ap o moi chi nhanh user duoc vao.
-        // Nguoi gan khong phai admin chi duoc gan/go cho user ma moi chi nhanh hien co deu thuoc pham vi cua minh.
         var actorIsAdmin = StaffAssignmentRules.IsAdmin(user.RoleCodes);
+        if (branchId.HasValue && !branch.IgnoreBranchFilter && !branch.AllowedBranchIds.Contains(branchId.Value))
+        {
+            // Loi QC 07/12: quan tri cap phap nhan gan/go duoc o moi chi nhanh cung phap nhan (clinic_id) voi chi nhanh
+            // minh duoc vao, ke ca khi user_branches cua chinh nguoi gan chi co 1 chi nhanh (vd chi MAIN → gan D1, D7).
+            int? targetClinicId = null;
+            var actorClinicIds = new List<int>();
+            if (actorIsAdmin)
+            {
+                var tenantId = user.TenantId!.Value;
+                targetClinicId = await conn.ExecuteScalarAsync<int?>(
+                    @"SELECT clinic_id FROM diab_his_sys_branches
+                       WHERE id = @branchId AND tenant_id = @tenantId AND deleted_at IS NULL",
+                    new { branchId = branchId.Value, tenantId }, tx);
+                var actorBranchIds = branch.AllowedBranchIds.Append(branch.BranchId).Where(b => b > 0).Distinct().ToList();
+                if (actorBranchIds.Count > 0)
+                    actorClinicIds = (await conn.QueryAsync<int>(
+                        @"SELECT DISTINCT clinic_id FROM diab_his_sys_branches
+                           WHERE tenant_id = @tenantId AND id IN @actorBranchIds AND clinic_id IS NOT NULL AND deleted_at IS NULL",
+                        new { tenantId, actorBranchIds }, tx)).ToList();
+            }
+            if (!StaffAssignmentRules.CanGrantAtBranch(actorIsAdmin, branch.IgnoreBranchFilter, branch.AllowedBranchIds,
+                    branchId.Value, targetClinicId, actorClinicIds))
+                return ("BRANCH_FORBIDDEN", "Không có quyền gán quyền tại chi nhánh này.");
+        }
+        // Vai tro da thuc thi theo chi nhanh (BranchScopeMiddleware); rieng che do Tat ca chi nhanh van gop quyen.
+        // Nguoi gan khong phai admin chi duoc gan/go cho user ma moi chi nhanh hien co deu thuoc pham vi cua minh.
         if (!actorIsAdmin)
         {
             var targetBranches = await conn.QueryAsync<int>(

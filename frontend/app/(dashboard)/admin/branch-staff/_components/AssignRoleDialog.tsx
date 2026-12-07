@@ -182,8 +182,8 @@ export function AssignRoleDialog({ open, onOpenChange, matrix, defaultUserId }: 
                   Đã chọn {branchIds.length} chi nhánh. Mỗi chi nhánh tạo một dòng gán riêng, gỡ được từng dòng.
                 </p>
                 <p role="note" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                  Lưu ý: vai trò áp dụng ở mọi chi nhánh người dùng được vào, không chỉ chi nhánh đã chọn. Chi nhánh đã
-                  chọn quyết định người dùng được vào chi nhánh nào.
+                  Lưu ý: vai trò chỉ có hiệu lực khi người dùng làm việc tại chi nhánh đã chọn. Ở chế độ Tất cả chi
+                  nhánh (chỉ xem và duyệt), quyền được tính gộp theo mọi chi nhánh được gán.
                 </p>
               </>
             )}

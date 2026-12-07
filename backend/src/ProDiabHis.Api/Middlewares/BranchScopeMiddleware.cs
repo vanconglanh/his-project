@@ -1,4 +1,6 @@
+using System.Security.Claims;
 using Dapper;
+using ProDiabHis.Application.BranchAdmin;
 using ProDiabHis.Application.Common;
 
 namespace ProDiabHis.Api.Middlewares;
@@ -133,6 +135,8 @@ public class BranchScopeMiddleware
             }
 
             branchProvider.SetContext(requestedBranchId.Value, false, allowedBranchIds);
+            if (!isSuperAdmin)
+                await ApplyBranchRoleScopeAsync(ctx, dapper, tenantProvider.TenantId, requestedBranchId.Value);
             await _next(ctx);
             return;
         }
@@ -145,9 +149,85 @@ public class BranchScopeMiddleware
         else
         {
             branchProvider.SetContext(defaultBranchId, false, allowedBranchIds);
+            if (!isSuperAdmin && defaultBranchId > 0)
+                await ApplyBranchRoleScopeAsync(ctx, dapper, tenantProvider.TenantId, defaultBranchId);
         }
 
         await _next(ctx);
+    }
+
+    /// <summary>
+    /// 35_review_r1 (doc lap) M1: thuc thi vai tro theo chi nhanh. Permission trong JWT lay tu user_roles (khong co branch_id)
+    /// nen vai tro gan "chi o D1" tren ma tran Nhan su va phan quyen truoc day co hieu luc ca khi lam viec tai MAIN.
+    /// Khi request lam viec tai 1 chi nhanh cu the, loai cac vai tro khong hieu luc tai chi nhanh do
+    /// (<see cref="ProDiabHis.Application.BranchAdmin.BranchRoleScopeRules"/>) khoi claim permissions / role_code / role.
+    /// RequirePermissionAttribute, PermissionChecker va ICurrentUser.RoleCodes doc HttpContext.User nen deu nhan ket qua moi.
+    /// Che do Tat ca chi nhanh (chi xem va duyet, can branch.cross_view) van tinh hop quyen cac chi nhanh.
+    /// </summary>
+    private static async Task ApplyBranchRoleScopeAsync(HttpContext ctx, IDapperConnectionFactory dapper, int tenantId, int branchId)
+    {
+        var userId = ctx.User.FindFirst("user_id")?.Value;
+        if (string.IsNullOrEmpty(userId) || tenantId <= 0 || branchId <= 0) return;
+
+        using var conn = dapper.CreateConnection();
+        var rows = (await conn.QueryAsync<RoleAssignmentRow>(@"
+            SELECT ur.role_id AS RoleId, r.code AS RoleCode, r.name AS RoleName,
+                   a.role_id AS AssignmentRoleId, a.branch_id AS BranchId,
+                   COALESCE(a.is_active, 0) = 1 AS IsActive,
+                   (a.id IS NOT NULL AND a.start_date <= CURDATE() AND (a.end_date IS NULL OR a.end_date >= CURDATE())) AS IsEffectiveToday
+              FROM diab_his_sec_user_roles ur
+              JOIN diab_his_sec_roles r ON r.id = ur.role_id
+              LEFT JOIN diab_his_sec_user_branch_roles a
+                     ON a.tenant_id = ur.tenant_id AND a.user_id = @userId AND a.role_id = ur.role_id
+             WHERE ur.tenant_id = @tenantId AND ur.user_id = @userId",
+            new { tenantId, userId })).ToList();
+        if (rows.Count == 0) return;
+
+        var userRoleIds = rows.Select(r => r.RoleId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        var assignments = rows.Where(r => r.AssignmentRoleId != null)
+            .Select(r => new BranchRoleScopeRules.AssignmentRow(r.RoleId, r.BranchId, r.IsActive, r.IsEffectiveToday));
+        var denied = BranchRoleScopeRules.RolesNotEffectiveAtBranch(userRoleIds, assignments, branchId);
+        if (denied.Count == 0) return;
+
+        var allowedRoleIds = userRoleIds.Where(id => !denied.Contains(id)).ToList();
+        var allowedRolePermissions = allowedRoleIds.Count == 0
+            ? new List<string>()
+            : (await conn.QueryAsync<string>(@"
+                SELECT DISTINCT p.code FROM diab_his_sec_role_permissions rp
+                  JOIN diab_his_sec_permissions p ON p.id = rp.permission_id
+                 WHERE rp.role_id IN @allowedRoleIds",
+                new { allowedRoleIds })).ToList();
+
+        var identity = ctx.User.Identity as ClaimsIdentity;
+        if (identity is null) return;
+        var deniedCodes = rows.Where(r => denied.Contains(r.RoleId) && r.RoleCode != null).Select(r => r.RoleCode!)
+            .Except(rows.Where(r => !denied.Contains(r.RoleId) && r.RoleCode != null).Select(r => r.RoleCode!))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var deniedNames = rows.Where(r => denied.Contains(r.RoleId) && r.RoleName != null).Select(r => r.RoleName!)
+            .Except(rows.Where(r => !denied.Contains(r.RoleId) && r.RoleName != null).Select(r => r.RoleName!))
+            .ToHashSet(StringComparer.Ordinal);
+        var tokenPermissions = identity.FindAll("permissions").Select(c => c.Value).ToList();
+        var effectivePermissions = BranchRoleScopeRules.EffectivePermissions(tokenPermissions, allowedRolePermissions);
+
+        var claims = identity.Claims.Where(c =>
+                c.Type != "permissions"
+                && !(c.Type == "role_code" && deniedCodes.Contains(c.Value))
+                && !(c.Type == identity.RoleClaimType && deniedNames.Contains(c.Value)))
+            .Select(c => new Claim(c.Type, c.Value, c.ValueType, c.Issuer, c.OriginalIssuer))
+            .ToList();
+        claims.AddRange(effectivePermissions.Select(p => new Claim("permissions", p)));
+        ctx.User = new ClaimsPrincipal(new ClaimsIdentity(claims, identity.AuthenticationType, identity.NameClaimType, identity.RoleClaimType));
+    }
+
+    private sealed class RoleAssignmentRow
+    {
+        public string RoleId { get; set; } = "";
+        public string? RoleCode { get; set; }
+        public string? RoleName { get; set; }
+        public string? AssignmentRoleId { get; set; }
+        public int? BranchId { get; set; }
+        public bool IsActive { get; set; }
+        public bool IsEffectiveToday { get; set; }
     }
 
     private static async Task WriteForbidden(HttpContext ctx, int targetBranchId)

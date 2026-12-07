@@ -251,8 +251,9 @@ public static class StaffAssignmentRules
         => rowOpenedBranch && otherEffectiveRowsAtBranch <= 0;
 
     /// <summary>
-    /// Review r1 M2 (phuong an b): vai tro trong user_roles ap o MOI chi nhanh user duoc vao, nen nguoi gan khong phai admin
-    /// chi duoc gan/go cho user ma moi chi nhanh hien co cua user deu nam trong pham vi cua minh.
+    /// Review r1 M2: nguoi gan khong phai admin chi duoc gan/go cho user ma moi chi nhanh hien co cua user deu nam trong
+    /// pham vi cua minh. 35_review_r1 (doc lap) M1 da thuc thi vai tro theo chi nhanh (<see cref="BranchRoleScopeRules"/>);
+    /// kiem tra nay giu lai de phong thu nhieu lop (che do Tat ca chi nhanh van tinh hop quyen cac chi nhanh).
     /// </summary>
     public static (string Code, string Message)? CheckTargetUserScope(bool actorIsAdmin, IEnumerable<int> actorAllowedBranchIds,
         IEnumerable<int> targetUserBranchIds)
@@ -261,8 +262,22 @@ public static class StaffAssignmentRules
         var allowed = actorAllowedBranchIds.ToHashSet();
         return targetUserBranchIds.Any(b => !allowed.Contains(b))
             ? ("TARGET_USER_OUT_OF_SCOPE",
-               "Người dùng đang làm việc ở chi nhánh ngoài phạm vi của bạn. Vai trò áp dụng ở mọi chi nhánh người dùng được vào nên chỉ quản trị viên mới được gán.")
+               "Người dùng đang làm việc ở chi nhánh ngoài phạm vi của bạn nên chỉ quản trị viên mới được gán hoặc gỡ vai trò.")
             : null;
+    }
+
+    /// <summary>
+    /// Loi QC 07/12 (BRANCH_FORBIDDEN khi admin gan xuong D1/D7): pham vi chi nhanh duoc gan/go vai tro.
+    /// - Che do Tat ca chi nhanh hoac chi nhanh nam trong AllowedBranchIds → hop le.
+    /// - Quan tri cap phap nhan (admin) → hop le o MOI chi nhanh thuoc phap nhan minh quan ly (cung clinic_id voi 1 chi
+    ///   nhanh nguoi gan duoc vao), khong phu thuoc user_branches cua chinh nguoi gan.
+    /// - Nguoi khong phai admin → chi trong AllowedBranchIds.
+    /// </summary>
+    public static bool CanGrantAtBranch(bool actorIsAdmin, bool ignoreBranchFilter, IEnumerable<int> actorAllowedBranchIds,
+        int branchId, int? targetBranchClinicId, IEnumerable<int> actorClinicIds)
+    {
+        if (ignoreBranchFilter || actorAllowedBranchIds.Contains(branchId)) return true;
+        return actorIsAdmin && targetBranchClinicId.HasValue && actorClinicIds.Contains(targetBranchClinicId.Value);
     }
 
     public static bool IsAdmin(IEnumerable<string> actorRoleCodes)
@@ -383,6 +398,47 @@ public static class AdminLogPaging
     public static (int Page, int Size) Normalize(int page, int pageSize) => (Math.Max(1, page), Math.Clamp(pageSize, 1, MaxPageSize));
 
     public static int Offset(int page, int size) => (page - 1) * size;
+}
+
+/// <summary>
+/// 35_review_r1 (doc lap) M1: thuc thi vai tro theo chi nhanh. user_roles (nguon permission trong JWT) khong co branch_id,
+/// nen khi request lam viec tai 1 chi nhanh cu the, vai tro nao chi duoc gan o chi nhanh khac tren ma tran
+/// (diab_his_sec_user_branch_roles) se bi loai khoi quyen cua request.
+/// Quy tac cho tung vai tro R trong user_roles cua user:
+///  - R khong co dong nao tren ma tran (ke ca da ngung) → vai tro cap tu man Quan ly nguoi dung, ap toan phap nhan (giu).
+///  - Co dong dang hieu luc hom nay (is_active, start_date/end_date) voi branch_id NULL (toan phap nhan) hoac = chi nhanh
+///    dang lam viec → giu.
+///  - Nguoc lai (chi gan o chi nhanh khac, da go, da het han hoac chua toi ngay) → loai.
+/// </summary>
+public static class BranchRoleScopeRules
+{
+    public sealed record AssignmentRow(string RoleId, int? BranchId, bool IsActive, bool IsEffectiveToday);
+
+    /// <summary>Tra ve tap role_id KHONG co hieu luc tai <paramref name="branchId"/>.</summary>
+    public static HashSet<string> RolesNotEffectiveAtBranch(IEnumerable<string> userRoleIds,
+        IEnumerable<AssignmentRow> assignmentRows, int branchId)
+    {
+        var rowsByRole = assignmentRows.GroupBy(r => r.RoleId, StringComparer.OrdinalIgnoreCase)
+            .ToDictionary(g => g.Key, g => g.ToList(), StringComparer.OrdinalIgnoreCase);
+        var denied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var roleId in userRoleIds.Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!rowsByRole.TryGetValue(roleId, out var rows) || rows.Count == 0) continue;
+            var effectiveHere = rows.Any(r => r.IsActive && r.IsEffectiveToday && (r.BranchId is null || r.BranchId == branchId));
+            if (!effectiveHere) denied.Add(roleId);
+        }
+        return denied;
+    }
+
+    /// <summary>
+    /// Quyen con lai cua request = quyen trong token GIAO voi quyen cua cac vai tro con hieu luc
+    /// (khong cap them quyen ngoai token, ke ca khi DB da doi sau luc dang nhap).
+    /// </summary>
+    public static List<string> EffectivePermissions(IEnumerable<string> tokenPermissions, IEnumerable<string> permissionsOfAllowedRoles)
+    {
+        var allowed = permissionsOfAllowedRoles.ToHashSet(StringComparer.Ordinal);
+        return tokenPermissions.Where(allowed.Contains).Distinct(StringComparer.Ordinal).ToList();
+    }
 }
 
 /// <summary>Quyet dinh ghi nhat ky truy cap ho so lien chi nhanh (review r1 M2, dac ta muc 3 quy tac 11).</summary>
