@@ -15,10 +15,12 @@ public class OverviewBranchCardDto
     public string Status { get; set; } = "";
     public int OpenShifts { get; set; }
     public int EncountersToday { get; set; }
-    public decimal RevenueToday { get; set; }
+    /// <summary>null khi nguoi xem khong co quyen dashboard.finance (review r1 M3).</summary>
+    public decimal? RevenueToday { get; set; }
     public int LowStock { get; set; }
     public int ExpiringSoon { get; set; }
-    public decimal OverdueDebt { get; set; }
+    /// <summary>null khi nguoi xem khong co quyen dashboard.finance (review r1 M3).</summary>
+    public decimal? OverdueDebt { get; set; }
     /// <summary>So phieu chuyen kho cho duyet lien quan chi nhanh (Figma 657-4: dong "Phieu cho duyet" trong the).</summary>
     public int PendingCount { get; set; }
 }
@@ -42,10 +44,12 @@ public class LegalEntityOverviewDto
     public string LegalEntityName { get; set; } = "";
     public int BranchCount { get; set; }
     public int EncountersToday { get; set; }
-    public decimal RevenueToday { get; set; }
+    /// <summary>null khi nguoi xem khong co quyen dashboard.finance (review r1 M3).</summary>
+    public decimal? RevenueToday { get; set; }
     public int PendingCount { get; set; }
     public int PendingOverOneDay { get; set; }
-    public decimal OverdueDebt { get; set; }
+    /// <summary>null khi nguoi xem khong co quyen dashboard.finance (review r1 M3).</summary>
+    public decimal? OverdueDebt { get; set; }
     public List<OverviewBranchCardDto> Branches { get; set; } = new();
     /// <summary>Toi da 4 phieu cho duyet moi nhat/lau nhat; PendingCount la tong so.</summary>
     public List<OverviewPendingDto> Pending { get; set; } = new();

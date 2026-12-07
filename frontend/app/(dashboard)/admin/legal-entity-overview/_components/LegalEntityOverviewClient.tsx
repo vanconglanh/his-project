@@ -16,6 +16,8 @@ import { cn } from "@/lib/utils";
 import { AdminForbidden, apiErrorOf } from "@/components/domain/AdminStates";
 
 const vnd = (n: number) => `${new Intl.NumberFormat("vi-VN").format(Math.round(n))} ₫`;
+/** Số liệu tài chính chỉ trả khi có quyền dashboard.finance; không có quyền → server trả null. */
+const vndOrHidden = (n: number | null | undefined) => (n == null ? "—" : vnd(n));
 
 const STATUS_LABEL: Record<string, string> = {
   DRAFT: "Chuẩn bị",
@@ -91,6 +93,9 @@ export function LegalEntityOverviewClient() {
     </select>
   );
 
+  // Review r1 M3: doanh thu / công nợ quá hạn chỉ hiện khi server trả số (người xem có quyền dashboard.finance).
+  const canViewFinance = data?.revenue_today != null || data?.overdue_debt != null;
+
   if (isLoading) {
     return (
       <div className="space-y-4">
@@ -128,16 +133,20 @@ export function LegalEntityOverviewClient() {
     <div className="space-y-6">
       <div className="flex items-center gap-2">{picker}</div>
 
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div className={cn("grid grid-cols-2 gap-4", canViewFinance ? "lg:grid-cols-4" : "lg:grid-cols-2")}>
         <StatCard title="Lượt khám hôm nay" value={String(data.encounters_today)} note={`${data.branch_count} chi nhánh`} />
-        <StatCard title="Doanh thu hôm nay" value={vnd(data.revenue_today)} note="Chưa gồm hoàn và huỷ chờ duyệt" />
+        {canViewFinance && (
+          <StatCard title="Doanh thu hôm nay" value={vndOrHidden(data.revenue_today)} note="Chưa gồm hoàn và huỷ chờ duyệt" />
+        )}
         <StatCard
           title="Phiếu chờ duyệt"
           value={String(data.pending_count)}
           note={`${data.pending_over_one_day} phiếu quá 1 ngày`}
           warn={data.pending_over_one_day > 0}
         />
-        <StatCard title="Công nợ quá hạn" value={vnd(data.overdue_debt)} note="Theo hạn thanh toán từng hoá đơn" />
+        {canViewFinance && (
+          <StatCard title="Công nợ quá hạn" value={vndOrHidden(data.overdue_debt)} note="Theo hạn thanh toán từng hoá đơn" />
+        )}
       </div>
 
       <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
@@ -159,14 +168,22 @@ export function LegalEntityOverviewClient() {
                 <dd className="text-right">{b.open_shifts > 0 ? `Có (${b.open_shifts} ca)` : "Đã kết ca"}</dd>
                 <dt className="text-muted-foreground">Lượt khám</dt>
                 <dd className="text-right">{b.encounters_today}</dd>
-                <dt className="text-muted-foreground">Doanh thu</dt>
-                <dd className="text-right">{vnd(b.revenue_today)}</dd>
+                {canViewFinance && (
+                  <>
+                    <dt className="text-muted-foreground">Doanh thu</dt>
+                    <dd className="text-right">{vndOrHidden(b.revenue_today)}</dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">Tồn thấp / sắp hết hạn</dt>
                 <dd className="text-right">
                   {b.low_stock} / {b.expiring_soon}
                 </dd>
-                <dt className="text-muted-foreground">Công nợ quá hạn</dt>
-                <dd className="text-right">{vnd(b.overdue_debt)}</dd>
+                {canViewFinance && (
+                  <>
+                    <dt className="text-muted-foreground">Công nợ quá hạn</dt>
+                    <dd className="text-right">{vndOrHidden(b.overdue_debt)}</dd>
+                  </>
+                )}
                 <dt className="text-muted-foreground">Phiếu chờ duyệt</dt>
                 <dd className={cn("text-right", (b.pending_count ?? 0) > 0 && "font-medium text-amber-700")}>
                   {b.pending_count ?? 0}

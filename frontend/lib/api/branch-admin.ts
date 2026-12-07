@@ -10,10 +10,12 @@ export interface OverviewBranchCard {
   status: string;
   open_shifts: number;
   encounters_today: number;
-  revenue_today: number;
+  /** null khi không có quyền dashboard.finance. */
+  revenue_today: number | null;
   low_stock: number;
   expiring_soon: number;
-  overdue_debt: number;
+  /** null khi không có quyền dashboard.finance. */
+  overdue_debt: number | null;
   pending_count: number;
 }
 
@@ -33,10 +35,12 @@ export interface LegalEntityOverview {
   legal_entity_name: string;
   branch_count: number;
   encounters_today: number;
-  revenue_today: number;
+  /** null khi không có quyền dashboard.finance. */
+  revenue_today: number | null;
   pending_count: number;
   pending_over_one_day: number;
-  overdue_debt: number;
+  /** null khi không có quyền dashboard.finance. */
+  overdue_debt: number | null;
   branches: OverviewBranchCard[];
   pending: OverviewPending[];
 }

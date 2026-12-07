@@ -84,6 +84,19 @@ apiClient.interceptors.response.use(
       return Promise.reject(error);
     }
 
+    // Review r1 M2: đang gửi `X-Branch-Id: all` mà bị 403 BRANCH_ACCESS_DENIED (không/không còn quyền
+    // branch.cross_view) → xoá lựa chọn "Tất cả chi nhánh" để các request sau không bị 403 hàng loạt.
+    if (
+      error.response?.status === 403 &&
+      (error.response.data as { error?: { code?: string } } | undefined)?.error?.code === "BRANCH_ACCESS_DENIED" &&
+      String(originalRequest?.headers?.["X-Branch-Id"] ?? "") === "all" &&
+      typeof window !== "undefined"
+    ) {
+      const { useBranchStore } = await import("@/lib/stores/branch-store");
+      useBranchStore.getState().clearActiveBranch();
+      return Promise.reject(error);
+    }
+
     if (error.response?.status !== 401 || originalRequest._retry) {
       return Promise.reject(error);
     }

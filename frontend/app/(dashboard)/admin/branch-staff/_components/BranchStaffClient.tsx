@@ -38,6 +38,12 @@ function MatrixView() {
   const cell = (userId: string, branchId: number | null): StaffAssignment[] =>
     active.filter((a) => a.user_id === userId && (a.branch_id ?? null) === branchId);
   const selected = data.users.find((u) => u.user_id === selectedUser) ?? null;
+  // Một nhân sự thuộc được NHIỀU chi nhánh (yêu cầu PO) — tóm tắt các chi nhánh người đang chọn được gán.
+  const selectedBranchCodes = selected
+    ? data.branches
+        .filter((b) => active.some((a) => a.user_id === selected.user_id && a.branch_id === b.id))
+        .map((b) => b.code)
+    : [];
   const branchLabel = (id: number | null) =>
     id == null ? "Toàn pháp nhân" : data.branches.find((b) => b.id === id)?.code ?? `#${id}`;
 
@@ -87,8 +93,19 @@ function MatrixView() {
           <aside className="h-fit space-y-3 rounded-xl border bg-card p-4">
             {selected ? (
               <>
-                <h3 className="text-sm font-semibold">Gán quyền · {selected.full_name}</h3>
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-sm font-semibold">Gán quyền · {selected.full_name}</h3>
+                  <Button size="sm" variant="outline" className="h-7 px-2 text-xs" onClick={() => setDialogOpen(true)}>
+                    <Plus className="mr-1 h-3.5 w-3.5" />Thêm gán
+                  </Button>
+                </div>
                 <p className="text-xs text-muted-foreground">Chỉ Quản trị cấp pháp nhân gán.</p>
+                <p className="text-xs">
+                  {selectedBranchCodes.length === 0
+                    ? "Chưa thuộc chi nhánh nào."
+                    : `Đang thuộc ${selectedBranchCodes.length} chi nhánh: ${selectedBranchCodes.join(", ")}`}
+                  <span className="text-muted-foreground"> · Một người được gán vào nhiều chi nhánh.</span>
+                </p>
                 <table className="w-full text-xs">
                   <thead className="text-muted-foreground">
                     <tr className="border-b">

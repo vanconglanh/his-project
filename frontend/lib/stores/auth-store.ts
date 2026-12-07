@@ -1,6 +1,20 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { UserProfile } from "@/lib/api/types";
+import { useBranchStore } from "@/lib/stores/branch-store";
+
+/**
+ * Review r1 M2: chi nhánh đang chọn (kể cả "Tất cả chi nhánh") lưu trong localStorage theo trình duyệt,
+ * không theo user. Đổi phiên (đăng nhập / đăng xuất) phải xoá để user sau trên cùng máy không bị
+ * gửi `X-Branch-Id: all` (→ 403 mọi API) hoặc chi nhánh của người trước.
+ */
+function resetBranchSelection() {
+  try {
+    useBranchStore.getState().clearActiveBranch();
+  } catch {
+    // ignore
+  }
+}
 
 interface AuthState {
   user: UserProfile | null;
@@ -46,10 +60,12 @@ export const useAuthStore = create<AuthState & AuthActions>()(
         } catch {
           // ignore
         }
+        resetBranchSelection();
         set({ user, accessToken, refreshToken, isAuthenticated: true, permissions, roles });
       },
 
-      clearAuth: () =>
+      clearAuth: () => {
+        resetBranchSelection();
         set({
           user: null,
           accessToken: null,
@@ -57,7 +73,8 @@ export const useAuthStore = create<AuthState & AuthActions>()(
           isAuthenticated: false,
           permissions: [],
           roles: [],
-        }),
+        });
+      },
 
       updateTokens: (accessToken, refreshToken) =>
         set({ accessToken, refreshToken }),

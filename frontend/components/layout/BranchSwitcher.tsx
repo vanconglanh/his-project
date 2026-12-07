@@ -31,12 +31,22 @@ export function BranchSwitcher() {
   const { isSuperAdmin, has } = usePermissions();
   const canViewAllBranches = isSuperAdmin || has("branch.cross_view");
 
-  const { activeBranchId, activeBranchName, viewAll, setActiveBranch } = useBranchStore();
+  const { activeBranchId, activeBranchName, viewAll, setActiveBranch, clearActiveBranch } = useBranchStore();
   const { data, isLoading } = useBranches({ is_active: true });
 
   const branches = data?.data ?? [];
   // "Tất cả chi nhánh" chỉ hợp lệ khi có quyền xem toàn tenant
   const isAll = viewAll && canViewAllBranches;
+
+  // Review r1 M2: "Tất cả chi nhánh" còn lưu từ phiên trước / quyền cross_view đã bị thu hồi →
+  // xoá lựa chọn (interceptor sẽ thôi gửi `X-Branch-Id: all`, tránh 403 mọi API), rồi auto-chọn bên dưới.
+  useEffect(() => {
+    if (viewAll && !canViewAllBranches) {
+      clearActiveBranch();
+      qc.clear();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [viewAll, canViewAllBranches]);
 
   // Auto-chọn chi nhánh mặc định lần đầu (chưa có lựa chọn nào được lưu).
   // KHÔNG ghi đè khi user đã chủ động chọn "Tất cả chi nhánh" (UAT R4 BUG-1).
