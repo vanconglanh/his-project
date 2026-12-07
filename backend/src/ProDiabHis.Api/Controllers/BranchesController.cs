@@ -56,6 +56,8 @@ public class BranchesController : ControllerBase
     public async Task<IActionResult> CreateBranch([FromBody] CreateBranchRequest request, CancellationToken ct = default)
     {
         var result = await _mediator.Send(new CreateBranchCommand(request), ct);
+        if (!result.IsSuccess && result.ErrorCode == "BRANCH_FORBIDDEN")
+            return StatusCode(403, new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         if (!result.IsSuccess)
             return UnprocessableEntity(new { error = new { code = result.ErrorCode, message = result.ErrorMessage } });
         return StatusCode(201, new { data = result.Value });

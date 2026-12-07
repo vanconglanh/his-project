@@ -225,7 +225,8 @@ function CopyCatalogDialog({ open, onOpenChange, targetId, branches }: {
         <DialogHeader>
           <DialogTitle>Sao chép cấu hình danh mục</DialogTitle>
           <DialogDescription>
-            Đích: {target?.label}. Cấu hình hiện có của chi nhánh đích sẽ bị ghi đè. Không đổi hoá đơn đã xác nhận.
+            Đích: {target?.label}. Giá thuốc riêng hiện có của chi nhánh đích sẽ bị ghi đè. Chỉ áp dụng cho danh mục
+            thuốc, không đổi giá dịch vụ (khám, xét nghiệm…) và không đổi hoá đơn đã xác nhận.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">

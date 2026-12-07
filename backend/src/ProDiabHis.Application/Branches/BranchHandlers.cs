@@ -256,11 +256,15 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
 {
     private readonly IDapperConnectionFactory _db;
     private readonly ICurrentUser _currentUser;
+    private readonly IPermissionChecker _perm;
+    private readonly IBranchProvider _branch;
 
-    public CreateBranchHandler(IDapperConnectionFactory db, ICurrentUser currentUser)
+    public CreateBranchHandler(IDapperConnectionFactory db, ICurrentUser currentUser, IPermissionChecker perm, IBranchProvider branch)
     {
         _db = db;
         _currentUser = currentUser;
+        _perm = perm;
+        _branch = branch;
     }
 
     public async Task<Result<BranchDto>> Handle(CreateBranchCommand cmd, CancellationToken ct)
@@ -317,6 +321,9 @@ public class CreateBranchHandler : IRequestHandler<CreateBranchCommand, Result<B
         string catalogSource = "LEGAL_ENTITY";
         if (req.CopyCatalogFromBranchId.HasValue)
         {
+            // Review r1 M1: chi nhanh nguon (bi doc gia thuoc rieng) phai nam trong pham vi chi nhanh cua nguoi tao.
+            if (!BranchAdmin.BranchAdminScope.CanAccess(_perm, _branch, req.CopyCatalogFromBranchId.Value))
+                return Result<BranchDto>.Failure("BRANCH_FORBIDDEN", BranchAdmin.BranchAdminScope.ForbiddenMessage);
             var srcCode = await conn.ExecuteScalarAsync<string?>(
                 "SELECT code FROM diab_his_sys_branches WHERE id = @id AND tenant_id = @tenantId AND deleted_at IS NULL",
                 new { id = req.CopyCatalogFromBranchId.Value, tenantId });

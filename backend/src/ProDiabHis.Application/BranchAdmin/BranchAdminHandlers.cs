@@ -361,6 +361,9 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
                ORDER BY b.sort_order, b.code", new { tenantId, branchId = q.BranchId }))
             .Where(b => !scoped || allowed.Contains((int)b.id)).ToList();
 
+        // Review r1 M3: doanh thu / cong no qua han la so lieu tai chinh -> chi tra khi co quyen dashboard.finance
+        // (cung quy tac BM-56 cua man Tong quan). Vai tro chi co branch.read nhan null.
+        var canFinance = _perm.HasPermission("dashboard.finance");
         foreach (var b in branches)
         {
             var p = new { t = tenantId, b = (int)b.id };
@@ -373,7 +376,7 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
                 "SELECT COUNT(*) FROM diab_his_bil_cashier_shifts WHERE tenant_id = @t AND branch_id = @b AND status = 'OPEN'", p);
             card.EncountersToday = await conn.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM diab_his_enc_encounters WHERE tenant_id = @t AND branch_id = @b AND DATE(started_at) = CURDATE() AND status != 'CANCELLED' AND deleted_at IS NULL", p);
-            card.RevenueToday = await conn.ExecuteScalarAsync<decimal>(
+            if (canFinance) card.RevenueToday = await conn.ExecuteScalarAsync<decimal>(
                 @"SELECT COALESCE(SUM(paid_amount), 0) FROM diab_his_bil_billing
                    WHERE tenant_id = @t AND branch_id = @b AND DATE(COALESCE(finalized_at, created_at)) = CURDATE()
                      AND status IN ('PAID','PARTIAL_PAID','FINALIZED') AND deleted_at IS NULL", p);
@@ -381,7 +384,7 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
                 "SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @t AND branch_id = @b AND quantity <= 0", p);
             card.ExpiringSoon = await conn.ExecuteScalarAsync<int>(
                 "SELECT COUNT(*) FROM diab_his_pha_stock WHERE tenant_id = @t AND branch_id = @b AND exp_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)", p);
-            card.OverdueDebt = await conn.ExecuteScalarAsync<decimal>(
+            if (canFinance) card.OverdueDebt = await conn.ExecuteScalarAsync<decimal>(
                 @"SELECT COALESCE(SUM(balance), 0) FROM diab_his_bil_billing
                    WHERE tenant_id = @t AND branch_id = @b AND status IN ('FINALIZED','PARTIAL_PAID')
                      AND payment_due_date IS NOT NULL AND payment_due_date < CURDATE() AND COALESCE(balance, 0) > 0 AND deleted_at IS NULL", p);
@@ -390,8 +393,8 @@ public class GetLegalEntityOverviewHandler : IRequestHandler<GetLegalEntityOverv
 
         dto.BranchCount = dto.Branches.Count;
         dto.EncountersToday = dto.Branches.Sum(x => x.EncountersToday);
-        dto.RevenueToday = dto.Branches.Sum(x => x.RevenueToday);
-        dto.OverdueDebt = dto.Branches.Sum(x => x.OverdueDebt);
+        dto.RevenueToday = canFinance ? dto.Branches.Sum(x => x.RevenueToday ?? 0) : null;
+        dto.OverdueDebt = canFinance ? dto.Branches.Sum(x => x.OverdueDebt ?? 0) : null;
 
         // Viec cho duyet xuyen chi nhanh: phieu chuyen kho + phieu duyet kho (hoan tien, huy hoa don, dieu chinh ton...).
         var transfers = (await conn.QueryAsync<dynamic>(
@@ -1085,16 +1088,16 @@ internal static class BranchCatalogData
     }
 
     /// <summary>
-    /// Sao chep cau hinh danh muc sang chi nhanh dich: xoa mem override hien co cua dich, sau do copy tu nguon
+    /// Sao chep cau hinh danh muc THUOC sang chi nhanh dich: xoa mem gia thuoc rieng hien co cua dich, sau do copy tu nguon
     /// (neu co nguon va includeOverrides). Nguon null = Danh muc phap nhan (gia chuan, moi hang ban).
+    /// Review r1 M1: CHI xu ly gia thuoc (quyen drug.price_override). Gia dich vu theo chi nhanh do man
+    /// "Gia dich vu theo chi nhanh" quan ly (quyen service.price_override) — khong dong vao o day.
     /// </summary>
     public static async Task CopyAsync(IDbConnection conn, IDbTransaction? tx, int tenantId, int targetBranchId, int? sourceBranchId, bool includeOverrides)
     {
         var p = new { tenantId, target = targetBranchId, source = sourceBranchId };
         await conn.ExecuteAsync(
             "UPDATE diab_his_pha_drug_branch_prices SET deleted_at = NOW() WHERE tenant_id = @tenantId AND scope = 'BRANCH' AND branch_id = @target AND deleted_at IS NULL", p, tx);
-        await conn.ExecuteAsync(
-            "UPDATE diab_his_bil_service_branch_prices SET deleted_at = NOW() WHERE tenant_id = @tenantId AND scope = 'BRANCH' AND branch_id = @target AND deleted_at IS NULL", p, tx);
         if (sourceBranchId == null || !includeOverrides) return;
 
         await conn.ExecuteAsync(
@@ -1102,12 +1105,6 @@ internal static class BranchCatalogData
                 (id, tenant_id, drug_id, scope, branch_id, group_id, price, is_active, effective_from, effective_to, note, created_at, updated_at)
               SELECT UUID(), tenant_id, drug_id, 'BRANCH', @target, NULL, price, is_active, effective_from, effective_to, note, NOW(), NOW()
                 FROM diab_his_pha_drug_branch_prices
-               WHERE tenant_id = @tenantId AND scope = 'BRANCH' AND branch_id = @source AND deleted_at IS NULL", p, tx);
-        await conn.ExecuteAsync(
-            @"INSERT INTO diab_his_bil_service_branch_prices
-                (id, tenant_id, service_id, scope, branch_id, group_id, price, is_active, effective_from, effective_to, note, created_at, updated_at)
-              SELECT UUID(), tenant_id, service_id, 'BRANCH', @target, NULL, price, is_active, effective_from, effective_to, note, NOW(), NOW()
-                FROM diab_his_bil_service_branch_prices
                WHERE tenant_id = @tenantId AND scope = 'BRANCH' AND branch_id = @source AND deleted_at IS NULL", p, tx);
     }
 }
@@ -1174,7 +1171,7 @@ public class CopyBranchCatalogHandler : IRequestHandler<CopyBranchCatalogCommand
         await conn.ExecuteAsync(
             "UPDATE diab_his_sys_branches SET catalog_source = @src, updated_at = NOW() WHERE id = @id AND tenant_id = @tenantId",
             new { src = sourceLabel, id = r.TargetBranchId, tenantId }, tx);
-        await AdminChangeLog.WriteAsync(conn, tenantId, _user, "BRANCH_CATALOG", $"Danh mục · {target.code}", r.TargetBranchId,
+        await AdminChangeLog.WriteAsync(conn, tenantId, _user, "BRANCH_CATALOG", $"Danh mục thuốc · {target.code}", r.TargetBranchId,
             (string?)target.catalog_source ?? "Chưa có",
             !hasSource ? "Danh mục pháp nhân" : $"Sao chép từ {source!.code}" + (r.IncludeOverrides ? " (gồm giá riêng)" : ""), tx);
         tx.Commit();
