@@ -67,6 +67,33 @@ public class BranchAdminReviewR1Tests
     public void Gan_cho_user_trong_pham_vi_hop_le(bool isAdmin, int[] allowed, int[] target)
         => StaffAssignmentRules.CheckTargetUserScope(isAdmin, allowed, target).Should().BeNull();
 
+    // ─── Loi QC 07/12: admin chi thuoc MAIN gan duoc xuong D1, D7 cung phap nhan ─────────────
+    // MAIN = 1, D1 = 2, D7 = 3 thuoc phap nhan PK-TEST (clinic 10); chi nhanh 9 thuoc phap nhan khac (clinic 20).
+    [Theory]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Admin_chi_thuoc_1_chi_nhanh_gan_duoc_chi_nhanh_khac_cung_phap_nhan(int branchId)
+        => StaffAssignmentRules.CanGrantAtBranch(true, false, new[] { 1 }, branchId, 10, new[] { 10 }).Should().BeTrue();
+
+    [Fact]
+    public void Admin_khong_gan_duoc_chi_nhanh_thuoc_phap_nhan_khac()
+        => StaffAssignmentRules.CanGrantAtBranch(true, false, new[] { 1 }, 9, 20, new[] { 10 }).Should().BeFalse();
+
+    [Fact]
+    public void Admin_khong_gan_duoc_chi_nhanh_khong_ton_tai_hoac_chua_gan_phap_nhan()
+        => StaffAssignmentRules.CanGrantAtBranch(true, false, new[] { 1 }, 99, null, new[] { 10 }).Should().BeFalse();
+
+    [Fact]
+    public void Khong_phai_admin_chi_gan_trong_chi_nhanh_cua_minh()
+    {
+        StaffAssignmentRules.CanGrantAtBranch(false, false, new[] { 1 }, 2, 10, new[] { 10 }).Should().BeFalse();
+        StaffAssignmentRules.CanGrantAtBranch(false, false, new[] { 1 }, 1, 10, new[] { 10 }).Should().BeTrue();
+    }
+
+    [Fact]
+    public void Che_do_tat_ca_chi_nhanh_khong_bi_chan()
+        => StaffAssignmentRules.CanGrantAtBranch(false, true, new int[0], 9, 20, new int[0]).Should().BeTrue();
+
     [Theory]
     [InlineData(new[] { "admin" }, true)]
     [InlineData(new[] { "SUPER_ADMIN" }, true)]
