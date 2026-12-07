@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  addStaffAssignment, getBranchStaff, getStaffMatrix, listAdminChangeLogs, listPatientAccessLogs,
-  removeStaffAssignment, type CreateStaffAssignmentRequest,
+  addStaffAssignment, addStaffAssignmentsBulk, getBranchStaff, getStaffMatrix, listAdminChangeLogs, listPatientAccessLogs,
+  removeStaffAssignment, type CreateStaffAssignmentRequest, type CreateStaffAssignmentsBulkRequest,
 } from "@/lib/api/branch-staff";
 
 const KEY = "branch-staff";
@@ -23,6 +23,14 @@ export function useAddStaffAssignment() {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (body: CreateStaffAssignmentRequest) => addStaffAssignment(body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
+  });
+}
+
+export function useAddStaffAssignmentsBulk() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CreateStaffAssignmentsBulkRequest) => addStaffAssignmentsBulk(body),
     onSuccess: () => qc.invalidateQueries({ queryKey: [KEY] }),
   });
 }

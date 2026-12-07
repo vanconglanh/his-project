@@ -78,6 +78,18 @@ public class BranchAdminController : ControllerBase
         return StatusCode(201, new { data = r.Value });
     }
 
+    /// <summary>Gán một người dùng vào nhiều chi nhánh cùng lúc (cùng vai trò, cùng hiệu lực). Lỗi ở một chi nhánh thì không gán chi nhánh nào.</summary>
+    [HttpPost("api/v1/admin/branch-staff/assignments/bulk")]
+    [RequirePermission("branch.assign_user")]
+    public async Task<IActionResult> AddAssignmentsBulk([FromBody] CreateStaffAssignmentsBulkRequest request, CancellationToken ct = default)
+    {
+        var r = await _mediator.Send(new CreateStaffAssignmentsBulkCommand(request), ct);
+        if (!r.IsSuccess)
+            return StatusCode(r.ErrorCode is "SELF_ASSIGN_FORBIDDEN" or "ROLE_GRANT_FORBIDDEN" or "BRANCH_FORBIDDEN" ? 403 : 422,
+                new { error = new { code = r.ErrorCode, message = r.ErrorMessage } });
+        return StatusCode(201, new { data = r.Value });
+    }
+
     /// <summary>Gỡ gán quyền (ghi nhật ký giá trị cũ)</summary>
     [HttpDelete("api/v1/admin/branch-staff/assignments/{id}")]
     [RequirePermission("branch.assign_user")]

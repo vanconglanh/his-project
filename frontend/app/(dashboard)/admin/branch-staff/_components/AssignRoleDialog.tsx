@@ -1,23 +1,32 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from "@/components/ui/dialog";
 import { apiErrorOf } from "@/components/domain/AdminStates";
-import { useAddStaffAssignment } from "@/lib/hooks/use-branch-staff";
+import { useAddStaffAssignment, useAddStaffAssignmentsBulk } from "@/lib/hooks/use-branch-staff";
 import { useAuthStore } from "@/lib/stores/auth-store";
 import type { StaffMatrix } from "@/lib/api/branch-staff";
+import { cn } from "@/lib/utils";
 
 const SELF_MSG = "Không gán hay nâng quyền cho chính mình";
-const today = () => new Date().toISOString().slice(0, 10);
+// Ngày theo giờ địa phương (toISOString trả ngày UTC → 00:00–07:00 giờ VN bị lùi 1 ngày).
+const today = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
 const selectCls = "h-9 w-full rounded-md border bg-background px-2 text-sm";
 
-/** Hộp thoại Thêm gán quyền (Figma 741-237) + lỗi tự nâng quyền (741-318). */
+/**
+ * Hộp thoại Thêm gán quyền (Figma 741-237) + lỗi tự nâng quyền (741-318).
+ * PO: một nhân sự được gán vào NHIỀU chi nhánh — vai trò cấp chi nhánh chọn được nhiều chi nhánh cùng lúc.
+ */
 export function AssignRoleDialog({ open, onOpenChange, matrix, defaultUserId }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
@@ -26,40 +35,72 @@ export function AssignRoleDialog({ open, onOpenChange, matrix, defaultUserId }: 
 }) {
   const me = useAuthStore((s) => s.user);
   const add = useAddStaffAssignment();
+  const addBulk = useAddStaffAssignmentsBulk();
   const [userId, setUserId] = useState("");
-  const [branch, setBranch] = useState<string>("");
+  const [branchIds, setBranchIds] = useState<number[]>([]);
   const [roleId, setRoleId] = useState("");
   const [start, setStart] = useState(today());
   const [end, setEnd] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) { setUserId(defaultUserId ?? ""); setBranch(""); setRoleId(""); setStart(today()); setEnd(""); setError(null); }
+    if (open) { setUserId(defaultUserId ?? ""); setBranchIds([]); setRoleId(""); setStart(today()); setEnd(""); setError(null); }
   }, [open, defaultUserId]);
 
   const role = matrix.roles.find((r) => r.id === roleId);
+  const isLegalLevel = !!role?.legal_entity_level;
   const isSelf = !!me && userId !== "" && String(me.id) === userId;
-  const levelMismatch = role && ((role.legal_entity_level && branch !== "all") || (!role.legal_entity_level && branch === "all"));
+  const pending = add.isPending || addBulk.isPending;
+
+  // Chi nhánh người này đã có đúng vai trò đang chọn → không chọn lại (tránh lỗi trùng).
+  const assignedBranchIds = useMemo(() => new Set(
+    matrix.assignments
+      .filter((a) => a.is_active && a.user_id === userId && a.role_id === roleId && a.branch_id != null)
+      .map((a) => a.branch_id as number),
+  ), [matrix.assignments, userId, roleId]);
+  const selectable = matrix.branches.filter((b) => !assignedBranchIds.has(b.id));
+  const allSelected = selectable.length > 0 && selectable.every((b) => branchIds.includes(b.id));
+
+  // Đổi người dùng / vai trò thì bỏ các chi nhánh đã có sẵn vai trò đó khỏi lựa chọn.
+  useEffect(() => {
+    setBranchIds((ids) => ids.filter((id) => !assignedBranchIds.has(id)));
+  }, [assignedBranchIds]);
+
+  function toggle(id: number, checked: boolean) {
+    setBranchIds((ids) => (checked ? (ids.includes(id) ? ids : [...ids, id]) : ids.filter((x) => x !== id)));
+  }
+
+  function onError(e: unknown) {
+    const x = apiErrorOf(e);
+    setError(x.code === "SELF_ASSIGN_FORBIDDEN" ? `${SELF_MSG}. Chỉ ghi phần khác.` : x.message);
+  }
 
   function submit() {
     setError(null);
-    if (!userId || !roleId || !branch) { setError("Chọn đủ người dùng, chi nhánh và vai trò."); return; }
-    if (isSelf) { setError(`${SELF_MSG}. Chỉ ghi phần khác: chọn người dùng khác để lưu.`); return; }
-    if (levelMismatch) {
-      setError(role!.legal_entity_level
-        ? "Vai trò cấp pháp nhân chỉ gán ở cột Toàn pháp nhân."
-        : "Cột Toàn pháp nhân chỉ dành cho vai trò cấp pháp nhân.");
+    if (!userId || !roleId || (!isLegalLevel && branchIds.length === 0)) {
+      setError("Chọn đủ người dùng, vai trò và ít nhất một chi nhánh.");
       return;
     }
+    if (isSelf) { setError(`${SELF_MSG}. Chỉ ghi phần khác: chọn người dùng khác để lưu.`); return; }
     if (end && end < start) { setError("Hiệu lực đến phải sau hiệu lực từ."); return; }
-    add.mutate(
-      { user_id: userId, branch_id: branch === "all" ? null : Number(branch), role_id: roleId, start_date: start, end_date: end || null },
+
+    if (isLegalLevel) {
+      add.mutate(
+        { user_id: userId, branch_id: null, role_id: roleId, start_date: start, end_date: end || null },
+        { onSuccess: () => { toast.success("Đã thêm gán quyền"); onOpenChange(false); }, onError },
+      );
+      return;
+    }
+    // Giữ thứ tự chi nhánh như trong ma trận.
+    const ordered = matrix.branches.map((b) => b.id).filter((id) => branchIds.includes(id));
+    addBulk.mutate(
+      { user_id: userId, branch_ids: ordered, role_id: roleId, start_date: start, end_date: end || null },
       {
-        onSuccess: () => { toast.success("Đã thêm gán quyền"); onOpenChange(false); },
-        onError: (e) => {
-          const x = apiErrorOf(e);
-          setError(x.code === "SELF_ASSIGN_FORBIDDEN" ? `${SELF_MSG}. Chỉ ghi phần khác.` : x.message);
+        onSuccess: (rows) => {
+          toast.success(rows.length > 1 ? `Đã gán quyền tại ${rows.length} chi nhánh` : "Đã thêm gán quyền");
+          onOpenChange(false);
         },
+        onError,
       },
     );
   }
@@ -70,8 +111,8 @@ export function AssignRoleDialog({ open, onOpenChange, matrix, defaultUserId }: 
         <DialogHeader>
           <DialogTitle>Thêm gán quyền</DialogTitle>
           <DialogDescription>
-            Chỉ Quản trị cấp pháp nhân gán. Mọi thay đổi được ghi nhật ký. Vai trò áp dụng cho mọi chi nhánh người dùng
-            được vào; ngày bắt đầu ở tương lai sẽ được cấp khi tới ngày, hết hiệu lực thì tự thu hồi.
+            Chỉ Quản trị cấp pháp nhân gán. Mọi thay đổi được ghi nhật ký. Một người có thể được gán vào nhiều chi nhánh;
+            ngày bắt đầu ở tương lai sẽ được cấp khi tới ngày, hết hiệu lực thì tự thu hồi.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -96,14 +137,56 @@ export function AssignRoleDialog({ open, onOpenChange, matrix, defaultUserId }: 
             </select>
           </div>
           <div className="space-y-1">
-            <Label htmlFor="as-branch">Chi nhánh</Label>
-            <select id="as-branch" className={selectCls} value={branch} onChange={(e) => setBranch(e.target.value)}>
-              <option value="">Chọn chi nhánh…</option>
-              <option value="all" disabled={!!role && !role.legal_entity_level}>Toàn pháp nhân</option>
-              {matrix.branches.map((b) => (
-                <option key={b.id} value={b.id} disabled={!!role?.legal_entity_level}>{b.code} · {b.name}</option>
-              ))}
-            </select>
+            <div className="flex items-center justify-between">
+              <span className="text-sm font-medium">Chi nhánh</span>
+              {!isLegalLevel && selectable.length > 0 && (
+                <button
+                  type="button"
+                  className="text-xs text-primary hover:underline"
+                  onClick={() => setBranchIds(allSelected ? [] : selectable.map((b) => b.id))}
+                >
+                  {allSelected ? "Bỏ chọn tất cả" : "Chọn tất cả"}
+                </button>
+              )}
+            </div>
+            {isLegalLevel ? (
+              <p className="rounded-md border bg-muted/40 px-3 py-2 text-sm">
+                Toàn pháp nhân <span className="text-muted-foreground">— vai trò cấp pháp nhân áp dụng cho mọi chi nhánh.</span>
+              </p>
+            ) : matrix.branches.length === 0 ? (
+              <p className="text-sm text-muted-foreground">Chưa có chi nhánh nào.</p>
+            ) : (
+              <>
+                <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-2" role="group" aria-label="Chọn chi nhánh">
+                  {matrix.branches.map((b) => {
+                    const assigned = assignedBranchIds.has(b.id);
+                    return (
+                      <label
+                        key={b.id}
+                        className={cn("flex items-center gap-2 rounded px-1 py-1 text-sm",
+                          assigned ? "text-muted-foreground" : "cursor-pointer hover:bg-muted/40")}
+                      >
+                        <Checkbox
+                          checked={assigned || branchIds.includes(b.id)}
+                          disabled={assigned}
+                          onCheckedChange={(v) => toggle(b.id, v === true)}
+                          aria-label={`${b.code} · ${b.name}`}
+                        />
+                        <span>{b.code} · {b.name}</span>
+                        {assigned && <span className="ml-auto text-xs">Đã có vai trò này</span>}
+                      </label>
+                    );
+                  })}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Đã chọn {branchIds.length} chi nhánh. Mỗi chi nhánh tạo một dòng gán riêng, gỡ được từng dòng.
+                </p>
+                <p role="note" className="rounded-md border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">
+                  Lưu ý: vai trò áp dụng ở mọi chi nhánh người dùng được vào, không chỉ chi nhánh đã chọn. Chi nhánh đã
+                  chọn quyết định người dùng được vào chi nhánh nào.
+                </p>
+              </>
+            )}
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div className="space-y-1">
@@ -123,7 +206,9 @@ export function AssignRoleDialog({ open, onOpenChange, matrix, defaultUserId }: 
         </div>
         <DialogFooter>
           <Button variant="ghost" onClick={() => onOpenChange(false)}>Hủy</Button>
-          <Button onClick={submit} disabled={add.isPending}>{add.isPending ? "Đang lưu..." : "Thêm gán quyền"}</Button>
+          <Button onClick={submit} disabled={pending}>
+            {pending ? "Đang lưu..." : !isLegalLevel && branchIds.length > 1 ? `Gán vào ${branchIds.length} chi nhánh` : "Thêm gán quyền"}
+          </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

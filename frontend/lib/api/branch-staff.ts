@@ -60,6 +60,20 @@ export async function addStaffAssignment(body: CreateStaffAssignmentRequest): Pr
   return data.data;
 }
 
+/** Gán 1 người dùng vào nhiều chi nhánh cùng lúc (cùng vai trò, cùng hiệu lực). Lỗi ở 1 chi nhánh thì không gán chi nhánh nào. */
+export interface CreateStaffAssignmentsBulkRequest {
+  user_id: string;
+  branch_ids: number[];
+  role_id: string;
+  start_date?: string | null;
+  end_date?: string | null;
+}
+
+export async function addStaffAssignmentsBulk(body: CreateStaffAssignmentsBulkRequest): Promise<StaffAssignment[]> {
+  const { data } = await apiClient.post<{ data: StaffAssignment[] }>("/admin/branch-staff/assignments/bulk", body);
+  return data.data ?? [];
+}
+
 export async function removeStaffAssignment(id: string): Promise<void> {
   await apiClient.delete(`/admin/branch-staff/assignments/${id}`);
 }
