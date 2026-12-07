@@ -168,6 +168,9 @@ public class StaffMatrixDto
 
 public record CreateStaffAssignmentRequest(string UserId, int? BranchId, string RoleId, DateTime? StartDate, DateTime? EndDate);
 
+/// <summary>Gan 1 nguoi dung + 1 vai tro vao nhieu chi nhanh cung luc (chi vai tro cap chi nhanh).</summary>
+public record CreateStaffAssignmentsBulkRequest(string UserId, List<int>? BranchIds, string RoleId, DateTime? StartDate, DateTime? EndDate);
+
 /// <summary>Man "Nhan su chi nhanh" (chi xem): moi nguoi 1 dong kem cac vai tro tai chi nhanh.</summary>
 public class BranchStaffRowDto
 {

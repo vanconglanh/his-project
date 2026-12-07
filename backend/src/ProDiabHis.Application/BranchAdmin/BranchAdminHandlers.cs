@@ -15,6 +15,7 @@ public record ChangeBranchLifecycleCommand(int BranchId, string Action) : IReque
 public record GetActivationConditionsQuery(int BranchId) : IRequest<Result<ActivationConditionsDto>>;
 public record GetStaffMatrixQuery : IRequest<Result<StaffMatrixDto>>;
 public record CreateStaffAssignmentCommand(CreateStaffAssignmentRequest Request) : IRequest<Result<StaffAssignmentDto>>;
+public record CreateStaffAssignmentsBulkCommand(CreateStaffAssignmentsBulkRequest Request) : IRequest<Result<List<StaffAssignmentDto>>>;
 public record RevokeStaffAssignmentCommand(string AssignmentId) : IRequest<Result<bool>>;
 public record GetBranchStaffQuery(int BranchId) : IRequest<Result<List<BranchStaffRowDto>>>;
 public record GetLegalEntityConfigQuery(int LegalEntityId) : IRequest<Result<LegalEntityConfigDto>>;
@@ -77,6 +78,8 @@ public static class BranchAdminScope
 /// Dong bo hieu luc vai tro (review r1 B1): diab_his_sec_user_branch_roles (start_date/end_date) -> diab_his_sec_user_roles
 /// (nguon quyen thuc thi, dua vao JWT o lan dang nhap / refresh token ke tiep). Job StaffRoleEffectiveSyncJob goi dinh ky.
 /// LUU Y: user_roles khong co branch_id nen vai tro co hieu luc o moi chi nhanh user duoc vao (user_branches).
+/// 35_review_r1 M2 chon phuong an (b): UI canh bao ro + CheckGrantAsync chan nguoi gan khong phai admin gan cho user co chi
+/// nhanh ngoai pham vi. Thuc thi quyen theo X-Branch-Id (phuong an a) can PO xac nhan, de ticket sau.
 /// </summary>
 public static class StaffRoleSync
 {
@@ -100,6 +103,7 @@ public static class StaffRoleSync
         public int? BranchId { get; set; }
         public string? RoleCode { get; set; }
         public bool Granted { get; set; }
+        public bool OpenedBranch { get; set; }
     }
 
     /// <summary>
@@ -122,36 +126,56 @@ public static class StaffRoleSync
         return true;
     }
 
-    /// <summary>Mo quyen vao chi nhanh (user_branches) cho dong gan dang co hieu luc (review r1 M1).</summary>
-    public static async Task EnsureUserBranchAsync(IDbConnection conn, int tenantId, string userId, int branchId, IDbTransaction? tx = null)
+    /// <summary>
+    /// Mo quyen vao chi nhanh (user_branches) cho dong gan <paramref name="assignmentId"/> dang co hieu luc (review r1 M1).
+    /// 35_review_r1 M1: chi danh dau opened_branch_at khi chinh dong gan INSERT/khoi phuc user_branches, hoac quyen vao chi
+    /// nhanh da thuoc bang gan (dong khac tai chi nhanh da danh dau). Tra ve true neu da danh dau.
+    /// </summary>
+    public static async Task<bool> EnsureUserBranchAsync(IDbConnection conn, int tenantId, string userId, int branchId, string assignmentId,
+        IDbTransaction? tx = null)
     {
-        var p = new { tenantId, userId, branchId };
+        var p = new { tenantId, userId, branchId, assignmentId };
         var ubId = await conn.ExecuteScalarAsync<string?>(
             "SELECT id FROM diab_his_sec_user_branches WHERE user_id = @userId AND branch_id = @branchId AND tenant_id = @tenantId LIMIT 1", p, tx);
+        int changed;
         if (ubId == null)
-            await conn.ExecuteAsync(
+            changed = await conn.ExecuteAsync(
                 @"INSERT INTO diab_his_sec_user_branches (id, tenant_id, user_id, branch_id, is_primary, created_at, updated_at)
                   VALUES (UUID(), @tenantId, @userId, @branchId, 0, NOW(), NOW())", p, tx);
         else
-            await conn.ExecuteAsync(
+            changed = await conn.ExecuteAsync(
                 "UPDATE diab_his_sec_user_branches SET deleted_at = NULL, updated_at = NOW() WHERE id = @id AND deleted_at IS NOT NULL",
                 new { id = ubId }, tx);
+        var owned = changed > 0 || await conn.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(*) FROM diab_his_sec_user_branch_roles
+               WHERE tenant_id = @tenantId AND user_id = @userId AND branch_id = @branchId AND is_active = 1
+                 AND opened_branch_at IS NOT NULL AND id <> @assignmentId", p, tx) > 0;
+        if (!StaffAssignmentRules.ShouldMarkBranchOpened(changed > 0, owned)) return false;
+        await conn.ExecuteAsync(
+            "UPDATE diab_his_sec_user_branch_roles SET opened_branch_at = NOW() WHERE id = @assignmentId AND tenant_id = @tenantId", p, tx);
+        return true;
     }
 
     /// <summary>
-    /// Review r1 M1: sau khi ngung 1 dong gan tai chi nhanh, go user_branches neu dong do da tung co hieu luc va user khong
-    /// con dong hieu luc nao tai chi nhanh. Khong go chi nhanh chinh (is_primary).
+    /// Review r1 M1: sau khi ngung 1 dong gan tai chi nhanh, go user_branches CHI KHI dong do da mo user_branches
+    /// (opened_branch_at) va user khong con dong hieu luc nao tai chi nhanh. Con dong hieu luc → chuyen "so huu" sang cac dong
+    /// con lai. user_branches co san tu man Quan ly nguoi dung khong bao gio bi go. Khong go chi nhanh chinh (is_primary).
     /// </summary>
     public static async Task<bool> ReleaseUserBranchIfUnusedAsync(IDbConnection conn, int tenantId, string userId, int branchId,
-        bool rowHadTakenEffect, IDbTransaction? tx = null)
+        bool rowOpenedBranch, IDbTransaction? tx = null)
     {
+        if (!rowOpenedBranch) return false;
         var p = new { tenantId, userId, branchId };
-        var remaining = rowHadTakenEffect
-            ? await conn.ExecuteScalarAsync<int>(
-                @"SELECT COUNT(*) FROM diab_his_sec_user_branch_roles
-                   WHERE tenant_id = @tenantId AND user_id = @userId AND branch_id = @branchId AND is_active = 1 AND " + EffectivePredicate, p, tx)
-            : 0;
-        if (!StaffAssignmentRules.ShouldReleaseUserBranch(rowHadTakenEffect, remaining)) return false;
+        var remaining = await conn.ExecuteScalarAsync<int>(
+            @"SELECT COUNT(*) FROM diab_his_sec_user_branch_roles
+               WHERE tenant_id = @tenantId AND user_id = @userId AND branch_id = @branchId AND is_active = 1 AND " + EffectivePredicate, p, tx);
+        if (!StaffAssignmentRules.ShouldReleaseUserBranch(rowOpenedBranch, remaining))
+        {
+            await conn.ExecuteAsync(
+                @"UPDATE diab_his_sec_user_branch_roles SET opened_branch_at = COALESCE(opened_branch_at, NOW())
+                   WHERE tenant_id = @tenantId AND user_id = @userId AND branch_id = @branchId AND is_active = 1 AND " + EffectivePredicate, p, tx);
+            return false;
+        }
         await conn.ExecuteAsync(
             @"UPDATE diab_his_sec_user_branches SET deleted_at = NOW(), updated_at = NOW()
                WHERE user_id = @userId AND branch_id = @branchId AND tenant_id = @tenantId AND is_primary = 0 AND deleted_at IS NULL", p, tx);
@@ -190,13 +214,13 @@ public static class StaffRoleSync
                WHERE is_active = 1 AND granted_at IS NULL AND " + EffectivePredicate);
         foreach (var d in due)
         {
-            if (d.BranchId.HasValue) await EnsureUserBranchAsync(conn, d.TenantId, d.UserId, d.BranchId.Value);
+            if (d.BranchId.HasValue) await EnsureUserBranchAsync(conn, d.TenantId, d.UserId, d.BranchId.Value, d.Id);
             if (await GrantRoleAsync(conn, d.TenantId, d.UserId, d.RoleId, d.Id)) granted++;
         }
 
         var expired = (await conn.QueryAsync<Row>(
             @"SELECT a.id AS Id, a.tenant_id AS TenantId, a.user_id AS UserId, a.role_id AS RoleId, a.branch_id AS BranchId,
-                     r.code AS RoleCode, a.granted_at IS NOT NULL AS Granted
+                     r.code AS RoleCode, a.granted_at IS NOT NULL AS Granted, a.opened_branch_at IS NOT NULL AS OpenedBranch
                 FROM diab_his_sec_user_branch_roles a
                 JOIN diab_his_sec_roles r ON r.id = a.role_id
                WHERE a.is_active = 1 AND a.end_date IS NOT NULL AND a.end_date < CURDATE()")).ToList();
@@ -204,9 +228,10 @@ public static class StaffRoleSync
             await conn.ExecuteAsync(
                 "UPDATE diab_his_sec_user_branch_roles SET is_active = 0, updated_at = NOW() WHERE id = @Id AND tenant_id = @TenantId", e);
 
-        // M1: het han → go quyen vao chi nhanh neu khong con dong hieu luc tai chi nhanh do.
+        // M1: het han → go quyen vao chi nhanh CHI KHI dong het han da mo user_branches (opened_branch_at)
+        // va khong con dong hieu luc tai chi nhanh do (35_review_r1 M1).
         foreach (var b in expired.Where(x => x.BranchId.HasValue).GroupBy(x => (x.TenantId, x.UserId, x.BranchId)))
-            await ReleaseUserBranchIfUnusedAsync(conn, b.Key.TenantId, b.Key.UserId, b.Key.BranchId!.Value, true);
+            await ReleaseUserBranchIfUnusedAsync(conn, b.Key.TenantId, b.Key.UserId, b.Key.BranchId!.Value, b.Any(x => x.OpenedBranch));
 
         // M2: chi thu hoi user_roles do chinh bang gan da cap (granted_at co gia tri) va khi khong con dong nao hieu luc.
         foreach (var g in expired.Where(x => x.Granted).GroupBy(x => (x.TenantId, x.UserId, x.RoleId)))
@@ -234,10 +259,22 @@ internal static class BranchAdminSql
 
     /// <summary>Kiem tra nguoi goi duoc phep cap/go vai tro va nam trong pham vi chi nhanh (B1). Tra ve loi hoac null.</summary>
     public static async Task<(string Code, string Message)?> CheckGrantAsync(IDbConnection conn, ICurrentUser user, IBranchProvider branch,
-        IPermissionChecker perm, string roleId, string roleCode, int? branchId, IDbTransaction? tx = null)
+        IPermissionChecker perm, string roleId, string roleCode, int? branchId, string targetUserId, IDbTransaction? tx = null)
     {
         if (branchId.HasValue && !branch.IgnoreBranchFilter && !branch.AllowedBranchIds.Contains(branchId.Value))
             return ("BRANCH_FORBIDDEN", "Không có quyền gán quyền tại chi nhánh này.");
+        // 35_review_r1 M2 (phuong an b): user_roles khong co branch_id → vai tro ap o moi chi nhanh user duoc vao.
+        // Nguoi gan khong phai admin chi duoc gan/go cho user ma moi chi nhanh hien co deu thuoc pham vi cua minh.
+        var actorIsAdmin = StaffAssignmentRules.IsAdmin(user.RoleCodes);
+        if (!actorIsAdmin)
+        {
+            var targetBranches = await conn.QueryAsync<int>(
+                @"SELECT branch_id FROM diab_his_sec_user_branches
+                   WHERE tenant_id = @tenantId AND user_id = @targetUserId AND deleted_at IS NULL",
+                new { tenantId = user.TenantId!.Value, targetUserId }, tx);
+            var outOfScope = StaffAssignmentRules.CheckTargetUserScope(false, branch.AllowedBranchIds, targetBranches);
+            if (outOfScope != null) return outOfScope;
+        }
         var codes = (await conn.QueryAsync<string>(
             @"SELECT p.code FROM diab_his_sec_role_permissions rp JOIN diab_his_sec_permissions p ON p.id = rp.permission_id
                WHERE rp.role_id = @roleId", new { roleId }, tx)).ToList();
@@ -590,78 +627,138 @@ public class CreateStaffAssignmentHandler : IRequestHandler<CreateStaffAssignmen
     public async Task<Result<StaffAssignmentDto>> Handle(CreateStaffAssignmentCommand cmd, CancellationToken ct)
     {
         var r = cmd.Request;
-        var tenantId = _user.TenantId!.Value;
-        var actor = _user.UserId?.ToString() ?? "";
-        var start = (r.StartDate ?? DateTime.Today).Date;
-        using var conn = BranchAdminSql.Open(_db);
+        var res = await StaffAssignmentWriter.CreateAsync(_db, _user, _branch, _perm,
+            r.UserId, r.RoleId, new List<int?> { r.BranchId }, r.StartDate, r.EndDate);
+        return res.IsSuccess
+            ? Result<StaffAssignmentDto>.Success(res.Value![0])
+            : Result<StaffAssignmentDto>.Failure(res.ErrorCode!, res.ErrorMessage!);
+    }
+}
+
+/// <summary>Gan 1 nguoi dung vao NHIEU chi nhanh cung luc (PO yeu cau: 1 nhan su thuoc nhieu chi nhanh). Tat ca hoac khong.</summary>
+public class CreateStaffAssignmentsBulkHandler : IRequestHandler<CreateStaffAssignmentsBulkCommand, Result<List<StaffAssignmentDto>>>
+{
+    private readonly IDapperConnectionFactory _db;
+    private readonly ICurrentUser _user;
+    private readonly IBranchProvider _branch;
+    private readonly IPermissionChecker _perm;
+    public CreateStaffAssignmentsBulkHandler(IDapperConnectionFactory db, ICurrentUser user, IBranchProvider branch, IPermissionChecker perm)
+    { _db = db; _user = user; _branch = branch; _perm = perm; }
+
+    public async Task<Result<List<StaffAssignmentDto>>> Handle(CreateStaffAssignmentsBulkCommand cmd, CancellationToken ct)
+    {
+        var r = cmd.Request;
+        var (ids, error) = StaffAssignmentRules.NormalizeBranchIds(r.BranchIds);
+        if (error != null) return Result<List<StaffAssignmentDto>>.Failure(error.Value.Code, error.Value.Message);
+        return await StaffAssignmentWriter.CreateAsync(_db, _user, _branch, _perm,
+            r.UserId, r.RoleId, ids.Select(i => (int?)i).ToList(), r.StartDate, r.EndDate);
+    }
+}
+
+/// <summary>
+/// Ghi dong gan (user_branch_roles) cho 1 nguoi dung + 1 vai tro tai danh sach chi nhanh (null = toan phap nhan).
+/// Kiem tra het moi chi nhanh truoc, sau do ghi trong 1 transaction — loi o 1 chi nhanh thi khong ghi chi nhanh nao.
+/// </summary>
+internal static class StaffAssignmentWriter
+{
+    public static async Task<Result<List<StaffAssignmentDto>>> CreateAsync(IDapperConnectionFactory db, ICurrentUser user,
+        IBranchProvider branch, IPermissionChecker perm, string userId, string roleId, IReadOnlyList<int?> branchIds,
+        DateTime? startDate, DateTime? endDate)
+    {
+        var tenantId = user.TenantId!.Value;
+        var actor = user.UserId?.ToString() ?? "";
+        var start = (startDate ?? DateTime.Today).Date;
+        using var conn = BranchAdminSql.Open(db);
 
         var role = await conn.QueryFirstOrDefaultAsync<dynamic>(
             @"SELECT id, code, name FROM diab_his_sec_roles
                WHERE id = @roleId AND is_active = 1 AND deleted_at IS NULL AND (tenant_id IS NULL OR tenant_id = @tenantId)",
-            new { roleId = r.RoleId, tenantId });
-        if (role == null) return Result<StaffAssignmentDto>.Failure("ROLE_NOT_FOUND", "Không tìm thấy vai trò.");
+            new { roleId, tenantId });
+        if (role == null) return Result<List<StaffAssignmentDto>>.Failure("ROLE_NOT_FOUND", "Không tìm thấy vai trò.");
+        string roleCode = role.code;
+        string roleName = role.name;
 
         var target = await conn.QueryFirstOrDefaultAsync<dynamic>(
             "SELECT id, full_name FROM diab_his_sec_users WHERE id = @userId AND tenant_id = @tenantId AND deleted_at IS NULL",
-            new { userId = r.UserId, tenantId });
-        if (target == null) return Result<StaffAssignmentDto>.Failure("USER_NOT_FOUND", "Không tìm thấy người dùng.");
+            new { userId, tenantId });
+        if (target == null) return Result<List<StaffAssignmentDto>>.Failure("USER_NOT_FOUND", "Không tìm thấy người dùng.");
+        string targetName = target.full_name;
 
-        string? branchCode = null;
-        if (r.BranchId.HasValue)
+        // Ma chi nhanh theo thu tu yeu cau (null = Toan phap nhan)
+        var codes = new Dictionary<int, string>();
+        foreach (var bid in branchIds.Where(b => b.HasValue).Select(b => b!.Value))
         {
-            var b = await BranchAdminSql.GetBranchAsync(conn, tenantId, r.BranchId.Value);
-            if (b == null) return Result<StaffAssignmentDto>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh");
-            branchCode = (string)b.code;
+            var b = await BranchAdminSql.GetBranchAsync(conn, tenantId, bid);
+            if (b == null) return Result<List<StaffAssignmentDto>>.Failure("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh");
+            codes[bid] = (string)b.code;
         }
+        string Label(int? bid) => bid.HasValue ? codes[bid.Value] : "Toàn pháp nhân";
 
-        var invalid = StaffAssignmentRules.Validate(actor, r.UserId, r.BranchId, (string)role.code, start, r.EndDate);
-        if (invalid != null)
+        foreach (var bid in branchIds)
         {
+            var invalid = StaffAssignmentRules.Validate(actor, userId, bid, roleCode, start, endDate);
+            if (invalid == null) continue;
             // Tu gan / tu nang quyen bi tu choi van de lai dong nhat ky (nghiem thu bo sung dac ta dev).
             if (invalid.Value.Code == "SELF_ASSIGN_FORBIDDEN")
-                await AdminChangeLog.WriteAsync(conn, tenantId, _user, "SELF_ASSIGN_DENIED",
-                    $"{target.full_name} · {branchCode ?? "Toàn pháp nhân"}", r.BranchId, "Chưa có", (string)role.name);
-            return Result<StaffAssignmentDto>.Failure(invalid.Value.Code, invalid.Value.Message);
+                await AdminChangeLog.WriteAsync(conn, tenantId, user, "SELF_ASSIGN_DENIED",
+                    $"{targetName} · {string.Join(", ", branchIds.Select(Label))}", branchIds.Count == 1 ? branchIds[0] : null,
+                    "Chưa có", roleName);
+            return Result<List<StaffAssignmentDto>>.Failure(invalid.Value.Code, invalid.Value.Message);
         }
 
-        var denied = await BranchAdminSql.CheckGrantAsync(conn, _user, _branch, _perm, r.RoleId, (string)role.code, r.BranchId);
-        if (denied != null) return Result<StaffAssignmentDto>.Failure(denied.Value.Code, denied.Value.Message);
+        foreach (var bid in branchIds)
+        {
+            var denied = await BranchAdminSql.CheckGrantAsync(conn, user, branch, perm, roleId, roleCode, bid, userId);
+            if (denied != null) return Result<List<StaffAssignmentDto>>.Failure(denied.Value.Code, denied.Value.Message);
+        }
 
-        var dup = await conn.ExecuteScalarAsync<int>(
-            @"SELECT COUNT(*) FROM diab_his_sec_user_branch_roles
-               WHERE tenant_id = @tenantId AND user_id = @userId AND branch_id <=> @branchId AND role_id = @roleId AND is_active = 1",
-            new { tenantId, userId = r.UserId, branchId = r.BranchId, roleId = r.RoleId });
-        if (dup > 0) return Result<StaffAssignmentDto>.Failure("ASSIGNMENT_EXISTS", "Người dùng đã có vai trò này tại chi nhánh đã chọn.");
+        var existing = new List<int?>();
+        foreach (var bid in branchIds)
+        {
+            var dup = await conn.ExecuteScalarAsync<int>(
+                @"SELECT COUNT(*) FROM diab_his_sec_user_branch_roles
+                   WHERE tenant_id = @tenantId AND user_id = @userId AND branch_id <=> @branchId AND role_id = @roleId AND is_active = 1",
+                new { tenantId, userId, branchId = bid, roleId });
+            if (dup > 0) existing.Add(bid);
+        }
+        if (existing.Count > 0)
+            return Result<List<StaffAssignmentDto>>.Failure("ASSIGNMENT_EXISTS",
+                StaffAssignmentRules.DuplicateMessage(branchIds.Count, existing.Select(Label).ToList()));
 
         // B1 review r1: chi cap quyen that (user_roles) khi dong gan co hieu luc hom nay. Ngay bat dau o tuong lai
         // -> granted_at NULL, job StaffRoleEffectiveSyncJob cap khi toi ngay; het han -> job thu hoi.
-        var effectiveNow = StaffAssignmentRules.IsEffective(start, r.EndDate, DateTime.Today);
+        var effectiveNow = StaffAssignmentRules.IsEffective(start, endDate, DateTime.Today);
 
         if (conn.State != ConnectionState.Open) conn.Open();
         using var tx = conn.BeginTransaction();
-        var id = Guid.NewGuid().ToString();
-        await conn.ExecuteAsync(
-            @"INSERT INTO diab_his_sec_user_branch_roles (id, tenant_id, user_id, branch_id, role_id, start_date, end_date, is_active, granted_at, created_by)
-              VALUES (@id, @tenantId, @userId, @branchId, @roleId, @start, @end, 1, NULL, @actor)",
-            new { id, tenantId, userId = r.UserId, branchId = r.BranchId, roleId = r.RoleId, start, end = r.EndDate?.Date, actor }, tx);
-
-        // Dong bo nguon quyen dang duoc middleware/handler dung (user_branches + user_roles) — CHI khi dong gan co hieu luc
-        // hom nay (review r1 M1). Ngay bat dau tuong lai: job StaffRoleEffectiveSyncJob mo chi nhanh + cap vai tro khi toi ngay.
-        if (effectiveNow)
+        var ids = new List<string>();
+        foreach (var bid in branchIds)
         {
-            if (r.BranchId.HasValue)
-                await StaffRoleSync.EnsureUserBranchAsync(conn, tenantId, r.UserId, r.BranchId.Value, tx);
-            // M2: granted_at chi dat khi bang gan thuc su cap vai tro (khong danh dau vai tro co san tu man Quan ly nguoi dung).
-            await StaffRoleSync.GrantRoleAsync(conn, tenantId, r.UserId, r.RoleId, id, tx);
-        }
+            var id = Guid.NewGuid().ToString();
+            ids.Add(id);
+            await conn.ExecuteAsync(
+                @"INSERT INTO diab_his_sec_user_branch_roles (id, tenant_id, user_id, branch_id, role_id, start_date, end_date, is_active, granted_at, created_by)
+                  VALUES (@id, @tenantId, @userId, @branchId, @roleId, @start, @end, 1, NULL, @actor)",
+                new { id, tenantId, userId, branchId = bid, roleId, start, end = endDate?.Date, actor }, tx);
 
-        await AdminChangeLog.WriteAsync(conn, tenantId, _user, "ASSIGN_ROLE",
-            $"{target.full_name} · {branchCode ?? "Toàn pháp nhân"}", r.BranchId, "Chưa có",
-            $"{role.name}, từ {start:dd/MM/yyyy}", tx);
+            // Dong bo nguon quyen dang duoc middleware/handler dung (user_branches + user_roles) — CHI khi dong gan co hieu luc
+            // hom nay (review r1 M1). Ngay bat dau tuong lai: job StaffRoleEffectiveSyncJob mo chi nhanh + cap vai tro khi toi ngay.
+            if (effectiveNow)
+            {
+                if (bid.HasValue)
+                    await StaffRoleSync.EnsureUserBranchAsync(conn, tenantId, userId, bid.Value, id, tx);
+                // M2: granted_at chi dat khi bang gan thuc su cap vai tro (khong danh dau vai tro co san tu man Quan ly nguoi dung).
+                await StaffRoleSync.GrantRoleAsync(conn, tenantId, userId, roleId, id, tx);
+            }
+
+            await AdminChangeLog.WriteAsync(conn, tenantId, user, "ASSIGN_ROLE",
+                $"{targetName} · {Label(bid)}", bid, "Chưa có", $"{roleName}, từ {start:dd/MM/yyyy}", tx);
+        }
         tx.Commit();
 
-        var created = await conn.QueryFirstAsync<StaffAssignmentDto>(GetStaffMatrixHandler.AssignmentSql + " WHERE a.id = @id", new { id });
-        return Result<StaffAssignmentDto>.Success(created);
+        var created = (await conn.QueryAsync<StaffAssignmentDto>(
+            GetStaffMatrixHandler.AssignmentSql + " WHERE a.tenant_id = @tenantId AND a.id IN @ids", new { tenantId, ids })).ToList();
+        return Result<List<StaffAssignmentDto>>.Success(ids.Select(i => created.First(c => c.Id == i)).ToList());
     }
 }
 
@@ -677,7 +774,7 @@ public class RevokeStaffAssignmentHandler : IRequestHandler<RevokeStaffAssignmen
     private class AssignmentState
     {
         public bool Granted { get; set; }
-        public bool TookEffect { get; set; }
+        public bool OpenedBranch { get; set; }
     }
 
     public async Task<Result<bool>> Handle(RevokeStaffAssignmentCommand cmd, CancellationToken ct)
@@ -689,12 +786,12 @@ public class RevokeStaffAssignmentHandler : IRequestHandler<RevokeStaffAssignmen
             new { id = cmd.AssignmentId, tenantId });
         if (a == null) return Result<bool>.Failure("ASSIGNMENT_NOT_FOUND", "Không tìm thấy dòng gán quyền.");
 
-        var denied = await BranchAdminSql.CheckGrantAsync(conn, _user, _branch, _perm, a.RoleId, a.RoleCode, a.BranchId);
+        var denied = await BranchAdminSql.CheckGrantAsync(conn, _user, _branch, _perm, a.RoleId, a.RoleCode, a.BranchId, a.UserId);
         if (denied != null) return Result<bool>.Failure(denied.Value.Code, denied.Value.Message);
 
-        // Trang thai thuc thi cua dong dang go: da cap vai tro that (granted_at) / da tung co hieu luc (theo ngay DB, giong job).
+        // Trang thai thuc thi cua dong dang go: da cap vai tro that (granted_at) / da mo quyen vao chi nhanh (opened_branch_at).
         var state = await conn.QueryFirstAsync<AssignmentState>(
-            @"SELECT granted_at IS NOT NULL AS Granted, start_date <= CURDATE() AS TookEffect
+            @"SELECT granted_at IS NOT NULL AS Granted, opened_branch_at IS NOT NULL AS OpenedBranch
                 FROM diab_his_sec_user_branch_roles WHERE id = @id AND tenant_id = @tenantId",
             new { id = cmd.AssignmentId, tenantId });
 
@@ -709,8 +806,9 @@ public class RevokeStaffAssignmentHandler : IRequestHandler<RevokeStaffAssignmen
         {
             branchCode = await conn.ExecuteScalarAsync<string?>(
                 "SELECT code FROM diab_his_sys_branches WHERE id = @id AND tenant_id = @tenantId", new { id = a.BranchId, tenantId }, tx);
-            // M1: chi go user_branches khi dong nay tung mo quyen vao chi nhanh va khong con dong hieu luc nao tai do.
-            await StaffRoleSync.ReleaseUserBranchIfUnusedAsync(conn, tenantId, a.UserId, a.BranchId.Value, state.TookEffect, tx);
+            // M1: chi go user_branches khi chinh dong nay da mo quyen vao chi nhanh (opened_branch_at) va khong con dong
+            // hieu luc nao tai do. user_branches tu man Quan ly nguoi dung khong bi go (35_review_r1 M1).
+            await StaffRoleSync.ReleaseUserBranchIfUnusedAsync(conn, tenantId, a.UserId, a.BranchId.Value, state.OpenedBranch, tx);
         }
         // Thu hoi quyen that: user_roles la nguon quyen thuc thi (khong co branch_id) nen chi xoa khi chinh dong nay da cap
         // vai tro (M2 — khong dung vai tro co tu man Quan ly nguoi dung) va khong con dong hieu luc nao cung vai tro.

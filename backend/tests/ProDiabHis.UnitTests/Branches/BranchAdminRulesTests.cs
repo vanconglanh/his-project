@@ -274,4 +274,50 @@ public class BranchAdminRulesTests
         LegalEntityConfigRules.EffectivePettyCash(null, 2_000_000m).Should().Be(2_000_000m);
         LegalEntityConfigRules.EffectivePettyCash(500_000m, 2_000_000m).Should().Be(500_000m);
     }
+
+    // ─── Gan 1 nhan su vao nhieu chi nhanh (yeu cau PO) ───────────────────
+
+    [Fact]
+    public void Gan_nhieu_chi_nhanh_bo_trung_giu_thu_tu()
+    {
+        var (ids, err) = StaffAssignmentRules.NormalizeBranchIds(new[] { 7, 1, 7, 2 });
+        err.Should().BeNull();
+        ids.Should().Equal(7, 1, 2);
+    }
+
+    [Fact]
+    public void Gan_nhieu_chi_nhanh_danh_sach_rong_bi_tu_choi()
+    {
+        StaffAssignmentRules.NormalizeBranchIds(null).Error!.Value.Message.Should().Be("Chọn ít nhất một chi nhánh.");
+        StaffAssignmentRules.NormalizeBranchIds(Array.Empty<int>()).Error!.Value.Code.Should().Be("VALIDATION_ERROR");
+    }
+
+    [Fact]
+    public void Gan_nhieu_chi_nhanh_id_khong_hop_le_bi_tu_choi()
+        => StaffAssignmentRules.NormalizeBranchIds(new[] { 1, 0 }).Error!.Value.Code.Should().Be("VALIDATION_ERROR");
+
+    [Fact]
+    public void Gan_nhieu_chi_nhanh_vuot_gioi_han()
+    {
+        StaffAssignmentRules.NormalizeBranchIds(Enumerable.Range(1, StaffAssignmentRules.MaxBranchesPerRequest)).Error.Should().BeNull();
+        StaffAssignmentRules.NormalizeBranchIds(Enumerable.Range(1, StaffAssignmentRules.MaxBranchesPerRequest + 1)).Error!.Value.Code
+            .Should().Be("VALIDATION_ERROR");
+    }
+
+    [Fact]
+    public void Gan_mot_chi_nhanh_giu_thong_bao_trung_cu()
+        => StaffAssignmentRules.DuplicateMessage(1, new[] { "D1" }).Should().Be("Người dùng đã có vai trò này tại chi nhánh đã chọn.");
+
+    [Fact]
+    public void Gan_nhieu_chi_nhanh_thong_bao_neu_ro_chi_nhanh_trung()
+        => StaffAssignmentRules.DuplicateMessage(3, new[] { "D1", "D7" }).Should().Contain("D1, D7");
+
+    [Fact]
+    public void Gan_nhieu_chi_nhanh_moi_chi_nhanh_deu_hop_le_voi_vai_tro_cap_chi_nhanh()
+    {
+        foreach (var b in new int?[] { 1, 2, 7 })
+            StaffAssignmentRules.Validate("a", "b", b, "bac_si", DateTime.Today, null).Should().BeNull();
+        // Vai tro cap phap nhan khong gan theo chi nhanh cu the
+        StaffAssignmentRules.Validate("a", "b", 2, "ke_toan", DateTime.Today, null)!.Value.Code.Should().Be("VALIDATION_ERROR");
+    }
 }

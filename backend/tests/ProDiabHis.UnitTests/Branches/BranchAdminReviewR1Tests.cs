@@ -29,11 +29,50 @@ public class BranchAdminReviewR1Tests
         => StaffAssignmentRules.HasTakenEffect(Today.AddDays(startOffset), Today).Should().Be(expected);
 
     [Theory]
-    [InlineData(true, 0, true)]    // het han / go, khong con dong nao tai chi nhanh → go user_branches
-    [InlineData(true, 1, false)]   // con dong hieu luc khac tai chi nhanh → giu
-    [InlineData(false, 0, false)]  // go dong tuong lai → chua tung mo chi nhanh, khong dung user_branches co san
-    public void Go_quyen_vao_chi_nhanh(bool tookEffect, int remaining, bool expected)
-        => StaffAssignmentRules.ShouldReleaseUserBranch(tookEffect, remaining).Should().Be(expected);
+    [InlineData(true, 0, true)]    // dong da mo user_branches, khong con dong nao tai chi nhanh → go user_branches
+    [InlineData(true, 1, false)]   // con dong hieu luc khac tai chi nhanh → giu (chuyen so huu)
+    [InlineData(false, 0, false)]  // dong khong mo user_branches (tuong lai / chi nhanh co san) → khong dung user_branches
+    public void Go_quyen_vao_chi_nhanh(bool openedBranch, int remaining, bool expected)
+        => StaffAssignmentRules.ShouldReleaseUserBranch(openedBranch, remaining).Should().Be(expected);
+
+    // ─── 35_review_r1 M1: so huu user_branches ──────────────────────────────────────────────
+    [Theory]
+    [InlineData(true, false, true)]    // dong gan INSERT / khoi phuc user_branches → bang gan mo
+    [InlineData(false, true, true)]    // dong gan khac tai chi nhanh da mo → cung so huu
+    [InlineData(false, false, false)]  // user_branches co san tu man Quan ly nguoi dung → khong danh dau
+    public void Danh_dau_mo_chi_nhanh(bool insertedOrRestored, bool owned, bool expected)
+        => StaffAssignmentRules.ShouldMarkBranchOpened(insertedOrRestored, owned).Should().Be(expected);
+
+    [Fact]
+    public void Het_han_vai_tro_tam_thoi_khong_xoa_chi_nhanh_co_san_tu_man_quan_ly_nguoi_dung()
+    {
+        // Kich ban review: user da co user_branches B tu man Quan ly nguoi dung, duoc gan vai tro tam thoi tai B.
+        // Luc gan: user_branches da ton tai (khong INSERT/khoi phuc), chua dong nao so huu → khong danh dau.
+        var opened = StaffAssignmentRules.ShouldMarkBranchOpened(insertedOrRestored: false, alreadyOwnedByAssignments: false);
+        opened.Should().BeFalse();
+        // Het han, khong con dong hieu luc tai B → van KHONG go user_branches B.
+        StaffAssignmentRules.ShouldReleaseUserBranch(opened, 0).Should().BeFalse();
+    }
+
+    // ─── 35_review_r1 M2 (phuong an b): chan gan cho user co chi nhanh ngoai pham vi ─────────
+    [Fact]
+    public void Quan_tri_chi_nhanh_khong_gan_duoc_user_co_chi_nhanh_ngoai_pham_vi()
+        => StaffAssignmentRules.CheckTargetUserScope(false, new[] { 2 }, new[] { 2, 3 })!.Value.Code
+            .Should().Be("TARGET_USER_OUT_OF_SCOPE");
+
+    [Theory]
+    [InlineData(false, new[] { 2, 3 }, new[] { 2 })]  // moi chi nhanh cua user deu trong pham vi
+    [InlineData(false, new[] { 2 }, new int[0])]       // user chua thuoc chi nhanh nao
+    [InlineData(true, new int[0], new[] { 5, 6 })]     // admin khong bi gioi han
+    public void Gan_cho_user_trong_pham_vi_hop_le(bool isAdmin, int[] allowed, int[] target)
+        => StaffAssignmentRules.CheckTargetUserScope(isAdmin, allowed, target).Should().BeNull();
+
+    [Theory]
+    [InlineData(new[] { "admin" }, true)]
+    [InlineData(new[] { "SUPER_ADMIN" }, true)]
+    [InlineData(new[] { "quan_ly_chi_nhanh" }, false)]
+    public void Nhan_dien_admin(string[] roles, bool expected)
+        => StaffAssignmentRules.IsAdmin(roles).Should().Be(expected);
 
     // ─── Review r1 (ban 2) M2: khong xoa vai tro co tu nguon khac ───────────────────────────
     [Theory]

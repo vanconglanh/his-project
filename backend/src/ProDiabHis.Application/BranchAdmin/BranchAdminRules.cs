@@ -173,6 +173,30 @@ public static class StaffAssignmentRules
     public static bool IsLegalEntityLevel(string? roleCode)
         => !string.IsNullOrEmpty(roleCode) && LegalEntityLevelRoleCodes.Contains(roleCode);
 
+    /// <summary>So chi nhanh toi da trong 1 lan gan hang loat.</summary>
+    public const int MaxBranchesPerRequest = 200;
+
+    /// <summary>
+    /// Gan 1 nguoi vao nhieu chi nhanh (yeu cau PO): bo trung, giu thu tu. Rong / id &lt;= 0 / qua nhieu → loi.
+    /// </summary>
+    public static (List<int> BranchIds, (string Code, string Message)? Error) NormalizeBranchIds(IEnumerable<int>? branchIds)
+    {
+        var ids = (branchIds ?? Enumerable.Empty<int>()).Distinct().ToList();
+        if (ids.Count == 0)
+            return (ids, ("VALIDATION_ERROR", "Chọn ít nhất một chi nhánh."));
+        if (ids.Any(i => i <= 0))
+            return (ids, ("VALIDATION_ERROR", "Mã chi nhánh không hợp lệ."));
+        if (ids.Count > MaxBranchesPerRequest)
+            return (ids, ("VALIDATION_ERROR", $"Mỗi lần gán tối đa {MaxBranchesPerRequest} chi nhánh."));
+        return (ids, null);
+    }
+
+    /// <summary>Thong bao trung dong gan. Gan 1 chi nhanh giu nguyen cau cu; gan nhieu chi nhanh thi neu ro chi nhanh bi trung.</summary>
+    public static string DuplicateMessage(int requestedCount, IReadOnlyCollection<string> duplicatedLabels)
+        => requestedCount <= 1
+            ? "Người dùng đã có vai trò này tại chi nhánh đã chọn."
+            : $"Người dùng đã có vai trò này tại: {string.Join(", ", duplicatedLabels)}. Bỏ chọn các chi nhánh này rồi lưu lại.";
+
     /// <summary>
     /// Chong leo thang dac quyen: nguoi gan chi duoc cap vai tro co tap quyen la tap con cua tap quyen cua minh;
     /// vai tro cap phap nhan chi admin moi duoc gan/go. Tra ve (ma loi, thong bao) hoac null neu hop le.
@@ -181,8 +205,7 @@ public static class StaffAssignmentRules
         IEnumerable<string> rolePermissionsActorLacks)
     {
         if (isSuperAdmin) return null;
-        var isAdmin = actorRoleCodes.Any(c => string.Equals(c, "admin", StringComparison.OrdinalIgnoreCase)
-                                           || string.Equals(c, "super_admin", StringComparison.OrdinalIgnoreCase));
+        var isAdmin = IsAdmin(actorRoleCodes);
         if (IsLegalEntityLevel(roleCode) && !isAdmin)
             return ("ROLE_GRANT_FORBIDDEN", "Chỉ quản trị viên mới được gán hoặc gỡ vai trò cấp pháp nhân.");
         if (!isAdmin && rolePermissionsActorLacks.Any())
@@ -213,11 +236,38 @@ public static class StaffAssignmentRules
         => rowGranted && otherEffectiveRowsSameRole <= 0;
 
     /// <summary>
-    /// Review r1 M1: go quyen vao chi nhanh (user_branches, tru chi nhanh chinh) khi dong bi go/het han da tung co hieu luc
-    /// va khong con dong hieu luc nao cua user tai chi nhanh do.
+    /// Review r1 (35_review_r1 M1): danh dau opened_branch_at (bang gan "so huu" dong user_branches) chi khi chinh dong gan
+    /// INSERT/khoi phuc user_branches, hoac quyen vao chi nhanh do da thuoc bang gan (dong khac tai chi nhanh da danh dau).
+    /// user_branches co san tu man Quan ly nguoi dung thi khong danh dau → go/het han dong gan khong xoa quyen vao chi nhanh.
     /// </summary>
-    public static bool ShouldReleaseUserBranch(bool rowHadTakenEffect, int otherEffectiveRowsAtBranch)
-        => rowHadTakenEffect && otherEffectiveRowsAtBranch <= 0;
+    public static bool ShouldMarkBranchOpened(bool insertedOrRestored, bool alreadyOwnedByAssignments)
+        => insertedOrRestored || alreadyOwnedByAssignments;
+
+    /// <summary>
+    /// Review r1 M1: go quyen vao chi nhanh (user_branches, tru chi nhanh chinh) chi khi dong bi go/het han la dong da mo
+    /// user_branches (opened_branch_at) va khong con dong hieu luc nao cua user tai chi nhanh do.
+    /// </summary>
+    public static bool ShouldReleaseUserBranch(bool rowOpenedBranch, int otherEffectiveRowsAtBranch)
+        => rowOpenedBranch && otherEffectiveRowsAtBranch <= 0;
+
+    /// <summary>
+    /// Review r1 M2 (phuong an b): vai tro trong user_roles ap o MOI chi nhanh user duoc vao, nen nguoi gan khong phai admin
+    /// chi duoc gan/go cho user ma moi chi nhanh hien co cua user deu nam trong pham vi cua minh.
+    /// </summary>
+    public static (string Code, string Message)? CheckTargetUserScope(bool actorIsAdmin, IEnumerable<int> actorAllowedBranchIds,
+        IEnumerable<int> targetUserBranchIds)
+    {
+        if (actorIsAdmin) return null;
+        var allowed = actorAllowedBranchIds.ToHashSet();
+        return targetUserBranchIds.Any(b => !allowed.Contains(b))
+            ? ("TARGET_USER_OUT_OF_SCOPE",
+               "Người dùng đang làm việc ở chi nhánh ngoài phạm vi của bạn. Vai trò áp dụng ở mọi chi nhánh người dùng được vào nên chỉ quản trị viên mới được gán.")
+            : null;
+    }
+
+    public static bool IsAdmin(IEnumerable<string> actorRoleCodes)
+        => actorRoleCodes.Any(c => string.Equals(c, "admin", StringComparison.OrdinalIgnoreCase)
+                                || string.Equals(c, "super_admin", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Chan go vai tro admin cuoi cung cua tenant (review r1 M5). <paramref name="otherAdminCount"/> = so user KHAC
