@@ -267,22 +267,37 @@ public static class StaffAssignmentRules
     }
 
     /// <summary>
-    /// Loi QC 07/12 (BRANCH_FORBIDDEN khi admin gan xuong D1/D7): pham vi chi nhanh duoc gan/go vai tro.
+    /// Pham vi chi nhanh duoc gan/go vai tro.
+    /// Loi QC 07/12 + PO (Lark 09/12 "quan tri vien toan phap nhan khong gan duoc vai tro xuong chi nhanh"):
     /// - Che do Tat ca chi nhanh hoac chi nhanh nam trong AllowedBranchIds → hop le.
-    /// - Quan tri cap phap nhan (admin) → hop le o MOI chi nhanh thuoc phap nhan minh quan ly (cung clinic_id voi 1 chi
-    ///   nhanh nguoi gan duoc vao), khong phu thuoc user_branches cua chinh nguoi gan.
-    /// - Nguoi khong phai admin → chi trong AllowedBranchIds.
+    /// - Nguoi gan cap toan phap nhan (quan tri vien, hoac co quyen xem moi chi nhanh branch.cross_view) → hop le o MOI
+    ///   chi nhanh cua tenant. Vai tro cap phap nhan gan o cot "Toan phap nhan" (branch_id NULL) ap cho moi chi nhanh,
+    ///   nen KHONG con gioi han theo phap nhan cua chi nhanh nguoi gan dang lam viec (ban cu chan khi chi nhanh dich
+    ///   thuoc phap nhan khac → gan nhieu chi nhanh hong ca luot). Chi nhanh dich da duoc kiem tra thuoc tenant truoc do.
+    /// - Nguoi gan cap chi nhanh → chi trong AllowedBranchIds.
     /// </summary>
-    public static bool CanGrantAtBranch(bool actorIsAdmin, bool ignoreBranchFilter, IEnumerable<int> actorAllowedBranchIds,
-        int branchId, int? targetBranchClinicId, IEnumerable<int> actorClinicIds)
-    {
-        if (ignoreBranchFilter || actorAllowedBranchIds.Contains(branchId)) return true;
-        return actorIsAdmin && targetBranchClinicId.HasValue && actorClinicIds.Contains(targetBranchClinicId.Value);
-    }
+    public static bool CanGrantAtBranch(bool actorIsLegalEntityLevel, bool ignoreBranchFilter, IEnumerable<int> actorAllowedBranchIds,
+        int branchId)
+        => ignoreBranchFilter || actorIsLegalEntityLevel || actorAllowedBranchIds.Contains(branchId);
 
     public static bool IsAdmin(IEnumerable<string> actorRoleCodes)
         => actorRoleCodes.Any(c => string.Equals(c, "admin", StringComparison.OrdinalIgnoreCase)
                                 || string.Equals(c, "super_admin", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Nhan dien quan tri vien theo CA ma vai tro lan ten vai tro — cung quy tac voi JwtService (is_super_admin) va
+    /// AccessChangeGuard: ma admin/super_admin hoac ten chua "Quản trị"/"Quan tri". Truoc day chi xet ma vai tro nen
+    /// tai khoan co vai tro ten "Quản trị ..." (JWT coi la quan tri) van bi chan khi gan xuong chi nhanh.
+    /// </summary>
+    public static bool IsAdmin(IEnumerable<string> actorRoleCodes, IEnumerable<string> actorRoleNames)
+        => IsAdmin(actorRoleCodes) || actorRoleNames.Concat(actorRoleCodes).Any(IsAdminText);
+
+    private static bool IsAdminText(string? v)
+        => !string.IsNullOrWhiteSpace(v)
+           && (v.Equals("SUPER_ADMIN", StringComparison.OrdinalIgnoreCase)
+               || v.Equals("ADMIN", StringComparison.OrdinalIgnoreCase)
+               || v.Contains("Quản trị", StringComparison.OrdinalIgnoreCase)
+               || v.Contains("Quan tri", StringComparison.OrdinalIgnoreCase));
 
     /// <summary>
     /// Chan go vai tro admin cuoi cung cua tenant (review r1 M5). <paramref name="otherAdminCount"/> = so user KHAC
@@ -402,17 +417,24 @@ public static class AdminLogPaging
 
 /// <summary>
 /// 35_review_r1 (doc lap) M1: thuc thi vai tro theo chi nhanh. user_roles (nguon permission trong JWT) khong co branch_id,
-/// nen khi request lam viec tai 1 chi nhanh cu the, vai tro nao chi duoc gan o chi nhanh khac tren ma tran
-/// (diab_his_sec_user_branch_roles) se bi loai khoi quyen cua request.
-/// Quy tac cho tung vai tro R trong user_roles cua user:
-///  - R khong co dong nao tren ma tran (ke ca da ngung) → vai tro cap tu man Quan ly nguoi dung, ap toan phap nhan (giu).
-///  - Co dong dang hieu luc hom nay (is_active, start_date/end_date) voi branch_id NULL (toan phap nhan) hoac = chi nhanh
-///    dang lam viec → giu.
-///  - Nguoc lai (chi gan o chi nhanh khac, da go, da het han hoac chua toi ngay) → loai.
+/// nen khi request lam viec tai 1 chi nhanh cu the, vai tro nao do CHINH ma tran (diab_his_sec_user_branch_roles) cap
+/// va chi gan o chi nhanh khac se bi loai khoi quyen cua request.
+/// Quy tac cho tung vai tro R trong user_roles cua user (ban r1 doc lap — phuong an (a)+(b)):
+///  - R chi bi gioi han khi co it nhat 1 dong "so huu" DANG HIEU LUC: is_active = 1, granted_at IS NOT NULL
+///    (ma tran thuc su cap R vao user_roles) va source = 'MATRIX' (khong phai dong backfill 9303/9304).
+///    → Vai tro cap tu man Quan ly nguoi dung, vai tro cua user cu (backfill), hay vai tro chi con dong da go/het han
+///      deu ap toan phap nhan (giu) — them chi nhanh / go 1 dong khong lam mat quyen hop le.
+///  - R bi gioi han: giu neu co dong (bat ky nguon) dang hieu luc hom nay (is_active, start_date/end_date) voi branch_id NULL
+///    (toan phap nhan) hoac = chi nhanh dang lam viec; nguoc lai loai.
 /// </summary>
 public static class BranchRoleScopeRules
 {
-    public sealed record AssignmentRow(string RoleId, int? BranchId, bool IsActive, bool IsEffectiveToday);
+    /// <param name="OwnsRole">granted_at IS NOT NULL va source = 'MATRIX' (ma tran da cap vai tro vao user_roles).</param>
+    public sealed record AssignmentRow(string RoleId, int? BranchId, bool IsActive, bool IsEffectiveToday, bool OwnsRole);
+
+    /// <summary>Vai tro bi gioi han theo chi nhanh khi con dong so huu dang hoat dong (is_active) tren ma tran.</summary>
+    public static bool IsRoleRestricted(IEnumerable<AssignmentRow> rowsOfRole)
+        => rowsOfRole.Any(r => r.OwnsRole && r.IsActive);
 
     /// <summary>Tra ve tap role_id KHONG co hieu luc tai <paramref name="branchId"/>.</summary>
     public static HashSet<string> RolesNotEffectiveAtBranch(IEnumerable<string> userRoleIds,
@@ -423,7 +445,7 @@ public static class BranchRoleScopeRules
         var denied = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var roleId in userRoleIds.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (!rowsByRole.TryGetValue(roleId, out var rows) || rows.Count == 0) continue;
+            if (!rowsByRole.TryGetValue(roleId, out var rows) || !IsRoleRestricted(rows)) continue;
             var effectiveHere = rows.Any(r => r.IsActive && r.IsEffectiveToday && (r.BranchId is null || r.BranchId == branchId));
             if (!effectiveHere) denied.Add(roleId);
         }

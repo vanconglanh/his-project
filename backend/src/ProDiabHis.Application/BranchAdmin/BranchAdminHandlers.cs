@@ -261,34 +261,26 @@ internal static class BranchAdminSql
     public static async Task<(string Code, string Message)?> CheckGrantAsync(IDbConnection conn, ICurrentUser user, IBranchProvider branch,
         IPermissionChecker perm, string roleId, string roleCode, int? branchId, string targetUserId, IDbTransaction? tx = null)
     {
-        var actorIsAdmin = StaffAssignmentRules.IsAdmin(user.RoleCodes);
-        if (branchId.HasValue && !branch.IgnoreBranchFilter && !branch.AllowedBranchIds.Contains(branchId.Value))
+        // PO (Lark 09/12): nhan dien quan tri vien theo ca ma lan ten vai tro (cung quy tac JWT is_super_admin).
+        var actorIsAdmin = StaffAssignmentRules.IsAdmin(user.RoleCodes, user.Roles);
+        // Nguoi gan cap toan phap nhan: quan tri vien hoac co quyen xem moi chi nhanh → gan/go o moi chi nhanh cua tenant.
+        var actorIsLegalEntityLevel = actorIsAdmin || perm.HasPermission("branch.cross_view");
+        if (branchId.HasValue)
         {
-            // Loi QC 07/12: quan tri cap phap nhan gan/go duoc o moi chi nhanh cung phap nhan (clinic_id) voi chi nhanh
-            // minh duoc vao, ke ca khi user_branches cua chinh nguoi gan chi co 1 chi nhanh (vd chi MAIN → gan D1, D7).
-            int? targetClinicId = null;
-            var actorClinicIds = new List<int>();
-            if (actorIsAdmin)
-            {
-                var tenantId = user.TenantId!.Value;
-                targetClinicId = await conn.ExecuteScalarAsync<int?>(
-                    @"SELECT clinic_id FROM diab_his_sys_branches
-                       WHERE id = @branchId AND tenant_id = @tenantId AND deleted_at IS NULL",
-                    new { branchId = branchId.Value, tenantId }, tx);
-                var actorBranchIds = branch.AllowedBranchIds.Append(branch.BranchId).Where(b => b > 0).Distinct().ToList();
-                if (actorBranchIds.Count > 0)
-                    actorClinicIds = (await conn.QueryAsync<int>(
-                        @"SELECT DISTINCT clinic_id FROM diab_his_sys_branches
-                           WHERE tenant_id = @tenantId AND id IN @actorBranchIds AND clinic_id IS NOT NULL AND deleted_at IS NULL",
-                        new { tenantId, actorBranchIds }, tx)).ToList();
-            }
-            if (!StaffAssignmentRules.CanGrantAtBranch(actorIsAdmin, branch.IgnoreBranchFilter, branch.AllowedBranchIds,
-                    branchId.Value, targetClinicId, actorClinicIds))
+            // Chi nhanh dich phai thuoc tenant hien tai (chan id cua tenant khac).
+            var exists = await conn.ExecuteScalarAsync<int>(
+                @"SELECT COUNT(*) FROM diab_his_sys_branches
+                   WHERE id = @branchId AND tenant_id = @tenantId AND deleted_at IS NULL",
+                new { branchId = branchId.Value, tenantId = user.TenantId!.Value }, tx);
+            if (exists == 0) return ("BRANCH_NOT_FOUND", "Không tìm thấy chi nhánh");
+            if (!StaffAssignmentRules.CanGrantAtBranch(actorIsLegalEntityLevel, branch.IgnoreBranchFilter, branch.AllowedBranchIds,
+                    branchId.Value))
                 return ("BRANCH_FORBIDDEN", "Không có quyền gán quyền tại chi nhánh này.");
         }
         // Vai tro da thuc thi theo chi nhanh (BranchScopeMiddleware); rieng che do Tat ca chi nhanh van gop quyen.
-        // Nguoi gan khong phai admin chi duoc gan/go cho user ma moi chi nhanh hien co deu thuoc pham vi cua minh.
-        if (!actorIsAdmin)
+        // Nguoi gan cap chi nhanh chi duoc gan/go cho user ma moi chi nhanh hien co deu thuoc pham vi cua minh.
+        // Nguoi gan cap toan phap nhan (xem moi chi nhanh) khong bi gioi han; kiem tra vuot quyen ben duoi van ap dung.
+        if (!actorIsLegalEntityLevel)
         {
             var targetBranches = await conn.QueryAsync<int>(
                 @"SELECT branch_id FROM diab_his_sec_user_branches
@@ -301,7 +293,7 @@ internal static class BranchAdminSql
             @"SELECT p.code FROM diab_his_sec_role_permissions rp JOIN diab_his_sec_permissions p ON p.id = rp.permission_id
                WHERE rp.role_id = @roleId", new { roleId }, tx)).ToList();
         var lacking = codes.Where(c => !perm.HasPermission(c)).ToList();
-        return StaffAssignmentRules.CheckGrantAuthority(user.RoleCodes, roleCode, user.RoleCodes.Contains("super_admin", StringComparer.OrdinalIgnoreCase), lacking);
+        return StaffAssignmentRules.CheckGrantAuthority(user.RoleCodes, roleCode, actorIsAdmin, lacking);
     }
 
     public static async Task<dynamic> GetBranchAsync(IDbConnection conn, int tenantId, int branchId)

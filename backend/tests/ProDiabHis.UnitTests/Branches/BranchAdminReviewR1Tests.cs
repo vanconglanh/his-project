@@ -67,32 +67,29 @@ public class BranchAdminReviewR1Tests
     public void Gan_cho_user_trong_pham_vi_hop_le(bool isAdmin, int[] allowed, int[] target)
         => StaffAssignmentRules.CheckTargetUserScope(isAdmin, allowed, target).Should().BeNull();
 
-    // ─── Loi QC 07/12: admin chi thuoc MAIN gan duoc xuong D1, D7 cung phap nhan ─────────────
-    // MAIN = 1, D1 = 2, D7 = 3 thuoc phap nhan PK-TEST (clinic 10); chi nhanh 9 thuoc phap nhan khac (clinic 20).
+    // ─── Loi QC 07/12 + PO Lark 09/12: quan tri toan phap nhan gan duoc xuong MOI chi nhanh cua tenant ─────
+    // MAIN = 1, D1 = 2, D7 = 3; chi nhanh 9 thuoc phap nhan khac. Nguoi gan chi thuoc MAIN.
     [Theory]
     [InlineData(2)]
     [InlineData(3)]
-    public void Admin_chi_thuoc_1_chi_nhanh_gan_duoc_chi_nhanh_khac_cung_phap_nhan(int branchId)
-        => StaffAssignmentRules.CanGrantAtBranch(true, false, new[] { 1 }, branchId, 10, new[] { 10 }).Should().BeTrue();
+    [InlineData(9)]
+    public void Quan_tri_toan_phap_nhan_gan_duoc_moi_chi_nhanh(int branchId)
+        => StaffAssignmentRules.CanGrantAtBranch(true, false, new[] { 1 }, branchId).Should().BeTrue();
 
     [Fact]
-    public void Admin_khong_gan_duoc_chi_nhanh_thuoc_phap_nhan_khac()
-        => StaffAssignmentRules.CanGrantAtBranch(true, false, new[] { 1 }, 9, 20, new[] { 10 }).Should().BeFalse();
+    public void Quan_tri_khong_thuoc_chi_nhanh_nao_van_gan_duoc()
+        => StaffAssignmentRules.CanGrantAtBranch(true, false, new int[0], 3).Should().BeTrue();
 
     [Fact]
-    public void Admin_khong_gan_duoc_chi_nhanh_khong_ton_tai_hoac_chua_gan_phap_nhan()
-        => StaffAssignmentRules.CanGrantAtBranch(true, false, new[] { 1 }, 99, null, new[] { 10 }).Should().BeFalse();
-
-    [Fact]
-    public void Khong_phai_admin_chi_gan_trong_chi_nhanh_cua_minh()
+    public void Khong_phai_quan_tri_chi_gan_trong_chi_nhanh_cua_minh()
     {
-        StaffAssignmentRules.CanGrantAtBranch(false, false, new[] { 1 }, 2, 10, new[] { 10 }).Should().BeFalse();
-        StaffAssignmentRules.CanGrantAtBranch(false, false, new[] { 1 }, 1, 10, new[] { 10 }).Should().BeTrue();
+        StaffAssignmentRules.CanGrantAtBranch(false, false, new[] { 1 }, 2).Should().BeFalse();
+        StaffAssignmentRules.CanGrantAtBranch(false, false, new[] { 1 }, 1).Should().BeTrue();
     }
 
     [Fact]
     public void Che_do_tat_ca_chi_nhanh_khong_bi_chan()
-        => StaffAssignmentRules.CanGrantAtBranch(false, true, new int[0], 9, 20, new int[0]).Should().BeTrue();
+        => StaffAssignmentRules.CanGrantAtBranch(false, true, new int[0], 9).Should().BeTrue();
 
     [Theory]
     [InlineData(new[] { "admin" }, true)]
@@ -100,6 +97,22 @@ public class BranchAdminReviewR1Tests
     [InlineData(new[] { "quan_ly_chi_nhanh" }, false)]
     public void Nhan_dien_admin(string[] roles, bool expected)
         => StaffAssignmentRules.IsAdmin(roles).Should().Be(expected);
+
+    // PO Lark 09/12: nhan dien quan tri theo ten vai tro giong JWT is_super_admin.
+    [Theory]
+    [InlineData("quan_tri_phap_nhan", "Quản trị viên toàn pháp nhân", true)]
+    [InlineData("custom_admin", "Quan tri cap phap nhan", true)]
+    [InlineData("admin", "Quản trị viên", true)]
+    [InlineData("bac_si", "Bác sĩ", false)]
+    [InlineData("nhan_su_chi_nhanh", "Nhân sự chi nhánh", false)]
+    public void Nhan_dien_admin_theo_ma_va_ten(string code, string name, bool expected)
+        => StaffAssignmentRules.IsAdmin(new[] { code }, new[] { name }).Should().Be(expected);
+
+    [Fact]
+    public void Quan_tri_theo_ten_gan_duoc_vai_tro_cap_phap_nhan()
+        => StaffAssignmentRules.CheckGrantAuthority(new[] { "quan_tri_phap_nhan" }, "ke_toan",
+            StaffAssignmentRules.IsAdmin(new[] { "quan_tri_phap_nhan" }, new[] { "Quản trị viên toàn pháp nhân" }),
+            new[] { "x" }).Should().BeNull();
 
     // ─── Review r1 (ban 2) M2: khong xoa vai tro co tu nguon khac ───────────────────────────
     [Theory]
