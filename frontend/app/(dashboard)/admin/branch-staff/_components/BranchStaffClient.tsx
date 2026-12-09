@@ -6,6 +6,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { AdminEmpty, AdminForbidden, AdminLoading, apiErrorOf } from "@/components/domain/AdminStates";
 import { useHasPermission } from "@/lib/hooks/use-users";
+import { usePermissions } from "@/lib/hooks/use-permissions";
 import { useBranches } from "@/lib/hooks/use-branches";
 import { useBranchStaff, useRemoveStaffAssignment, useStaffMatrix } from "@/lib/hooks/use-branch-staff";
 import { CHANGE_TYPE_LABELS, type StaffAssignment, type StaffMatrix } from "@/lib/api/branch-staff";
@@ -15,7 +16,11 @@ import { AssignRoleDialog } from "./AssignRoleDialog";
 
 /** Ma trận Người dùng × (Toàn pháp nhân, chi nhánh) — Figma 659-252. Không có quyền gán → góc nhìn chỉ xem 659-417. */
 export function BranchStaffClient() {
-  const canAssign = useHasPermission("branch.assign_user");
+  // PO (Lark 09/12): Quản trị viên toàn pháp nhân phải luôn thấy ma trận gán quyền (chọn nhiều chi nhánh), không rơi
+  // vào góc nhìn chỉ xem. Quản trị viên (JWT is_super_admin, không nhồi danh sách quyền) → usePermissions().has.
+  const { has } = usePermissions();
+  const canAssignByMe = useHasPermission("branch.assign_user");
+  const canAssign = has("branch.assign_user") || canAssignByMe;
   return canAssign ? <MatrixView /> : <BranchReadOnlyView />;
 }
 

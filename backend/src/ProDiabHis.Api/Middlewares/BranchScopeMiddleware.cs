@@ -160,6 +160,7 @@ public class BranchScopeMiddleware
     /// 35_review_r1 (doc lap) M1: thuc thi vai tro theo chi nhanh. Permission trong JWT lay tu user_roles (khong co branch_id)
     /// nen vai tro gan "chi o D1" tren ma tran Nhan su va phan quyen truoc day co hieu luc ca khi lam viec tai MAIN.
     /// Khi request lam viec tai 1 chi nhanh cu the, loai cac vai tro khong hieu luc tai chi nhanh do
+    /// (chi xet vai tro do chinh ma tran cap — source MATRIX + granted_at, con dong is_active; xem migration 9306)
     /// (<see cref="ProDiabHis.Application.BranchAdmin.BranchRoleScopeRules"/>) khoi claim permissions / role_code / role.
     /// RequirePermissionAttribute, PermissionChecker va ICurrentUser.RoleCodes doc HttpContext.User nen deu nhan ket qua moi.
     /// Che do Tat ca chi nhanh (chi xem va duyet, can branch.cross_view) van tinh hop quyen cac chi nhanh.
@@ -174,7 +175,8 @@ public class BranchScopeMiddleware
             SELECT ur.role_id AS RoleId, r.code AS RoleCode, r.name AS RoleName,
                    a.role_id AS AssignmentRoleId, a.branch_id AS BranchId,
                    COALESCE(a.is_active, 0) = 1 AS IsActive,
-                   (a.id IS NOT NULL AND a.start_date <= CURDATE() AND (a.end_date IS NULL OR a.end_date >= CURDATE())) AS IsEffectiveToday
+                   (a.id IS NOT NULL AND a.start_date <= CURDATE() AND (a.end_date IS NULL OR a.end_date >= CURDATE())) AS IsEffectiveToday,
+                   (a.granted_at IS NOT NULL AND a.source = 'MATRIX') AS OwnsRole
               FROM diab_his_sec_user_roles ur
               JOIN diab_his_sec_roles r ON r.id = ur.role_id
               LEFT JOIN diab_his_sec_user_branch_roles a
@@ -185,7 +187,7 @@ public class BranchScopeMiddleware
 
         var userRoleIds = rows.Select(r => r.RoleId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         var assignments = rows.Where(r => r.AssignmentRoleId != null)
-            .Select(r => new BranchRoleScopeRules.AssignmentRow(r.RoleId, r.BranchId, r.IsActive, r.IsEffectiveToday));
+            .Select(r => new BranchRoleScopeRules.AssignmentRow(r.RoleId, r.BranchId, r.IsActive, r.IsEffectiveToday, r.OwnsRole));
         var denied = BranchRoleScopeRules.RolesNotEffectiveAtBranch(userRoleIds, assignments, branchId);
         if (denied.Count == 0) return;
 
@@ -228,6 +230,7 @@ public class BranchScopeMiddleware
         public int? BranchId { get; set; }
         public bool IsActive { get; set; }
         public bool IsEffectiveToday { get; set; }
+        public bool OwnsRole { get; set; }
     }
 
     private static async Task WriteForbidden(HttpContext ctx, int targetBranchId)
